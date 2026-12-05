@@ -1,0 +1,121 @@
+// @ts-check
+// Minimal RFC 6455 WebSocket server on top of node:http. Text frames, ping/
+// pong and close only; enough for a JSON game protocol with no dependencies.
+import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+
+const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+export const MAX_FRAME = 64 * 1024;
+
+export function acceptKey(key) {
+  return createHash('sha1').update(key + GUID).digest('base64');
+}
+
+/** One connected socket. Emits 'message' (string) and 'close'. */
+export class WsConn extends EventEmitter {
+  /** @param {import('node:net').Socket} sock @param {string} ip */
+  constructor(sock, ip) {
+    super();
+    this.sock = sock;
+    this.ip = ip;
+    this.buf = Buffer.alloc(0);
+    this.open = true;
+    this.frag = null;
+    sock.setNoDelay(true);
+    sock.on('data', (d) => this.onData(d));
+    sock.on('close', () => this.finish());
+    sock.on('error', () => this.finish());
+  }
+
+  onData(d) {
+    this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
+    if (this.buf.length > MAX_FRAME * 2) return this.close(1009);
+    while (this.open) {
+      const b = this.buf;
+      if (b.length < 2) return;
+      const fin = (b[0] & 0x80) !== 0;
+      const op = b[0] & 0x0f;
+      const masked = (b[1] & 0x80) !== 0;
+      let len = b[1] & 0x7f;
+      let off = 2;
+      if (len === 126) { if (b.length < 4) return; len = b.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (b.length < 10) return; const hi = b.readUInt32BE(2); len = b.readUInt32BE(6); if (hi) return this.close(1009); off = 10; }
+      if (len > MAX_FRAME) return this.close(1009);
+      if (!masked) return this.close(1002); // clients must mask
+      if (b.length < off + 4 + len) return;
+      const mask = b.subarray(off, off + 4);
+      const payload = Buffer.from(b.subarray(off + 4, off + 4 + len));
+      for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+      this.buf = b.subarray(off + 4 + len);
+      if (op === 0x8) return this.close(1000);
+      if (op === 0x9) { this.frame(0xa, payload); continue; }
+      if (op === 0xa) continue;
+      if (op === 0x1 || op === 0x0) {
+        if (!fin) { this.frag = this.frag ? Buffer.concat([this.frag, payload]) : payload; if (this.frag.length > MAX_FRAME) return this.close(1009); continue; }
+        const msg = this.frag ? Buffer.concat([this.frag, payload]) : payload;
+        this.frag = null;
+        this.emit('message', msg.toString('utf8'));
+        continue;
+      }
+      return this.close(1003); // binary not supported
+    }
+  }
+
+  frame(op, payload) {
+    if (!this.open) return;
+    const len = payload.length;
+    let head;
+    if (len < 126) { head = Buffer.alloc(2); head[1] = len; }
+    else if (len < 65536) { head = Buffer.alloc(4); head[1] = 126; head.writeUInt16BE(len, 2); }
+    else { head = Buffer.alloc(10); head[1] = 127; head.writeUInt32BE(0, 2); head.writeUInt32BE(len, 6); }
+    head[0] = 0x80 | op;
+    this.sock.write(Buffer.concat([head, payload]));
+  }
+
+  send(str) { this.frame(0x1, Buffer.from(str, 'utf8')); }
+
+  /** Bytes queued in the kernel buffer; used to drop snapshots for slow clients. */
+  get backlog() { return this.sock.writableLength; }
+
+  close(code = 1000) {
+    if (!this.open) return;
+    const p = Buffer.alloc(2);
+    p.writeUInt16BE(code);
+    try { this.frame(0x8, p); } catch { /* ignore */ }
+    this.sock.end();
+    this.finish();
+  }
+
+  finish() {
+    if (!this.open) return;
+    this.open = false;
+    this.emit('close');
+    this.sock.destroy();
+  }
+}
+
+/**
+ * Attach to an http.Server. `onConn(conn, req)` is called for each upgrade
+ * on `path`.
+ */
+export function attachWs(server, path, onConn, opts = {}) {
+  const allowed = opts.origins || null;
+  server.on('upgrade', (req, sock) => {
+    const url = new URL(req.url || '/', 'http://x');
+    if (url.pathname !== path) { sock.destroy(); return; }
+    const key = req.headers['sec-websocket-key'];
+    if (!key || req.headers.upgrade?.toLowerCase() !== 'websocket') { sock.destroy(); return; }
+    if (allowed && req.headers.origin && !allowed.includes(req.headers.origin)) {
+      sock.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      sock.destroy();
+      return;
+    }
+    sock.write(
+      'HTTP/1.1 101 Switching Protocols\r\n' +
+      'Upgrade: websocket\r\nConnection: Upgrade\r\n' +
+      `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
+    );
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    onConn(new WsConn(sock, ip), req);
+  });
+}

@@ -1,0 +1,423 @@
+// @ts-check
+// Client bootstrap and game loop. Picks a transport (shard server if one is
+// reachable, else the in-browser valley), wires input to intent messages,
+// and turns snapshots into pixels.
+import { Scene } from './render/scene.js';
+import { Hud } from './ui/hud.js';
+import { Tutorial } from './ui/tutorial.js';
+import { Sheets } from './ui/sheets.js';
+import { Input } from './input.js';
+import { LocalTransport } from './net/local.js';
+import { SocketTransport } from './net/socket.js';
+import { buildWorld } from '../shared/world.js';
+import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
+import { QUALITY, itemName } from '../shared/data/items.js';
+import { deathRuling } from '../shared/zones.js';
+import { store, loadSettings } from './store.js';
+import { sfx, unlockAudio, setSound } from './audio.js';
+
+const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+class App {
+  constructor() {
+    this.settings = loadSettings();
+    this.snap = null;
+    this.inv = null;
+    this.scene = null;
+    this.hud = null;
+    this.faction = 'witch';
+    this.you = null;
+    this.reqId = 1;
+    this.pending = new Map();
+    this.lastSend = 0;
+    this.lastVec = [0, 0];
+    this.pred = null;
+    this.sheets = new Sheets(this);
+    this.tut = new Tutorial();
+    this.applySettings();
+  }
+
+  async start() {
+    const params = new URLSearchParams(location.search);
+    let url = params.get('server');
+    if (!url && !params.has('offline')) url = await probeServer();
+    const begin = (founding) => {
+      this.transport = url ? new SocketTransport(url, founding) : new LocalTransport(founding);
+      this.transport.onMessage((m) => this.onMsg(m));
+      this.loop();
+    };
+    const hasHouse = url ? !!SocketTransport.token() : LocalTransport.hasSave();
+    $('boot-msg').textContent = url ? 'Connecting to the shard…' : 'Raising the valley…';
+    if (hasHouse) begin(null);
+    else {
+      $('boot').classList.add('gone');
+      this.sheets.founding((f) => { $('boot').classList.remove('gone'); begin(f); });
+    }
+    this.wireButtons();
+    registerSW();
+  }
+
+  applySettings() {
+    const s = this.settings;
+    document.body.classList.toggle('lefty', s.hand === 'left');
+    setSound(s.sound);
+    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; }
+    if (this.hud) this.hud.settings = s;
+    this.resize();
+  }
+
+  setSetting(k, v) {
+    this.settings[k] = v;
+    store.set('settings', this.settings);
+    if (k === 'auto') this.cmd({ c: 'auto', on: v });
+    this.applySettings();
+  }
+
+  resetHouse() {
+    if (this.transport?.mode === 'local') { LocalTransport.wipe(); this.transport.save = () => {}; }
+    else store.del('token');
+    location.reload();
+  }
+
+  // ── messaging ──
+  send(msg) { this.transport?.send(msg); }
+
+  cmd(cmd) {
+    const id = this.reqId++;
+    return new Promise((res) => {
+      this.pending.set(id, res);
+      this.send({ t: 'cmd', id, cmd });
+      setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); res({ ok: false }); } }, 4000);
+    });
+  }
+
+  query(q) {
+    const id = this.reqId++;
+    return new Promise((res) => {
+      this.pending.set(id, res);
+      this.send({ t: 'q', id, q });
+      setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); res({}); } }, 4000);
+    });
+  }
+
+  onMsg(m) {
+    switch (m.t) {
+      case 'welcome': this.onWelcome(m); break;
+      case 'town': this.scene?.setTown(m.homes, this.houseId); break;
+      case 'snap': this.onSnap(m); break;
+      case 'reply': { const r = this.pending.get(m.id); if (r) { this.pending.delete(m.id); r(m.res); } break; }
+      case 'net': this.hud?.toast(m.status === 'reconnecting' ? 'Connection lost. Reconnecting… your heir lingers a few seconds.' : 'Connected', 'warn'); break;
+      case 'err': this.hud?.toast(m.msg || 'Server error', 'warn'); break;
+    }
+  }
+
+  onWelcome(m) {
+    this.you = m.you;
+    this.houseId = m.house.id;
+    this.faction = m.house.faction;
+    if (!this.scene) {
+      const world = buildWorld(m.seed);
+      this.world = world;
+      this.scene = new Scene(/** @type {HTMLCanvasElement} */ ($('gl')), world);
+      this.scene.zoom = this.settings.zoom;
+      this.scene.shadows = !!this.settings.shadows;
+      this.hud = new Hud(this.scene, this.settings);
+      this.input = new Input($('gl'), $('stick'));
+      this.input.onTap = (x, y) => this.onTap(x, y);
+      this.input.onTouchWorld = () => { unlockAudio(); $('ctx').hidden = true; };
+      this.input.onKey = (k) => this.onKey(k);
+      const t = world.towns[this.faction];
+      this.scene.camT.x = t.x; this.scene.camT.z = t.z;
+      this.scene.faction = this.faction;
+      this.scene.ensureChunks(t.x, t.z);
+      this.resize();
+    }
+    this.hud.setFaction(this.faction);
+    this.scene.faction = this.faction;
+    this.tut.faction = this.faction;
+  }
+
+  onSnap(s) {
+    const first = !this.snap;
+    this.snap = s;
+    this.you = s.you;
+    const sc = this.scene;
+    if (!sc) return;
+    sc.selfId = s.you;
+    Object.assign(this.hud.meta, s.meta);
+    if (s.inv) { this.inv = s.inv; this.sheets.refresh(); sc.knownWays = new Set(s.inv.ways || []); }
+    sc.applySnapshot(s, this.transport.snapInterval);
+    if (this.transport.mode === 'server') this.reconcile(s);
+    for (const ev of s.ev) this.onEvent(ev);
+    if (this.inv) { this.hud.update(s, this.inv); this.tut.update(s, this.inv); }
+    if (this.sheets.tab) this.sheets.refresh();
+    // invite banner
+    this.inviteBanner(s.me.inv);
+    if (s.me.dead && !this.sheets.modalOpen) this.sheets.death({ heir: this.inv?.name || 'Your heir', peak: s.me.l, faction: this.faction, house: this.inv?.house.name, epitaph: 'Their story is told in the memorial.', zone: s.me.zone }, 'the next heir');
+    if (first) {
+      sc.camT.x = s.me.x; sc.camT.z = s.me.z;
+      sc.ensureChunks(s.me.x, s.me.z);
+    }
+  }
+
+  /** Client-side prediction for our own heir when playing over a network. */
+  reconcile(s) {
+    const v = this.scene.views.get(s.you);
+    if (!v) return;
+    if (!this.pred) this.pred = { x: s.me.x, z: s.me.z };
+    const e = Math.hypot(s.me.x - this.pred.x, s.me.z - this.pred.z);
+    const k = e > 4 ? 1 : 0.25;
+    this.pred.x += (s.me.x - this.pred.x) * k;
+    this.pred.z += (s.me.z - this.pred.z) * k;
+    this.scene.predict = (dt) => {
+      const vv = this.scene.views.get(this.you);
+      if (!vv || !this.pred) return;
+      const [mx, mz] = this.lastVec;
+      const sp = this.inv?.stats.speed ?? 6;
+      if (Math.hypot(mx, mz) > 0.15) { this.pred.x += mx * sp * dt; this.pred.z += mz * sp * dt; }
+      else { this.pred.x += (vv.tx - this.pred.x) * Math.min(1, dt * 8); this.pred.z += (vv.tz - this.pred.z) * Math.min(1, dt * 8); }
+      vv.x = this.pred.x; vv.z = this.pred.z;
+    };
+  }
+
+  onEvent(ev) {
+    const sc = this.scene, hud = this.hud;
+    const me = this.snap.me;
+    const H = sc.world.heightAt;
+    switch (ev.e) {
+      case 'hit': {
+        const mine = ev.id === this.you;
+        const tgt = ev.id === me.tgt;
+        if (mine || tgt || Math.hypot(ev.x - me.x, ev.z - me.z) < 14) {
+          hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, String(ev.amt), (ev.crit ? 'crit ' : '') + (mine ? 'me' : ''));
+          if (mine) sfx('hurt'); else if (tgt) sfx(ev.crit ? 'crit' : 'hit');
+        }
+        break;
+      }
+      case 'miss': if (ev.id === this.you) hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, 'Dodged', 'miss'); break;
+      case 'heal': if (ev.id === this.you && ev.amt >= 5) hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, '+' + ev.amt, 'heal'); break;
+      case 'gain': {
+        const parts = [];
+        if (ev.gold) parts.push(`+${ev.gold} gold`);
+        for (const g of ev.got) parts.push('+' + g);
+        if (parts.length) hud.number(ev.x, H(ev.x, ev.z) + 1.4, ev.z, parts.join('  '), 'gain');
+        if (ev.got.length) sfx('loot');
+        break;
+      }
+      case 'loot': {
+        if (ev.item) this.tut.note('loot'); const q = QUALITY[ev.item.q]; hud.toast(`${ev.crafted ? 'Crafted' : 'Found'} ${q.name} ${itemName(ev.item)} (item level ${ev.item.il})`, ev.item.q >= 2 ? 'good' : 'info'); break; }
+      case 'quest': sfx('level'); this.tut.note('quest'); break;
+      case 'chest': sfx('shrine'); this.tut.note('lair'); break;
+      case 'discover': sfx('loot'); this.tut.note('discover'); break;
+      case 'lair': hud.toast(ev.keeper ? `${ev.keeper} rises!` : `Wave ${ev.wave} of ${ev.of}`, 'warn'); sc.onEvent({ e: 'fx', k: 'rouse', x: ev.x, z: ev.z, r: 4 }); sfx('raid'); break;
+      case 'toast': hud.toast(ev.msg, ev.kind); break;
+      case 'feed': hud.feed(ev.msg, ev.kind); if (ev.kind === 'witch' || ev.kind === 'hunter') sfx('shrine'); break;
+      case 'epitaph': this.sheets.death(ev.record, ev.next); break;
+      case 'newheir': hud.toast(`${ev.name} takes up the name`, 'good'); this.pred = null; break;
+      case 'season_end': this.sheets.seasonEnd(ev.summary, ev.record, ev.next); break;
+      case 'raid': sfx('raid'); hud.toast(ev.on ? 'Raid Night falls. Hold two shrines to breach their bastion.' : 'Dawn. The bastions are rebuilt.', 'warn'); break;
+      case 'invite': hud.toast(`${ev.from} invites you to their party`, 'good'); break;
+      case 'zone': {
+        const z = ZONES[ev.zone];
+        const r = RULINGS[ev.ruling];
+        hud.toast(`${z.name}: ${r.name}`, ev.ruling === 'slain' ? 'warn' : 'info');
+        break;
+      }
+      case 'boons': sfx('level'); break;
+      case 'cast': if (ev.id === this.you) sfx('cast'); break;
+      case 'memorial': this.sheets.cache.memAt = 0; break;
+      case 'fx': if (ev.k === 'dodge' && ev.id === this.you) sfx('dodge'); if (ev.k === 'death' && Math.hypot(ev.x - me.x, ev.z - me.z) < 20) sfx('death'); sc.onEvent(ev); break;
+      default: sc.onEvent(ev);
+    }
+  }
+
+  inviteBanner(inv) {
+    let el = document.getElementById('invite');
+    if (!inv) { el?.remove(); return; }
+    if (el) return;
+    el = document.createElement('div');
+    el.id = 'invite';
+    el.className = 'invite';
+    el.innerHTML = `<span></span><button class="btn" data-a="accept">Join</button><button class="btn ghost" data-a="decline">No</button>`;
+    /** @type {HTMLElement} */ (el.firstChild).textContent = `${inv.n} invites you`;
+    el.onclick = (e) => { const b = /** @type {HTMLElement} */ (e.target).closest('button'); if (b) { this.cmd({ c: b.dataset.a }); el?.remove(); } };
+    $('app').appendChild(el);
+  }
+
+  // ── input ──
+  onTap(sx, sy) {
+    if (!this.scene || !this.snap) return;
+    if (this.sheets.tab) { this.sheets.close(); return; }
+    const hit = this.scene.pick(sx, sy);
+    if (hit?.type === 'monster') { this.send({ t: 'in', tgt: hit.id, act: 1 }); return; }
+    if (hit?.type === 'player') {
+      const v = hit.v;
+      if (v.extra === this.faction) this.sheets.ctxMenu(v, this.hud.meta[v.id], sx, sy);
+      else this.send({ t: 'in', tgt: hit.id, act: 1 });
+      return;
+    }
+    if (hit?.type === 'node') { this.cmd({ c: 'gather', id: hit.id }); return; }
+    if (hit?.type === 'waystone') {
+      if (this.snap.me.way === hit.id) this.sheets.map();
+      else { this.hud.toast(`${hit.w.name}: walk up to it to travel`, 'info'); this.send({ t: 'in', to: [hit.w.x, hit.w.z + (this.faction === 'witch' ? 2 : -2)], act: 1 }); }
+      return;
+    }
+    if (hit?.type === 'lair') {
+      const L = hit.L;
+      if (this.snap.me.lair === L.id) this.ctxAction();
+      else { this.hud.toast(`${L.name} (level ${L.lvl}): walk in to rouse it`, 'info'); this.send({ t: 'in', to: [L.x, L.z], act: 1 }); }
+      return;
+    }
+    if (hit?.type === 'board') { this.cmd({ c: 'qboard' }); this.sheets.sub.quests = 'board'; this.sheets.open('quests'); return; }
+    if (hit?.type === 'bastion') {
+      const b = hit.b;
+      if (b.faction !== this.faction) this.send({ t: 'in', tgt: hit.id, act: 1 });
+      else this.hud.toast(`${b.name}: it guards your frontier`, 'info');
+      return;
+    }
+    const g = this.scene.ground(sx, sy);
+    if (g) {
+      this.send({ t: 'in', to: [Math.round(g[0] * 10) / 10, Math.round(g[1] * 10) / 10], act: 1 });
+      this.scene.moveMarker = { x: g[0], z: g[1], t: performance.now() };
+    }
+  }
+
+  onKey(k) {
+    unlockAudio();
+    if (k === '1' || k === '2' || k === '3') this.send({ t: 'in', cast: +k - 1, act: 1 });
+    else if (k === ' ') this.send({ t: 'in', dodge: true, act: 1 });
+    else if (k === 'f') this.cmd({ c: 'auto', on: !this.snap?.me.auto });
+    else if (k === 'q') this.cmd({ c: 'use' });
+    else if (k === 'r') this.cmd({ c: 'recall' });
+    else if (k === 'm') this.sheets.map();
+    else if (k === 'g') this.ctxAction();
+    else if (k === 'e') this.sheets.toggle('quests');
+    else if (k === 'escape') { this.sheets.close(); if (this.sheets.modalOpen !== 'death' && this.sheets.modalOpen !== 'founding') this.sheets.closeModal(); }
+    else {
+      const tabs = { b: 'bag', c: 'craft', h: 'house', p: 'party', l: 'ledger', e: 'quests' };
+      if (tabs[k]) this.sheets.toggle(tabs[k]);
+    }
+  }
+
+  wireButtons() {
+    const tap = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); fn(); });
+    document.querySelectorAll('.ab[data-ab]').forEach((b) => b.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); unlockAudio();
+      this.send({ t: 'in', cast: +(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.ab)), act: 1 });
+    }));
+    $('btn-dodge').addEventListener('pointerdown', (e) => { e.preventDefault(); unlockAudio(); this.send({ t: 'in', dodge: true, act: 1 }); });
+    tap('btn-auto', () => { const on = !this.snap?.me.auto; this.cmd({ c: 'auto', on }); this.hud?.toast(on ? 'Autobattle on: you engage monsters in sight and answer attackers' : 'Autobattle off: tap foes to fight', 'info'); });
+    tap('btn-draught', () => this.cmd({ c: 'use' }));
+    tap('btn-recall', () => this.cmd({ c: 'recall' }));
+    tap('btn-boon', () => this.sheets.boons(this.snap?.me.bo));
+    tap('btn-ctx', () => this.ctxAction());
+    tap('btn-menu', () => this.sheets.settings());
+    tap('btn-full', () => this.fullscreen());
+    tap('minimap', () => this.sheets.map());
+    window.addEventListener('resize', () => this.resize());
+    window.visualViewport?.addEventListener('resize', () => this.resize());
+  }
+
+  /** The contextual button: rouse the lair you stand in, or travel from a waystone. */
+  ctxAction() {
+    const act = $('btn-ctx').dataset.act || '';
+    if (act.startsWith('rouse:')) this.cmd({ c: 'rouse', id: +act.slice(6) });
+    else if (act === 'travel') this.sheets.map();
+  }
+
+  async fullscreen() {
+    const de = /** @type {any} */ (document.documentElement);
+    const req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (document.fullscreenElement) { document.exitFullscreen?.(); return; }
+    if (!req) { this.sheets.installHelp(); return; }
+    try {
+      await req.call(de, { navigationUI: 'hide' });
+      try { await /** @type {any} */ (screen.orientation)?.lock?.('portrait'); } catch { /* not all browsers */ }
+    } catch { this.sheets.installHelp(); }
+  }
+
+  resize() {
+    if (!this.scene) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1) * this.settings.res;
+    this.scene.setView(window.innerWidth, window.innerHeight, dpr);
+  }
+
+  // ── frame loop ──
+  loop() {
+    let last = performance.now();
+    let lastDraw = 0;
+    const tick = (now) => {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      this.transport.update(dt);
+      if (!this.scene || !this.snap) return;
+      this.sendMovement(now);
+      const minGap = 1000 / this.settings.fps - 3;
+      if (now - lastDraw < minGap) return;
+      const fdt = Math.min(0.1, (now - lastDraw) / 1000);
+      lastDraw = now;
+      const sc = this.scene;
+      const self = sc.views.get(this.you);
+      if (self) sc.updateCamera(fdt, self, this.faction);
+      else sc.updateCamera(fdt, { x: this.snap.me.x, z: this.snap.me.z }, this.faction);
+      if (sc.r.lost) return;
+      sc.frame(fdt);
+      this.hud.frame(this.snap, this.you);
+      if (sc.chunks.size >= 4 && !$('boot').classList.contains('gone')) $('boot').classList.add('gone');
+    };
+    requestAnimationFrame(tick);
+  }
+
+  sendMovement(now) {
+    const [sx, sy] = this.input.get();
+    const m = Math.hypot(sx, sy);
+    let mx = 0, mz = 0;
+    if (m > 0.05) [mx, mz] = this.scene.stickToWorld(sx, sy);
+    const changed = Math.abs(mx - this.lastVec[0]) > 0.06 || Math.abs(mz - this.lastVec[1]) > 0.06;
+    const moving = m > 0.05;
+    if (changed || (moving && now - this.lastSend > 250)) {
+      this.lastVec = [mx, mz];
+      this.lastSend = now;
+      this.send({ t: 'in', mx: Math.round(mx * 100) / 100, mz: Math.round(mz * 100) / 100, act: moving ? 1 : 0 });
+    } else if (now - this.lastSend > 2000 && now - this.input.lastAct < 2000) {
+      this.lastSend = now;
+      this.send({ t: 'in', mx: 0, mz: 0, act: 1 });
+    }
+  }
+}
+
+/** Is there a shard server on this origin? (Absent on static hosting.) */
+async function probeServer() {
+  if (location.protocol === 'file:') return null;
+  try {
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 1200);
+    const r = await fetch('./api/info', { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(to);
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) return null;
+    const info = await r.json();
+    if (info?.mode !== 'server') return null;
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${location.host}${info.ws || '/ws'}`;
+  } catch {
+    return null;
+  }
+}
+
+function registerSW() {
+  try {
+    if (!('serviceWorker' in navigator) || window.top !== window) return;
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  } catch { /* sandboxed frames refuse service workers */ }
+}
+
+const app = new App();
+/** @type {any} */ (window).__wh = app;
+app.start().catch((e) => {
+  $('boot').classList.remove('gone');
+  $('boot-msg').textContent = 'Could not start: ' + (e?.message || e);
+  console.error(e);
+});
+void FACTION_INFO; void deathRuling;

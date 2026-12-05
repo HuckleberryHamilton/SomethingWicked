@@ -1,0 +1,80 @@
+// @ts-check
+// Shared constants. Everything here is used by both the authoritative server
+// simulation and the browser client, so keep it free of DOM / Node APIs.
+
+export const VERSION = '0.2.0';
+/** Layout generation of the valley. Saved positions from another generation are dropped. */
+export const WORLD_GEN = 2;
+
+export const TICK_HZ = 20;
+export const DT = 1 / TICK_HZ;
+/** Server sends a snapshot every N ticks (20Hz / 2 = 10Hz). */
+export const SNAPSHOT_EVERY = 2;
+/** Radius around a player inside which entities are replicated. */
+export const INTEREST_RADIUS = 42;
+
+export const WITCH = 'witch';
+export const HUNTER = 'hunter';
+/** @type {('witch'|'hunter')[]} */
+export const FACTIONS = [WITCH, HUNTER];
+export const enemyOf = (/** @type {string} */ f) => (f === WITCH ? HUNTER : WITCH);
+
+export const FACTION_INFO = {
+  witch: { name: 'Witches', single: 'Witch', people: 'Manakind', plural: 'witches', home: 'Hollowmere' },
+  hunter: { name: 'Hunters', single: 'Hunter', people: 'the Helsings', plural: 'hunters', home: 'Gallowford' },
+};
+
+/** Everyone sees the same distance. Autobattle engages inside it. */
+export const SIGHT_RANGE = 9;
+/** Season soft cap. XP past it converts to renown for the House. */
+export const LEVEL_CAP = 25;
+export const PARTY_MAX = 4;
+export const BAG_SLOTS = 16;
+
+/*
+ * The valley runs along Z. Witch haven sits at negative Z, Hunter haven at
+ * positive Z. Five bands, mirrored around the contested middle:
+ *
+ *   z: -420 ── -270 ──────── -75 ─────── 75 ──────── 270 ── 420
+ *      Witch     Witch         Contested     Hunter      Hunter
+ *      Haven     Frontier                    Frontier    Haven
+ *
+ * The outline is an asymmetric pill (see shared/shape.js): rounded ends, a
+ * meandering spine, a narrow contested waist and side lobes. The big lobe on
+ * each side of its own frontier is a Hinterland: warded PvE country only that
+ * faction can enter.
+ */
+export const VALLEY = {
+  half: 420,
+  havenEdge: 270,
+  frontierEdge: 75,
+  /** Widest |x| the outline ever reaches (map framing, chunk bounds). */
+  maxX: 205,
+};
+
+export const ZONES = [
+  { key: 'witch_haven', name: 'Hollowmere Haven', short: 'Haven', band: 'haven', side: WITCH },
+  { key: 'witch_frontier', name: 'Witchwood Frontier', short: 'Frontier', band: 'frontier', side: WITCH },
+  { key: 'contested', name: 'The Ashen Contested', short: 'Contested', band: 'contested', side: null },
+  { key: 'hunter_frontier', name: 'Gallow Moor Frontier', short: 'Frontier', band: 'frontier', side: HUNTER },
+  { key: 'hunter_haven', name: 'Gallowford Haven', short: 'Haven', band: 'haven', side: HUNTER },
+];
+
+/** What a death means, relative to the victim's own side of the valley. */
+export const RULINGS = {
+  safe: { name: 'Sheltered', text: 'Knocked out. You wake at the hearth with nothing lost.' },
+  fallen: { name: 'Fallen, not slain', text: 'Your bag is dropped where you fell. The heir lives, wounded.' },
+  slain: { name: 'Death is final', text: 'This heir dies. The line passes to the next of your House.' },
+};
+
+export const TOWN_Z = 372;
+
+export const SEASON_DEFAULTS = {
+  /** Seconds. Local prototype seasons are short so the whole loop is visible. */
+  length: 45 * 60,
+  /** XP multiplier. Unset = scaled to season length (45 min = 1, 12 h = 0.1 floor) so long seasons pace like short ones. */
+  xpRate: 0,
+  firstRaid: 5 * 60,
+  raidEvery: 8 * 60,
+  raidLength: 150,
+};

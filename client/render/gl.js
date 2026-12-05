@@ -1,0 +1,345 @@
+// @ts-check
+// Tiny WebGL2 renderer: one lit program for flat-shaded meshes and one
+// additive point-sprite program for particles. No dependencies.
+
+const VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec3 aCol;
+uniform mat4 uVP;
+uniform mat4 uM;
+uniform mat4 uLVP;
+out vec3 vCol;
+out vec3 vN;
+out vec3 vW;
+out vec4 vL;
+void main(){
+  vec4 w = uM * vec4(aPos, 1.0);
+  vN = mat3(uM) * aNor;
+  vCol = aCol;
+  vW = w.xyz;
+  vL = uLVP * w;
+  gl_Position = uVP * w;
+}`;
+
+// Lit shader: sun (with an optional shadow map), sky hemisphere, up to four
+// point lights (fires, lanterns, glows), tint for hit flashes, distance fog.
+const FS = `#version 300 es
+precision highp float;
+precision highp sampler2DShadow;
+in vec3 vCol;
+in vec3 vN;
+in vec3 vW;
+in vec4 vL;
+uniform vec3 uSun;
+uniform vec3 uSunCol;
+uniform vec3 uSky;
+uniform vec3 uCam;
+uniform vec4 uTint;
+uniform vec3 uFog;
+uniform vec2 uFogR;
+uniform float uLit;
+uniform float uAlpha;
+uniform sampler2DShadow uShadow;
+uniform float uShadowOn;
+uniform float uTexel;
+uniform vec4 uPL[4];
+uniform vec3 uPC[4];
+out vec4 o;
+float shade(){
+  if (uShadowOn < 0.5) return 1.0;
+  vec3 p = vL.xyz / vL.w * 0.5 + 0.5;
+  if (p.x <= 0.01 || p.x >= 0.99 || p.y <= 0.01 || p.y >= 0.99 || p.z >= 1.0) return 1.0;
+  float z = p.z - 0.0012;
+  float s = texture(uShadow, vec3(p.xy + vec2(-0.6, -0.6) * uTexel, z))
+          + texture(uShadow, vec3(p.xy + vec2(0.6, -0.6) * uTexel, z))
+          + texture(uShadow, vec3(p.xy + vec2(-0.6, 0.6) * uTexel, z))
+          + texture(uShadow, vec3(p.xy + vec2(0.6, 0.6) * uTexel, z));
+  // fade out toward the edge of the shadow box
+  vec2 e = abs(p.xy - 0.5) * 2.0;
+  float edge = smoothstep(0.8, 0.98, max(e.x, e.y));
+  return mix(s * 0.25, 1.0, edge);
+}
+void main(){
+  vec3 n = normalize(vN);
+  if (!gl_FrontFacing) n = -n;
+  float d = max(dot(n, uSun), 0.0);
+  float hemi = 0.5 + 0.5 * n.y;
+  float sh = d > 0.0 ? mix(1.0, shade(), uShadowOn) : 1.0;
+  vec3 light = uSky * (0.35 + 0.4 * hemi) + uSunCol * d * 0.8 * (0.25 + 0.75 * sh);
+  for (int i = 0; i < 4; i++) {
+    vec3 L = uPL[i].xyz - vW;
+    float dd = length(L);
+    float a = max(0.0, 1.0 - dd / max(0.01, uPL[i].w));
+    a *= a;
+    light += uPC[i] * a * (0.45 + 0.55 * max(dot(n, L / max(dd, 0.001)), 0.0));
+  }
+  vec3 lit = vCol * light;
+  vec3 c = mix(vCol, lit, uLit);
+  c = mix(c, uTint.rgb, uTint.a);
+  float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
+  c = mix(c, uFog, f * f);
+  o = vec4(c, uAlpha);
+}`;
+
+// Depth-only pass for the sun's shadow map.
+const SVS = `#version 300 es
+layout(location=0) in vec3 aPos;
+uniform mat4 uLVP;
+uniform mat4 uM;
+void main(){ gl_Position = uLVP * uM * vec4(aPos, 1.0); }`;
+const SFS = `#version 300 es
+precision mediump float;
+out vec4 o;
+void main(){ o = vec4(1.0); }`;
+
+const PVS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aCol;
+layout(location=2) in float aSize;
+uniform mat4 uVP;
+uniform float uScale;
+out vec4 vC;
+void main(){
+  gl_Position = uVP * vec4(aPos, 1.0);
+  gl_PointSize = clamp(aSize * uScale / gl_Position.w, 1.0, 64.0);
+  vC = aCol;
+}`;
+
+const PFS = `#version 300 es
+precision mediump float;
+in vec4 vC;
+out vec4 o;
+void main(){
+  vec2 d = gl_PointCoord - 0.5;
+  float a = smoothstep(0.5, 0.0, length(d));
+  o = vec4(vC.rgb * a * vC.a, a * vC.a);
+}`;
+
+function compile(gl, type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader');
+  return s;
+}
+
+function program(gl, vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(p, i);
+    if (info) u[info.name] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u };
+}
+
+export class Renderer {
+  /** @param {HTMLCanvasElement} canvas */
+  constructor(canvas) {
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    if (!gl) throw new Error('WebGL2 is not available on this device');
+    this.gl = gl;
+    this.canvas = canvas;
+    this.lit = program(gl, VS, FS);
+    this.pts = program(gl, PVS, PFS);
+    this.sdw = program(gl, SVS, SFS);
+    /** @type {{fbo:WebGLFramebuffer, tex:WebGLTexture, size:number}|null} */
+    this.shadow = null;
+    this.shadowOn = false;
+    this.lvp = new Float32Array(16);
+    this.ptBuf = gl.createBuffer();
+    this.ptVao = gl.createVertexArray();
+    gl.bindVertexArray(this.ptVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ptBuf);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 32, 28);
+    gl.bindVertexArray(null);
+    this.drawCalls = 0;
+    this.lost = false;
+    /** while true, draw() renders into the shadow map instead */
+    this.inShadow = false;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+  }
+
+  /** Upload interleaved [pos3 nor3 col3] floats. */
+  mesh(data) {
+    const gl = this.gl;
+    const vao = gl.createVertexArray();
+    const buf = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+    gl.bindVertexArray(null);
+    return { vao, buf, n: data.length / 9 };
+  }
+
+  free(m) {
+    if (!m) return;
+    this.gl.deleteBuffer(m.buf);
+    this.gl.deleteVertexArray(m.vao);
+  }
+
+  resize(w, h, dpr) {
+    const c = this.canvas;
+    const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    this.gl.viewport(0, 0, W, H);
+  }
+
+  /** Lazily make the shadow map (a depth texture with hardware compare). */
+  ensureShadow(size) {
+    const gl = this.gl;
+    if (this.shadow && this.shadow.size === size) return this.shadow;
+    if (this.shadow) { gl.deleteFramebuffer(this.shadow.fbo); gl.deleteTexture(this.shadow.tex); }
+    const tex = /** @type {WebGLTexture} */ (gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    const fbo = /** @type {WebGLFramebuffer} */ (gl.createFramebuffer());
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.shadow = ok ? { fbo, tex, size } : null;
+    return this.shadow;
+  }
+
+  /** Start the shadow pass: render depth from the sun. */
+  shadowBegin(lvp, size = 2048) {
+    const gl = this.gl;
+    const sh = this.ensureShadow(size);
+    this.lvp.set(lvp);
+    if (!sh) { this.shadowOn = false; return false; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sh.fbo);
+    gl.viewport(0, 0, sh.size, sh.size);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.6, 2.5);
+    const { p, u } = this.sdw;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uLVP, false, lvp);
+    this.shadowOn = true;
+    return true;
+  }
+
+  shadowDraw(mesh, m) {
+    const gl = this.gl;
+    gl.uniformMatrix4fv(this.sdw.u.uM, false, m);
+    gl.bindVertexArray(mesh.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.n);
+    this.drawCalls++;
+  }
+
+  shadowEnd() {
+    const gl = this.gl;
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  /** Turn shadows off for this frame (setting off, or no support). */
+  noShadow() { this.shadowOn = false; }
+
+  /** Per-frame lighting / fog / camera uniforms. */
+  begin(vp, cam, env) {
+    const gl = this.gl;
+    gl.clearColor(env.fog[0], env.fog[1], env.fog[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    const { p, u } = this.lit;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uVP, false, vp);
+    gl.uniform3fv(u.uSun, env.sun);
+    gl.uniform3fv(u.uSunCol, env.sunCol);
+    gl.uniform3fv(u.uSky, env.sky);
+    gl.uniform3fv(u.uCam, cam);
+    gl.uniform3fv(u.uFog, env.fog);
+    gl.uniform2fv(u.uFogR, env.fogR);
+    gl.uniform4f(u.uTint, 0, 0, 0, 0);
+    gl.uniform1f(u.uLit, 1);
+    gl.uniform1f(u.uAlpha, 1);
+    gl.uniformMatrix4fv(u.uLVP, false, this.lvp);
+    gl.uniform1f(u.uShadowOn, this.shadowOn && this.shadow ? (env.shadowK ?? 1) : 0);
+    gl.uniform1f(u.uTexel, this.shadow ? 1 / this.shadow.size : 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.shadow ? this.shadow.tex : null);
+    gl.uniform1i(u.uShadow, 0);
+    gl.uniform4fv(u['uPL[0]'], env.pl || new Float32Array(16));
+    gl.uniform3fv(u['uPC[0]'], env.pc || new Float32Array(12));
+    this.vp = vp;
+  }
+
+  /** Draw a mesh. tint = [r,g,b,amount]. */
+  draw(mesh, m, tint = null, alpha = 1, lit = 1) {
+    if (this.inShadow) { this.shadowDraw(mesh, m); return; }
+    const gl = this.gl, u = this.lit.u;
+    gl.uniformMatrix4fv(u.uM, false, m);
+    if (tint) gl.uniform4fv(u.uTint, tint); else gl.uniform4f(u.uTint, 0, 0, 0, 0);
+    if (alpha !== this._alpha) { gl.uniform1f(u.uAlpha, alpha); this._alpha = alpha; }
+    if (lit !== this._lit) { gl.uniform1f(u.uLit, lit); this._lit = lit; }
+    gl.bindVertexArray(mesh.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.n);
+    this.drawCalls++;
+  }
+
+  /** Switch to alpha blending for shadows, rings, telegraphs. */
+  transparent(additive = false) {
+    const gl = this.gl;
+    gl.enable(gl.BLEND);
+    if (additive) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+  }
+
+  opaque() {
+    const gl = this.gl;
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    this._alpha = -1; this._lit = -1;
+    gl.uniform1f(this.lit.u.uAlpha, 1);
+    gl.uniform1f(this.lit.u.uLit, 1);
+  }
+
+  /** Particles: Float32Array of [x y z r g b a size] × n. */
+  points(data, n, scale) {
+    if (!n) return;
+    const gl = this.gl;
+    const { p, u } = this.pts;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uVP, false, this.vp);
+    gl.uniform1f(u.uScale, scale);
+    gl.bindVertexArray(this.ptVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ptBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n * 8), gl.DYNAMIC_DRAW);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.depthMask(false);
+    gl.drawArrays(gl.POINTS, 0, n);
+    gl.bindVertexArray(null);
+    gl.useProgram(this.lit.p);
+    this.drawCalls++;
+  }
+}

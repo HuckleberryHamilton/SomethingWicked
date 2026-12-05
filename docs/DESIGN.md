@@ -1,0 +1,138 @@
+# Design: SomethingWicked (as built, prototype 0.2)
+
+## Pillars
+
+1. **Death is a chapter, not a game over.** Characters are heirs of a persistent House. When one dies for good, the next carries the name with a new numeral. The House keeps its home, stash, renown and bloodline.
+2. **The story is the score.** There is no rank #1. Each heir gets an auto-written epitaph and the season names honors. "Died atop a pile of 16" is the trophy.
+3. **Danger is geography.** Five bands, mirrored. You can level a long way without seeing an enemy player, and you always know what a death would cost where you stand.
+4. **One thumb.** Portrait, everything touchable in the bottom third, autobattle doing the busywork so the skill is positioning, timing and knowing when to leave.
+5. **Micro.** About 100 players per shard, a ~160 KB client, seasons measured in hours rather than years.
+6. **Room to grow without a knife at your back.** Half of the valley is warded ground: havens and hinterlands, with lairs, errands and places to find. PvP is a choice you walk toward.
+
+## The valley
+
+The valley runs from the Witch haven (south) to the Hunter haven (north), 840 m long. Your camera always looks toward the enemy, so "up the screen" is "toward danger" for both factions.
+
+Its outline is an **asymmetric pill** (`shared/shape.js`): rounded ends, a meandering spine, a narrow contested waist (about 135 m) and wide havens (about 180 m). Side lobes break the symmetry; the two big ones are the **Hinterlands**: *The Hagmoss Hollows* off the Witch frontier (west) and *The Gallow Reach* off the Hunter frontier (east). Smaller bulges (*Candlewick Meadow*, *Tallow Downs*, *The Ashfold*, *Gorbmouth*) give each band its own shape. The walkable area is about 150,000 m², four times the 0.1 corridor.
+
+| Band (relative to you) | Monster level | PvP | If you die here |
+|---|---|---|---|
+| Your Haven (150 m deep) | 1-6 | No | **Sheltered.** Knocked out, wake at the hearth, nothing lost. |
+| Your Hinterland | 8-16 | No (warded: enemies cannot enter) | **Fallen, not slain.** Bag drops; heir wakes wounded. |
+| Your Frontier (195 m) | 7-15 | Yes (enemies trespass) | **Fallen, not slain.** Bag drops as a lootable cache; heir wakes wounded (-20% health, 60 s). |
+| Contested (150 m) | 16-25 | Yes | **Death is final.** The heir's ledger closes; the next heir is raised. |
+| Enemy Frontier | 7-15 | Yes, and their Bastion shoots you | **Death is final.** |
+| Enemy Haven / Hinterland | - | - | **Warded.** You cannot enter; you slide along the ward line. |
+
+- Monster level is a continuous function of distance from the middle, so danger grows smoothly from both edges. Hinterland monsters are one level above the band they sit in.
+- Monsters you outlevel by 5+ have reduced aggro radius, and by 8+ ignore you, so low-risk farming exists but gives little XP.
+- **Banking:** walking into your own Haven, or into your hinterland **camp**, deposits everything you carry (except draughts) into the House stash. What you carry outside is what you can lose.
+- Monsters nobody is near sleep (they skip their AI and quietly reset), so the big valley costs little.
+
+Key places: two towns (16 home plots each, a hearth, a workbench, a memorial obelisk, a notice board), a camp in each hinterland, six waystones per side, a Bastion for each faction at the edge of its frontier, three Shrines spread across the contested waist, the Gorb Warren (raid boss arena) in Gorbmouth, 18 lairs and about 65 named landmarks (groves, chapels, bone fields, glimmers, standing stones, fairy rings).
+
+### Camps
+A camp sits in the heart of each hinterland: tents, a fire, a notice board and a waystone. It banks your bag, heals you at haven speed, lets you craft and equip from the stash, and no monster follows you in.
+
+### Waystones
+Fast travel inside your own warded country. The hearth is always known; the other five (haven gate, mid-frontier crossing, camp, the steps near your bastion, a meadow stone) are found by walking up to them, and the **House** remembers them for every future heir. Stand at one and pick another on the map: a 2.5 s channel, broken by damage or moving. Bots use them too.
+
+### Lairs (micro-raids)
+Eighteen lairs: three in each haven, four in each hinterland, two on each frontier. Four kinds (Den, Nest, Circle, Barrow), each guarded by a **keeper**, an elite (Ashwolf Matriarch, Gorb Broodkeeper, Hexed Shaman, Barrow King) with telegraphed slams, summoned adds and an enrage.
+
+- Walk in and press **Rouse**. The lair is claimed by you and the party members close by: its monsters only fight you, and nobody else can hit them or steal the chest.
+- Two waves, then the keeper, within 3 minutes. Walk away for 8 s, wipe, or run out of time and the lair resets. Lair monsters keep their wounds if they leash.
+- The chest: gold, materials by kind, a guaranteed piece of gear (Fine or better, 22% Rare), 30% of a level of XP, +1 renown, and a ledger line. Then a 4-minute cooldown for your House on that lair.
+- Sized for one heir of the lair's level (headless runs: 67-100% solo clear rate, failures are deaths); parties get extra adds and a sturdier keeper but clear easily. Keepers grow tougher faster than the open world past level 8. Run `npm run lairs` to measure.
+
+### Errands (miniquests)
+A board of three offers fitted to the heir's level; carry up to three. Kinds: **hunt** a monster type near your level, **gather** a resource, **find** a named place, **clear** a lair, and from level 14 a **bounty** (defeat enemy heirs your level or above). Rewards land the moment it is done: XP sized to the level (18-50% of a level), gold, sometimes gear, a little renown. The board refreshes every couple of minutes at home or camp, and stale offers are replaced as the heir levels. Markers show on the map and minimap.
+
+### Discovery
+Walking within 9 m of a named place discovers it for this heir: a toast, 5% of a level of XP, and a mark on the map (unfound places show as `?`). The Atlas tab lists places, waystones and the lairs of your country.
+
+### Day and night
+Night falls with **Raid Night**: dusk over the last 50 s before it, a cold moon and deep fog during it, dawn after. At night every fire matters: hearths and camp fires throw warm light, your heir carries a lantern, known waystones glow, roused lairs burn red and held shrines shine in their owner's color.
+
+## Factions
+
+| | Witch (Manakind) | Hunter (the Helsings) |
+|---|---|---|
+| Starter weapon | Hawthorn Wand (ranged) | Hand Crossbow (ranged) |
+| Melee option | Bone / Hexed Sickle | Silvered Saber / Wolfsbane Blade |
+| Ability 1 | Hexfire: AoE burst at target | Silver Volley: up to 3 targets |
+| Ability 2 | Bramble Snare: AoE root around you | Iron Trap: hidden trap, roots the first foe |
+| Ability 3 | Ward Shell: shield you + party | Hunter's Tonic: heal you + party over time |
+| Faction boons | Blight, Hexweaver, Moonward | Silversmith, Marksman, Trapper |
+| Home style | Slate roofs, cauldrons, scrying orbs | Thatch, trophy racks, map tables |
+
+Enemy traps are not replicated to the other faction: they are genuinely hidden.
+
+## Combat and autobattle
+
+- **Sight range is 9 for everyone**, independent of weapon. It is the engagement radius.
+- Autobattle (on by default) auto-targets monsters in sight, moves into weapon range and attacks. Melee runs up and swings; ranged stops at range and fires.
+- **Autobattle never starts PvP.** It only targets players who attacked you in the last 10 s. Tapping an enemy makes it a manual target and you attack it.
+- The thumb always wins: dragging the stick or tapping the ground suppresses auto-approach (attacks still fire if in range, so you can kite).
+- Autobattle stops if you are idle for 90 s, so nobody farms unattended.
+- Dodge: 4.6-unit dash, 0.32 s invulnerability, 4.5 s cooldown. Telegraphed slams (Gorb Brute, Gorb Mother) show a red circle first.
+- Projectiles home lightly; dodging is about i-frames and leaving the circle, not aim.
+
+## Lineage, the Ledger and honors
+
+- A House has a given name ("Aric") and a House name ("Vane"). Heirs are "Aric I", "Aric II"... in roman numerals.
+- Each heir's **ledger** tracks: peak level, monster kills by family (gorbs, beasts, wights, the Mother), player kills, valor, falls, shrine time and captures, bastion breaches, boss kills, gold earned, crafts, the level at which they first saw an enemy player, the size of their final fight (kills in the last 60 s) and the players they killed in the last 45 s.
+- **Valor** weighs each player kill by level gap: `clamp(1 + (victim - killer) / 5, 0.1, 4)`. Killing someone far below you is worth 0.1. Valor is shared by everyone who damaged the victim in the last 15 s.
+- The ledger also counts lairs cleared, lair keepers slain, errands done and places found; the epitaph card shows them.
+- **Epitaphs** are generated from the ledger, e.g.: *"Died atop a pile of 16. Slew 550 gorbs, and 74 witches, in 3 hours. 74 to one. Killed by a level-3 nobody, after cutting down 2 level-15s who came at once."*
+- **Honors** (season-wide, no ranks): Atop the Pile, Held the Line, Giant Slayer, The Long Ledger, Lived to Fight Another Day, Never Saw Them Coming, Breaker of Bastions, Motherbane, Gorb-Reaper.
+- **Renown** for the House comes from each finished heir's ledger (peak level, kills, valor, captures, breaches, boss kills, +20 for surviving the season) and from XP earned past the level cap.
+- **Bloodline perks** (permanent, bought with renown): Hardy Stock, Keen Eye, Old Blood (heirs start at level 3/5/7), Heirloom (next heir inherits the weapon, then armor), Deep Pockets, Blood Grudge (+damage against the House that killed your last heir), Affinity.
+- **Heirlooms have names and histories.** The first heir to pass an item down names it (*Aric IV's Saber*); every carrier is remembered with how they ended and at what level, and the item shows "carried by 3 heirs". Heirlooms pass on at death and at season's end.
+- **Epitaph cards.** The death and season-end screens can draw the heir's epitaph and numbers as a portrait image and share it (Web Share on phones) or save it.
+
+## Roguelite boons
+
+Every level-up offers three random boons; pick one. They stack and die with the heir. Pool: Vigor, Fury, Haste, Fleet Foot, Keen Edge, Leech, Bloodlust, Stonehide, Focus, Scavenger, Last Stand, Thorns, Second Wind (once per life, survive a killing blow), plus three per faction. The pick is never forced mid-fight: a "Boon ready" button waits until you tap it.
+
+## Seasons and Raid Night
+
+- A season is the unit of play. It has a soft level cap of 25. Offline seasons last 45 min; server seasons default to 12 h (configurable).
+- **Shrines** in the contested middle are captured by standing on them (net presence pushes a -100..100 meter). Held shrines score every 5 s.
+- **Raid Night** comes on a timer. During it shrine scoring doubles, and a faction holding two shrines can breach the enemy Bastion (6500 HP, shoots trespassers). A breach scores 150 and marks every attacker's ledger. Bastions rebuild at dawn.
+- **The Gorb Mother** waits in the Warren: level 25, telegraphed 5.5 m slams, summons gorblets, enrages below 30%. Killing her scores 120, drops rare gear and sends a *Mother's Eye* trophy to the killer's home. Both factions can fight her (and each other) there.
+- **Season end:** every living heir retires with *"Lived to fight another day"*, honors are named, and a new season starts with the next heir of every House.
+
+## Home, crafting and decor
+
+- Homes sit on a 6x6 plot in town. Hovel (6 decor slots), Cottage (12), Manor (20). Everyone's home is visible to everyone.
+- Decor is crafted and placed in the House sheet. Each piece has **comfort**; total comfort gives **hearth warmth**, a bonus to XP for every heir of the House (1.5% per comfort, max 45%).
+- Crafting only happens in your Haven, from stash + bag. Gear comes in three tiers (item level capped at 9 / 17 / 25) with quality rolls (Common, Fine, Rare, Mythic). Tier 3 needs Moonshard and Grave dust from the contested middle.
+- Resources: timber, stone, herbs, ore (gathered at nodes: tap a node, or stand next to one), hide, gorb gel, grave dust (monster drops), moonshard (contested nodes).
+
+## First run
+
+One coaching banner at a time, each shown when it becomes relevant and retired the moment the player does the thing: move, fight, loot, boon, errands, waystone, camp, lair, home, frontier, hinterland, contested. Tap a banner to skip it.
+
+## Party
+
+Up to four. Invite kin from the Party sheet or by tapping them. Party members share XP within 32 m (each gets 80%), and Ward Shell / Tonic reach them. Bots accept invites from players near their level and follow their leader.
+
+## Bots
+
+Bot Houses use the exact same input and command paths as players. They have personas (cautious, steady, bold, raider) that set how deep they push relative to their level, whether they hunt enemy players, and how they behave on Raid Night. They gather, craft upgrades, decorate, party up, run lairs near their level, grow in their hinterland (cautious ones most), travel by waystone on long trips, die and raise heirs, which fills the memorial. On a server they backfill toward a target population and leave as humans arrive.
+
+## Decisions made on the open questions
+
+| Question | Call | Why |
+|---|---|---|
+| Phone drops connection in the Contested | Heir **lingers 12 s** at 50% damage taken; reconnect resumes it; otherwise it is pulled to the hearth. In your Haven logout is instant. | Neither a free kill nor a free escape. |
+| What does the next heir keep? | House keeps home, stash, renown, perks. Optional Heirloom perk passes weapon/armor down (-2 item levels, marked "heirloom"). | Death stings without erasing progress. |
+| Accidental PvP in a permadeath game | Autobattle never initiates against players; havens are PvP-free and warded. | Consent comes from a tap or from being attacked. |
+| Grinding low levels for K/D | Valor scales by level gap; honors use valor and gap, not raw kills. | "74 to one" should mean something. |
+| Inventory busywork on mobile | Auto-loot to bag, auto-bank on entering the Haven, auto-gather when standing by a node. | Menus are for decisions, not chores. |
+| Level-up interrupts a fight | Boon choice waits behind a button. | Never block the screen mid-combat. |
+| Making both sides feel "forward" | Camera yaw flips per faction so the enemy is always up the screen. | Portrait shows more of what is ahead. |
+| A bigger valley without empty walking | Waystones the House remembers, camps that bank, lairs and errands where you already are. | Space to explore should not mean minutes of commuting. |
+| Kill-stealing in lairs | A roused lair belongs to the party that roused it; its monsters cannot be touched by anyone else. | Micro-raids should be yours. |
+| PvP in hinterlands | Warded like havens: the enemy faction cannot enter, but death still costs your bag. | Safe from players is not safe from the valley. |

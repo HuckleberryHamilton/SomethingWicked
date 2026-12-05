@@ -1,0 +1,180 @@
+// @ts-check
+// Wire protocol shared by the local (in-browser) and WebSocket transports.
+// JSON for the prototype; the shapes are compact arrays so a later move to a
+// binary encoding only touches encode/decode.
+import { INTEREST_RADIUS, SIGHT_RANGE } from './constants.js';
+import { xpToNext, ABILITIES, DODGE } from './data/progression.js';
+import { nearby as lairsNear, lairAt } from './sim/lairs.js';
+
+/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones. */
+export const PROTOCOL = 2;
+
+/** Client → server message types. */
+export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping' };
+/** Server → client message types. */
+export const S = { WELCOME: 'welcome', SNAP: 'snap', TOWN: 'town', REPLY: 'reply', ERROR: 'err', PONG: 'pong' };
+
+export const F = {
+  MOVING: 1, ROOTED: 4, SHIELD: 8, DEAD: 16, DASH: 32, GATHER: 64, RECALL: 128,
+  PARTY: 256, TARGETED: 512, ENRAGED: 1024, WINDUP: 2048, LINGER: 4096, WOUNDED: 8192,
+};
+
+const r1 = (v) => Math.round(v * 10) / 10;
+const r2 = (v) => Math.round(v * 100) / 100;
+
+function flagsOf(e, viewer) {
+  let f = 0;
+  if (e.moving) f |= F.MOVING;
+  if (e.rootT > 0) f |= F.ROOTED;
+  if (e.shield > 0) f |= F.SHIELD;
+  if (e.dead) f |= F.DEAD;
+  if (e.dashT > 0) f |= F.DASH;
+  if (e.gatherT > 0) f |= F.GATHER;
+  if (e.recallT > 0) f |= F.RECALL;
+  if (e.partyId && e.partyId === viewer.partyId) f |= F.PARTY;
+  if (viewer.target === e.id) f |= F.TARGETED;
+  if (e.enraged) f |= F.ENRAGED;
+  if (e.wind > 0) f |= F.WINDUP;
+  if (e.linger > 0) f |= F.LINGER;
+  if (e.wounded > 0) f |= F.WOUNDED;
+  return f;
+}
+
+/**
+ * Per-session replication state: which entity metadata the client already
+ * has, so names and houses are sent once.
+ */
+export function newSession() {
+  return { known: new Set(), lastInv: -1, snapN: 0 };
+}
+
+/**
+ * Build one snapshot for a player.
+ * @param {import('./sim/sim.js').Sim} sim
+ */
+export function buildSnapshot(sim, p, session, events) {
+  session.snapN++;
+  const ents = [];
+  const meta = {};
+  const R = INTEREST_RADIUS;
+  for (const e of sim.ents.values()) {
+    if (Math.abs(e.x - p.x) > R || Math.abs(e.z - p.z) > R) continue;
+    if (e.t === 'p') {
+      if (e.dead && e !== p) continue;
+      ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '']);
+      if (!session.known.has(e.id)) {
+        session.known.add(e.id);
+        meta[e.id] = { n: e.name, h: e.house.name, f: e.faction, bot: e.bot };
+      }
+    } else if (e.t === 'm') {
+      ents.push([e.id, 'm', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p), e.level, e.type]);
+    } else if (e.t === 'proj') {
+      ents.push([e.id, 'j', r2(e.x), r2(e.z), 0, 0, 0, 0, e.kind]);
+    } else if (e.t === 'trap') {
+      if (e.faction !== p.faction) continue; // enemy traps are hidden
+      ents.push([e.id, 't', r2(e.x), r2(e.z), 0, 0, e.arm > 0 ? 0 : 1, 0, '']);
+    } else if (e.t === 'cache') {
+      ents.push([e.id, 'c', r2(e.x), r2(e.z), 0, 0, 0, 0, e.from]);
+    }
+  }
+
+  const s = sim.season;
+  const ab = ABILITIES[p.faction];
+  const party = sim.partyMembers(p)
+    .filter((m) => m !== p)
+    .map((m) => ({ id: m.id, n: m.name, hp: Math.round(m.hp), mh: m.maxHp, l: m.level, x: r1(m.x), z: r1(m.z), dead: m.dead }));
+
+  const snap = {
+    t: S.SNAP,
+    tick: sim.tickN,
+    time: r2(sim.time),
+    you: p.id,
+    me: {
+      hp: Math.max(0, Math.round(p.hp)), mh: p.maxHp, sh: Math.round(p.shield), l: p.level, xp: Math.round(p.xp), need: xpToNext(p.level),
+      cds: p.cds.map(r1), cdm: ab.map((a) => r1(a.cd / (1 + 0.12 * (p.boons.focus || 0)))),
+      dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, gat: r2(p.gatherT), rec: r1(p.recallT),
+      rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,
+      wnd: Math.round(Math.max(0, p.wounded)), idle: p.idle, dead: p.dead, inv: p.invite ? { n: p.invite.name } : null,
+      party: !!p.partyId, lead: p.partyId ? sim.parties.get(p.partyId)?.leader === p.id : false,
+      x: r2(p.x), z: r2(p.z), gold: p.bag.gold, ic: p.iframes > 0,
+      camp: !!p.atCamp, way: sim.wayAt(p)?.id ?? -1, lair: lairAt(sim, p.x, p.z)?.id ?? -1, tr: !!p.travelTo,
+    },
+    ents,
+    meta,
+    party,
+    obj: {
+      sh: sim.shrines.map((x) => [Math.round(x.prog), x.owner, x.present.witch, x.present.hunter]),
+      bs: sim.bastions.map((b) => [Math.round((b.hp / b.maxHp) * 100), b.vuln, b.ruined]),
+      lr: lairsNear(sim, p),
+      se: { n: s.n, name: s.name, left: Math.max(0, Math.round(s.len - (sim.time - s.start))), raid: s.raid, rl: s.raid ? Math.round(s.raidEnd - sim.time) : Math.round(s.nextRaid - sim.time), sc: s.score },
+    },
+    nodes: sim.nodes.filter((n) => !n.ready).map((n) => n.id),
+    ev: events,
+  };
+  if (p.invDirty || session.snapN % 20 === 1) {
+    p.invDirty = false;
+    snap.inv = invData(sim, p);
+  }
+  return snap;
+}
+
+/** Private inventory, house and ledger state for the HUD and sheets. */
+export function invData(sim, p) {
+  const h = p.house;
+  return {
+    name: p.name,
+    equip: p.equip,
+    bag: p.bag,
+    stash: h.stash,
+    boons: p.boons,
+    stats: { power: r1(p.power), armor: r1(p.armor), crit: r2(p.crit), speed: r2(p.speed), range: r1(p.range), kind: p.kind, aps: r2(1 / p.atkInterval) },
+    ledger: p.ledger,
+    quests: p.quests ? { active: p.quests.active, offers: p.quests.offers, done: p.quests.done } : null,
+    ways: h.ways || [],
+    house: {
+      id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, renown: Math.floor(h.renown),
+      perks: h.perks, home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge,
+    },
+  };
+}
+
+/** Everyone's homes, for drawing the two towns. */
+export function townData(sim) {
+  const homes = [];
+  for (const h of sim.houses.values()) {
+    if (h.plot < 0) continue;
+    homes.push({ id: h.id, f: h.faction, plot: h.plot, tier: h.home.tier, decor: h.home.decor, n: h.name, g: h.given, gen: h.gen, human: h.human });
+  }
+  return { t: S.TOWN, homes };
+}
+
+/** Answers for the Ledger, Party and Map sheets. */
+export function answerQuery(sim, p, q) {
+  switch (q) {
+    case 'memorial':
+      return { q, records: sim.memorial.slice(-80).reverse(), honors: sim.honors(), last: sim.lastSeason || null, feed: sim.feed.slice(-20) };
+    case 'nearby': {
+      const out = [];
+      for (const o of sim.players) {
+        if (o === p || o.dead || o.faction !== p.faction) continue;
+        const d = Math.hypot(o.x - p.x, o.z - p.z);
+        if (d < 40) out.push({ id: o.id, n: o.name, h: o.house.name, l: o.level, d: Math.round(d), party: !!o.partyId, same: o.partyId && o.partyId === p.partyId, bot: o.bot });
+      }
+      out.sort((a, b) => a.d - b.d);
+      return { q, list: out.slice(0, 12) };
+    }
+    case 'map': {
+      const allies = [];
+      const foes = [];
+      for (const o of sim.players) {
+        if (o.dead || o === p) continue;
+        if (o.faction === p.faction) allies.push([r1(o.x), r1(o.z)]);
+        else if (Math.hypot(o.x - p.x, o.z - p.z) < SIGHT_RANGE * 1.6) foes.push([r1(o.x), r1(o.z)]);
+      }
+      const boss = [...sim.monsters].find((m) => m.boss);
+      return { q, allies, foes, boss: !!boss };
+    }
+    default:
+      return { q, error: 'unknown' };
+  }
+}

@@ -1,0 +1,702 @@
+// @ts-check
+// World view: builds static chunks lazily, interpolates replicated entities,
+// runs cosmetic effects, owns the camera and answers screen-space picking.
+import { Renderer } from './gl.js';
+import { mat4, perspective, lookAt, mul, invert, trs, attach, transform4, ortho } from './mat.js';
+import { Geo, hex, mix } from './geo.js';
+import * as M from './models.js';
+import { zoneAt } from '../../shared/zones.js';
+import { modelOf, scaleOf } from '../../shared/data/monsters.js';
+import { townOf } from '../../shared/world.js';
+import { F } from '../../shared/protocol.js';
+
+const CHUNK = 24;
+const ENV = [
+  { fog: hex('#9fb0d4'), sky: hex('#cbd5ff'), sun: hex('#fff0d2') },
+  { fog: hex('#8693ad'), sky: hex('#b9c4e6'), sun: hex('#f8e6c8') },
+  { fog: hex('#4c4552'), sky: hex('#a596b0'), sun: hex('#ffb48c') },
+  { fog: hex('#b09676'), sky: hex('#e3d2b8'), sun: hex('#ffe0b0') },
+  { fog: hex('#d2bf98'), sky: hex('#f0e2c4'), sun: hex('#fff2d0') },
+];
+const RAID = { fog: hex('#3a2430'), sky: hex('#b08aa0'), sun: hex('#ff8a6a') };
+/** Night falls with Raid Night: a cold moon, deep fog, and every fire matters. */
+const NIGHT = { fog: hex('#141a2c'), sky: hex('#34406a'), sun: hex('#7f93d8') };
+const FIRE = [1, 0.55, 0.22];
+/** How far the sun's shadow box reaches around the camera (metres, half-size). */
+const SHADOW_R = 46;
+const SUN = (() => { const v = [-0.45, 0.82, 0.35]; const l = Math.hypot(...v); return new Float32Array(v.map((x) => x / l)); })();
+const FAC_COL = { witch: hex('#a77dff'), hunter: hex('#ff9a4a'), none: hex('#d8d8e0') };
+const PROJ_COL = { hex: hex('#c08cff'), bolt: hex('#e8edf2'), silver: hex('#dfe9ff'), spit: hex('#9cd35a'), drain: hex('#8ff4ff'), bastion: hex('#ffd27a') };
+
+export class Scene {
+  /** @param {HTMLCanvasElement} canvas @param {any} world */
+  constructor(canvas, world) {
+    this.r = new Renderer(canvas);
+    this.world = world;
+    /** @type {Map<string, {mesh:any, cx:number, cz:number}>} */
+    this.chunks = new Map();
+    /** @type {string[]} */
+    this.chunkQueue = [];
+    this.chunkAt = { x: 1e9, z: 1e9 };
+    /** props bucketed by chunk, so a chunk build only touches its own */
+    this.propBins = new Map();
+    for (const p of world.props) {
+      const k = Math.floor(p.x / CHUNK) + ',' + Math.floor(p.z / CHUNK);
+      let a = this.propBins.get(k);
+      if (!a) this.propBins.set(k, (a = []));
+      a.push(p);
+    }
+    /** waystones this House knows (set from inventory) */
+    this.knownWays = new Set();
+    this.extras = M.staticStructures(world);
+    this.meshes = {};
+    this.homes = new Map();
+    this.views = new Map();
+    this.fx = [];
+    this.pt = new Float32Array(8 * 2048);
+    this.ptN = 0;
+    this.particles = [];
+    this.nodesDown = new Set();
+    this.camT = { x: 0, z: 0 };
+    this.zoom = 1;
+    this.yaw = 0.5;
+    this.yawTarget = 0.5;
+    this.env = { fog: [...ENV[0].fog], sky: [...ENV[0].sky], sun: [...ENV[0].sun] };
+    this.raid = false;
+    /** 0 = full day, 1 = deep night (eased) */
+    this.night = 0;
+    this.shadows = true;
+    this.lvp = mat4();
+    this.pl = new Float32Array(16);
+    this.pc = new Float32Array(12);
+    this.vp = mat4(); this.view = mat4(); this.proj = mat4(); this.inv = mat4();
+    this.camPos = new Float32Array(3);
+    this.camDist = 46;
+    this.w = 1; this.h = 1; this.dpr = 1;
+    this.time = 0;
+    this.objState = null;
+    this.selfId = null;
+    this.faction = 'witch';
+    this.moveMarker = null;
+    /** @type {((dt:number)=>void)|null} */
+    this.predict = null;
+    this.shake = 0;
+    this.buildMeshes();
+  }
+
+  buildMeshes() {
+    const R = this.r, m = this.meshes;
+    const up = (g) => R.mesh(g.data());
+    m.witch = up(M.witchBody());
+    m.hunter = up(M.hunterBody());
+    for (const k of ['wand', 'staff', 'sickle', 'crossbow', 'saber']) m['w_' + k] = up(M.weapon(k));
+    for (const k of ['gorblet', 'gorb', 'gorb_shaman', 'gorb_brute', 'ashwolf', 'barrow_wight', 'gorb_mother']) m[k] = up(M.monster(k));
+    for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard']) m['n_' + k] = up(M.node(k));
+    for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame']) m[k] = up(M.simple(k));
+  }
+
+  /** How far terrain is kept and drawn (grows with zoom, since fog does). */
+  viewRadius() { return Math.max(90, this.camDist * 2.3 + 34); }
+
+  /**
+   * Queue the chunks around (x, z), nearest first, and free the far ones.
+   * The valley is big: only a neighbourhood of it lives on the GPU.
+   */
+  ensureChunks(x, z) {
+    this.chunkAt = { x, z };
+    const R = this.viewRadius() + CHUNK;
+    /** @type {{k:string, d:number}[]} */
+    const want = [];
+    const i0 = Math.floor((x - R) / CHUNK), i1 = Math.floor((x + R) / CHUNK);
+    const j0 = Math.floor((z - R) / CHUNK), j1 = Math.floor((z + R) / CHUNK);
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const cx = i * CHUNK + CHUNK / 2, cz = j * CHUNK + CHUNK / 2;
+        const d = Math.hypot(cx - x, cz - z);
+        if (d > R) continue;
+        const k = i + ',' + j;
+        if (this.chunks.has(k)) continue;
+        if (!M.chunkVisible(i * CHUNK, j * CHUNK, (i + 1) * CHUNK, (j + 1) * CHUNK)) continue;
+        want.push({ k, d });
+      }
+    }
+    want.sort((a, b) => a.d - b.d);
+    this.chunkQueue = want.map((w) => w.k);
+    const drop = R + CHUNK * 2;
+    for (const [k, c] of this.chunks) {
+      if (Math.hypot(c.cx - x, c.cz - z) > drop) { this.r.free(c.mesh); this.chunks.delete(k); }
+    }
+  }
+
+  buildSomeChunks(budgetMs = 6) {
+    const t0 = performance.now();
+    while (this.chunkQueue.length && performance.now() - t0 < budgetMs) {
+      const k = /** @type {string} */ (this.chunkQueue.shift());
+      if (this.chunks.has(k)) continue;
+      const [i, j] = k.split(',').map(Number);
+      const x0 = i * CHUNK, z0 = j * CHUNK;
+      const g = M.buildChunk(this.world, x0, z0, x0 + CHUNK, z0 + CHUNK, this.propBins.get(k) || [], this.extras);
+      this.chunks.set(k, { mesh: this.r.mesh(g.data()), cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2 });
+    }
+  }
+
+  /** Near enough to the camera to bother drawing. */
+  near(x, z, r) { return Math.abs(x - this.camT.x) < r && Math.abs(z - this.camT.z) < r; }
+
+  /** Rebuild only homes that changed. */
+  setTown(homes, myHouseId) {
+    const seen = new Set();
+    for (const h of homes) {
+      const key = h.f + ':' + h.plot;
+      seen.add(key);
+      const sig = h.tier + '|' + JSON.stringify(h.decor) + '|' + (h.id === myHouseId);
+      const cur = this.homes.get(key);
+      if (cur && cur.sig === sig) { cur.info = h; continue; }
+      if (cur) this.r.free(cur.mesh);
+      const pl = townOf(h.f).plots[h.plot];
+      if (!pl) continue;
+      const g = new Geo();
+      g.seed = h.plot * 17 + 3;
+      const y = this.world.heightAt(pl.x, pl.z);
+      M.home(g, h.f, h.tier, pl.x, y, pl.z, pl.rot);
+      for (const d of h.decor) {
+        const lx = d.cx - 2.5, lz = 2.5 - d.cz;
+        const c = Math.cos(pl.rot), s = Math.sin(pl.rot);
+        M.decor(g, d.k, pl.x + lx * c + lz * s, y + 0.05, pl.z - lx * s + lz * c, pl.rot + d.rot);
+      }
+      if (h.id === myHouseId) {
+        g.at(pl.x, y + 0.06, pl.z, pl.rot).ring(3.0, 3.25, 24, FAC_COL[h.f]);
+        g.at();
+      }
+      this.homes.set(key, { sig, mesh: this.r.mesh(g.data()), info: h, x: pl.x, z: pl.z });
+    }
+    for (const [k, v] of this.homes) if (!seen.has(k)) { this.r.free(v.mesh); this.homes.delete(k); }
+  }
+
+  // ── snapshot intake ──
+  applySnapshot(snap, interval) {
+    const now = performance.now();
+    const live = new Set();
+    for (const e of snap.ents) {
+      const [id, kind, x, z, rot, hp, flags, level, extra, wk] = e;
+      live.add(id);
+      let v = this.views.get(id);
+      if (!v) {
+        v = { id, kind, x, z, rot, fx: x, fz: z, frot: rot, tx: x, tz: z, trot: rot, t0: now, dur: interval, hp, flags, level, extra, wk, hitT: -9, swingT: -9, born: now, seen: now, walk: Math.random() * 6 };
+        this.views.set(id, v);
+      }
+      // interpolate from the previous snapshot to this one; snap through teleports
+      const jump = Math.hypot(x - v.tx, z - v.tz) > 6;
+      v.fx = jump ? x : v.tx; v.fz = jump ? z : v.tz; v.frot = jump ? rot : v.trot;
+      v.tx = x; v.tz = z; v.trot = rot;
+      v.t0 = now; v.dur = interval;
+      v.hp = hp; v.flags = flags; v.level = level; v.extra = extra; v.wk = wk; v.seen = now;
+    }
+    for (const [id, v] of this.views) {
+      if (!live.has(id)) {
+        if (v.kind === 'm' && !v.gone) { v.gone = now; continue; }
+        if (!v.gone || now - v.gone > 600) this.views.delete(id);
+      }
+    }
+    this.nodesDown = new Set(snap.nodes || []);
+    this.objState = snap.obj;
+    if (snap.obj) this.raid = snap.obj.se.raid;
+  }
+
+  /** Cosmetic reactions to sim events. */
+  onEvent(ev) {
+    const y = this.world.heightAt(ev.x ?? 0, ev.z ?? 0);
+    const v = ev.id != null ? this.views.get(ev.id) : null;
+    switch (ev.e) {
+      case 'hit':
+        if (v) v.hitT = performance.now();
+        this.burst(ev.x, y + 1, ev.z, ev.crit ? 14 : 6, ev.pl ? [1, 0.35, 0.3] : [1, 0.85, 0.5], ev.crit ? 7 : 4, 0.4);
+        break;
+      case 'swing':
+        if (v) v.swingT = performance.now();
+        break;
+      case 'tele':
+        this.fx.push({ k: 'tele', x: ev.x, z: ev.z, r: ev.r, t0: this.time, life: ev.t });
+        break;
+      case 'fx':
+        this.fxEvent(ev, y, v);
+        break;
+      case 'node':
+        if (ev.ready) this.nodesDown.delete(ev.id); else this.nodesDown.add(ev.id);
+        break;
+    }
+  }
+
+  fxEvent(ev, y, v) {
+    const T = this.time;
+    switch (ev.k) {
+      case 'hexfire': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.5, col: hex('#b27bff') }); this.burst(ev.x, y + 0.5, ev.z, 30, [0.7, 0.4, 1], 8, 0.7, ev.r); break;
+      case 'bramble': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: hex('#5fbf5a') }); this.burst(ev.x, y + 0.3, ev.z, 26, [0.4, 0.85, 0.35], 6, 0.6, ev.r); break;
+      case 'slam': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.45, col: hex('#ff5a3c') }); this.burst(ev.x, y + 0.3, ev.z, 30, [1, 0.55, 0.3], 7, 0.6, ev.r); this.shake = 0.35; break;
+      case 'shield': this.fx.push({ k: 'bubble', id: ev.id, t0: T, life: 6, col: hex('#7fe8ff') }); break;
+      case 'tonic': this.burst(ev.x, y + 1, ev.z, 16, [0.5, 1, 0.55], 4, 1.0, 0.6, -2); break;
+      case 'levelup': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 0.9, col: hex('#ffe27a') }); this.burst(ev.x, y + 0.5, ev.z, 40, [1, 0.9, 0.4], 6, 1.2, 0.8, -4); break;
+      case 'death': this.burst(ev.x, y + 1, ev.z, 50, [0.9, 0.2, 0.2], 9, 1.2, 0.6); break;
+      case 'mdeath': this.burst(ev.x, y + 0.6, ev.z, 18, [0.6, 0.85, 0.35], 6, 0.8, 0.6); break;
+      case 'dodge': this.burst(ev.x, y + 0.4, ev.z, 10, [0.85, 0.85, 1], 3, 0.4, 0.3); break;
+      case 'trap': this.burst(ev.x, y + 0.3, ev.z, 16, [1, 0.8, 0.5], 5, 0.5, 0.4); break;
+      case 'recall': this.burst(ev.x, y + 0.5, ev.z, 24, [0.6, 0.8, 1], 3, 2.0, 0.6, -2); break;
+      case 'arrive': this.burst(ev.x, y + 0.5, ev.z, 24, [1, 0.9, 0.6], 4, 0.8, 0.6, -2); break;
+      case 'secondwind': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.5, t0: T, life: 0.8, col: hex('#ffffff') }); break;
+      case 'shrine': this.burst(ev.x, y + 2, ev.z, 60, ev.owner ? FAC_COL[ev.owner] : [1, 1, 1], 9, 1.4, 1.5, -3); break;
+      case 'breach': this.burst(ev.x, y + 3, ev.z, 120, [1, 0.6, 0.3], 14, 2.0, 2.5); this.shake = 0.8; break;
+      case 'summon': this.burst(ev.x, y + 1, ev.z, 30, [0.5, 0.9, 0.3], 6, 0.8, 2); break;
+      case 'build': this.burst(ev.x, y + 1, ev.z, 30, [1, 0.9, 0.6], 5, 1, 1.5, -2); break;
+      case 'loot': this.burst(ev.x, y + 0.5, ev.z, 20, [1, 0.85, 0.3], 5, 0.8, 0.4, -3); break;
+      case 'pk': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2, t0: T, life: 0.7, col: hex('#ff4d5e') }); break;
+      case 'rouse': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 1.2, col: hex('#ff5a3c') }); this.burst(ev.x, y + 0.5, ev.z, 50, [1, 0.35, 0.2], 7, 1.2, ev.r * 0.6); this.shake = 0.3; break;
+      case 'chest': this.burst(ev.x, y + 0.8, ev.z, 90, [1, 0.85, 0.35], 8, 1.6, 1.2, -4); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 6, t0: T, life: 1.2, col: hex('#ffe27a') }); break;
+      case 'waystone': this.burst(ev.x, y + 3, ev.z, 40, [0.7, 0.85, 1], 4, 1.4, 0.6, -2); break;
+      case 'enrage': this.burst(ev.x, y + 1, ev.z, 30, [1, 0.3, 0.2], 6, 0.8, 0.8); break;
+    }
+    void v;
+  }
+
+  burst(x, y, z, n, col, speed, life, spread = 0.3, grav = 6) {
+    for (let i = 0; i < n && this.particles.length < 1800; i++) {
+      const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, s = speed * (0.3 + Math.random() * 0.7);
+      const h = Math.sqrt(1 - u * u);
+      this.particles.push({
+        x: x + Math.cos(a) * spread * Math.random(), y, z: z + Math.sin(a) * spread * Math.random(),
+        vx: Math.cos(a) * h * s, vy: Math.abs(u) * s + 1, vz: Math.sin(a) * h * s,
+        life, t: life, col, size: 0.25 + Math.random() * 0.25, g: grav,
+      });
+    }
+  }
+
+  // ── camera ──
+  setView(w, h, dpr) { this.w = w; this.h = h; this.dpr = dpr; this.r.resize(w, h, dpr); }
+
+  updateCamera(dt, focus, faction) {
+    this.yawTarget = (faction === 'hunter' ? Math.PI : 0) + 0.52;
+    let dy = this.yawTarget - this.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    this.yaw += dy * Math.min(1, dt * 3);
+    const k = Math.hypot(focus.x - this.camT.x, focus.z - this.camT.z) > 25 ? 1 : Math.min(1, dt * 8);
+    this.camT.x += (focus.x - this.camT.x) * k;
+    this.camT.z += (focus.z - this.camT.z) * k;
+    const portrait = this.h > this.w;
+    const aspect = this.w / this.h;
+    // Frame by the narrow side: portrait phones get ~24 world units across.
+    const dist = (portrait ? 38 : 36) * this.zoom;
+    this.camDist = dist;
+    const pitch = 0.96;
+    const ty = this.world.heightAt(this.camT.x, this.camT.z) + 0.8;
+    let sx = 0, sz = 0;
+    if (this.shake > 0) { this.shake -= dt; sx = (Math.random() - 0.5) * this.shake; sz = (Math.random() - 0.5) * this.shake; }
+    // look a little ahead toward the enemy so portrait shows more of what is coming
+    const ahead = portrait ? 4 : 1.5;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const cx = this.camT.x + fx * ahead + sx, cz = this.camT.z + fz * ahead + sz;
+    const ex = cx - fx * Math.cos(pitch) * dist, ez = cz - fz * Math.cos(pitch) * dist, ey = ty + Math.sin(pitch) * dist;
+    this.camPos[0] = ex; this.camPos[1] = ey; this.camPos[2] = ez;
+    const narrow = 30 * (Math.PI / 180);
+    const vfov = portrait ? 2 * Math.atan(Math.tan(narrow / 2) / aspect) : narrow;
+    perspective(this.proj, vfov, aspect, 2, 260);
+    lookAt(this.view, ex, ey, ez, cx, ty, cz);
+    mul(this.vp, this.proj, this.view);
+    invert(this.inv, this.vp);
+    // screen basis on the ground for the joystick
+    this.right = [this.view[0], this.view[8]];
+    this.fwd = [fx, fz];
+  }
+
+  /** Map a screen-space stick vector (x right, y down) to a world direction. */
+  stickToWorld(sx, sy) {
+    const [rx, rz] = this.right, [fx, fz] = this.fwd;
+    return [rx * sx - fx * sy, rz * sx - fz * sy];
+  }
+
+  project(x, y, z) {
+    const p = transform4(this.vp, x, y, z);
+    if (p[3] <= 0) return null;
+    return [((p[0] / p[3]) * 0.5 + 0.5) * this.w, (1 - ((p[1] / p[3]) * 0.5 + 0.5)) * this.h, p[3]];
+  }
+
+  /** Screen point → ground point (iterative terrain intersection). */
+  ground(sx, sy) {
+    const nx = (sx / this.w) * 2 - 1, ny = 1 - (sy / this.h) * 2;
+    const a = transform4(this.inv, nx, ny, -1), b = transform4(this.inv, nx, ny, 1);
+    const o = [a[0] / a[3], a[1] / a[3], a[2] / a[3]];
+    const e = [b[0] / b[3], b[1] / b[3], b[2] / b[3]];
+    const d = [e[0] - o[0], e[1] - o[1], e[2] - o[2]];
+    let h = this.world.heightAt(this.camT.x, this.camT.z);
+    let p = null;
+    for (let i = 0; i < 4; i++) {
+      const t = (h - o[1]) / d[1];
+      p = [o[0] + d[0] * t, o[2] + d[2] * t];
+      h = this.world.heightAt(p[0], p[1]);
+    }
+    return p;
+  }
+
+  /** Nearest entity / node / shrine to a tap, within a thumb-sized radius. */
+  pick(sx, sy, radiusPx = 38) {
+    let best = null, bd = radiusPx;
+    for (const v of this.views.values()) {
+      if (v.gone || v.kind === 'j' || v.kind === 't') continue;
+      if (v.id === this.selfId) continue;
+      const h = v.kind === 'm' ? (0.8 + (v.extra === 'gorb_mother' ? 2 : modelOf(v.extra) === 'gorb_brute' ? 0.8 : 0)) * scaleOf(v.extra) : 0.9;
+      const p = this.project(v.x, this.world.heightAt(v.x, v.z) + h, v.z);
+      if (!p) continue;
+      const d = Math.hypot(p[0] - sx, p[1] - sy) - (v.extra === 'gorb_mother' ? 40 : 0);
+      if (d < bd) { bd = d; best = { type: v.kind === 'p' ? 'player' : v.kind === 'm' ? 'monster' : v.kind === 'c' ? 'cache' : 'ent', id: v.id, v }; }
+    }
+    for (const n of this.world.nodes) {
+      if (this.nodesDown.has(n.id)) continue;
+      if (!this.near(n.x, n.z, 40)) continue;
+      const p = this.project(n.x, this.world.heightAt(n.x, n.z) + 0.4, n.z);
+      if (!p) continue;
+      const d = Math.hypot(p[0] - sx, p[1] - sy) + 6;
+      if (d < bd) { bd = d; best = { type: 'node', id: n.id, node: n }; }
+    }
+    for (const w of this.world.ways) {
+      if (w.faction !== this.faction || !this.near(w.x, w.z, 40)) continue;
+      const p = this.project(w.x, this.world.heightAt(w.x, w.z) + (w.hearth ? 0.5 : 2), w.z);
+      if (!p) continue;
+      const d = Math.hypot(p[0] - sx, p[1] - sy) - 4;
+      if (d < bd) { bd = d; best = { type: 'waystone', id: w.id, w }; }
+    }
+    for (const L of this.world.lairs) {
+      if (!this.near(L.x, L.z, 40)) continue;
+      const p = this.project(L.x, this.world.heightAt(L.x, L.z) + 0.8, L.z);
+      if (!p) continue;
+      const d = Math.hypot(p[0] - sx, p[1] - sy) - 6;
+      if (d < bd) { bd = d; best = { type: 'lair', id: L.id, L }; }
+    }
+    const boards = [...Object.values(this.world.towns).map((t) => ({ x: t.board.x, z: t.board.z, f: t.faction })), ...this.world.camps.map((c) => ({ x: c.x - 5.2, z: c.z - 1.2, f: c.faction }))];
+    for (const b of boards) {
+      if (b.f !== this.faction || !this.near(b.x, b.z, 40)) continue;
+      const p = this.project(b.x, this.world.heightAt(b.x, b.z) + 1.4, b.z);
+      if (!p) continue;
+      const d = Math.hypot(p[0] - sx, p[1] - sy);
+      if (d < bd) { bd = d; best = { type: 'board' }; }
+    }
+    for (const b of this.world.bastions) {
+      const p = this.project(b.x, this.world.heightAt(b.x, b.z) + 3, b.z);
+      if (!p) continue;
+      const d = Math.hypot(p[0] - sx, p[1] - sy) - 30;
+      if (d < bd) { bd = d; best = { type: 'bastion', id: 'b' + this.world.bastions.indexOf(b), b }; }
+    }
+    return best;
+  }
+
+  // ── frame ──
+  frame(dt) {
+    this.time += dt;
+    const now = performance.now();
+    const H = this.world.heightAt;
+    for (const v of this.views.values()) {
+      const a = Math.min(1, (now - v.t0) / Math.max(16, v.dur));
+      v.x = v.fx + (v.tx - v.fx) * a;
+      v.z = v.fz + (v.tz - v.fz) * a;
+      let dr = v.trot - v.frot;
+      while (dr > Math.PI) dr -= Math.PI * 2;
+      while (dr < -Math.PI) dr += Math.PI * 2;
+      v.rot = v.frot + dr * Math.min(1, a * 1.5);
+      if (v.flags & F.MOVING) v.walk += dt * 10;
+    }
+    if (this.predict) this.predict(dt);
+
+    // night falls for Raid Night (dusk in the last minute before it)
+    const se = this.objState?.se;
+    const wantNight = se ? (se.raid ? 1 : se.rl < 50 ? 1 - se.rl / 50 : 0) : 0;
+    this.night += (wantNight - this.night) * Math.min(1, dt * 0.35);
+    const night = this.night;
+    // environment blends toward the zone the camera is in
+    const zi = zoneAt(this.camT.z);
+    let tgt = this.raid && zi >= 1 && zi <= 3 ? { fog: mix(ENV[zi].fog, RAID.fog, 0.6), sky: mix(ENV[zi].sky, RAID.sky, 0.5), sun: mix(ENV[zi].sun, RAID.sun, 0.5) } : ENV[zi];
+    if (night > 0.01) tgt = { fog: mix(tgt.fog, NIGHT.fog, 0.8 * night), sky: mix(tgt.sky, NIGHT.sky, 0.75 * night), sun: mix(tgt.sun, NIGHT.sun, 0.85 * night).map((v) => v * (1 - 0.45 * night)) };
+    const k = Math.min(1, dt * 1.5);
+    for (const key of ['fog', 'sky', 'sun']) for (let i = 0; i < 3; i++) this.env[key][i] += (tgt[key][i] - this.env[key][i]) * k;
+
+    const R = this.r;
+    R.drawCalls = 0;
+    const m = mat4();
+    trs(m, 0, 0, 0, 0);
+    const VR = this.viewRadius();
+    if (Math.hypot(this.camT.x - this.chunkAt.x, this.camT.z - this.chunkAt.z) > 10) this.ensureChunks(this.camT.x, this.camT.z);
+
+    // ── the sun's shadow pass ──
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const sx0 = this.camT.x + fx * 8, sz0 = this.camT.z + fz * 8;
+    if (this.shadows) {
+      const snap = (v) => Math.round(v * 8) / 8;
+      const cx = snap(sx0), cz = snap(sz0), cy = H(cx, cz);
+      const view = mat4(), proj = mat4();
+      lookAt(view, cx + SUN[0] * 120, cy + SUN[1] * 120, cz + SUN[2] * 120, cx, cy, cz);
+      ortho(proj, -SHADOW_R, SHADOW_R, -SHADOW_R, SHADOW_R, 20, 240);
+      mul(this.lvp, proj, view);
+      if (R.shadowBegin(this.lvp, this.h * this.dpr > 1400 ? 2048 : 1536)) {
+        R.inShadow = true;
+        const reach = SHADOW_R + CHUNK;
+        for (const c of this.chunks.values()) if (Math.abs(c.cx - sx0) < reach && Math.abs(c.cz - sz0) < reach) R.draw(c.mesh, m);
+        for (const h of this.homes.values()) if (Math.abs(h.x - sx0) < reach && Math.abs(h.z - sz0) < reach) R.draw(h.mesh, m);
+        this.drawEntities(m, now, true);
+        R.inShadow = false;
+        R.shadowEnd();
+        trs(m, 0, 0, 0, 0);
+      }
+    } else R.noShadow();
+
+    // ── lights: the four that matter most near the camera ──
+    this.pickLights(night);
+
+    R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, sunCol: this.env.sun, sun: SUN, fogR: [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc });
+    for (const c of this.chunks.values()) {
+      if (Math.hypot(c.cx - this.camT.x, c.cz - this.camT.z) > VR + CHUNK) continue;
+      R.draw(c.mesh, m);
+    }
+    for (const h of this.homes.values()) {
+      if (!this.near(h.x, h.z, 75)) continue;
+      R.draw(h.mesh, m);
+    }
+    // resource nodes
+    for (const n of this.world.nodes) {
+      if (!this.near(n.x, n.z, 60) || this.nodesDown.has(n.id)) continue;
+      trs(m, n.x, H(n.x, n.z), n.z, n.id, 1);
+      R.draw(this.meshes['n_' + n.k], m);
+    }
+    this.drawObjectives(m);
+    this.drawEntities(m, now);
+    this.drawTransparent(m, now, dt);
+    this.drawParticles(dt);
+    this.buildSomeChunks(this.chunks.size < 6 ? 30 : 5);
+  }
+
+  /** Fires, lanterns and glows: keep the four nearest the camera that are lit. */
+  pickLights(night) {
+    const H = this.world.heightAt, T = this.time;
+    const cands = [];
+    const flick = 0.9 + 0.1 * Math.sin(T * 13) * Math.sin(T * 7.3);
+    const add = (x, z, y, r, col, gain) => {
+      if (gain <= 0.01 || !this.near(x, z, 60)) return;
+      cands.push({ x, y: H(x, z) + y, z, r, c: col.map((v) => v * gain), d: Math.hypot(x - this.camT.x, z - this.camT.z) - r });
+    };
+    for (const f of ['witch', 'hunter']) { const t = this.world.towns[f]; add(t.hearth.x, t.hearth.z, 1.2, 10 + 8 * night, FIRE, (0.35 + 1.1 * night) * flick); }
+    for (const c of this.world.camps) add(c.x, c.z, 1.1, 9 + 7 * night, FIRE, (0.3 + 1.0 * night) * flick);
+    const self = this.selfId != null ? this.views.get(this.selfId) : null;
+    if (self) add(self.x, self.z, 2.2, 11, [1, 0.82, 0.55], 0.85 * night);
+    for (const st of this.objState?.lr || []) {
+      const L = this.world.lairs[st[0]];
+      if (L && st[1]) add(L.x, L.z, 1.6, 12, [1, 0.25, 0.15], 0.9 + 0.2 * Math.sin(T * 3));
+    }
+    for (const w of this.world.ways) if (!w.hearth && this.knownWays.has(w.id) && w.faction === this.faction) add(w.x, w.z, 3.2, 7, FAC_COL[w.faction], 0.7 * night);
+    this.world.shrines.forEach((s, i) => { const o = this.objState?.sh?.[i]?.[1]; if (o) add(s.x, s.z, 2.6, 10, FAC_COL[o], 0.25 + 0.8 * night); });
+    cands.sort((a, b) => a.d - b.d);
+    this.pl.fill(0); this.pc.fill(0);
+    for (let i = 0; i < 4 && i < cands.length; i++) {
+      const L = cands[i];
+      this.pl.set([L.x, L.y, L.z, L.r], i * 4);
+      this.pc.set(L.c, i * 3);
+    }
+  }
+
+  drawObjectives(m) {
+    const R = this.r, H = this.world.heightAt, T = this.time;
+    const o = this.objState;
+    this.world.shrines.forEach((s, i) => {
+      if (!this.near(s.x, s.z, 60)) return;
+      const st = o?.sh?.[i];
+      const owner = st?.[1] || null;
+      const prog = (st?.[0] || 0) / 100;
+      const col = owner ? FAC_COL[owner] : prog > 0 ? mix(FAC_COL.none, FAC_COL.witch, prog) : mix(FAC_COL.none, FAC_COL.hunter, -prog);
+      trs(m, s.x, H(s.x, s.z) + 2.6 + Math.sin(T * 1.6 + i) * 0.25, s.z, T * 0.8, 0.9);
+      R.draw(this.meshes.shrineCrystal, m, [col[0], col[1], col[2], 0.65]);
+    });
+    this.world.bastions.forEach((b, i) => {
+      if (!this.near(b.x, b.z, 70)) return;
+      const st = o?.bs?.[i];
+      if (st?.[2]) return;
+      const y = H(b.x, b.z);
+      const col = b.faction === 'witch' ? FAC_COL.witch : FAC_COL.hunter;
+      if (b.faction === 'witch') trs(m, b.x, y + 8.6 + Math.sin(T * 2) * 0.2, b.z, T, 1.1);
+      else trs(m, b.x, y + 6.4, b.z, T * 3, 1, 1 + Math.sin(T * 9) * 0.12, 1);
+      R.draw(b.faction === 'witch' ? this.meshes.shrineCrystal : this.meshes.flame, m, [col[0], col[1], col[2], st?.[1] ? 0.2 : 0.45], 1, 0.4);
+    });
+    // town hearth fires
+    const fires = [];
+    for (const f of ['witch', 'hunter']) { const t = this.world.towns[f]; fires.push([t.hearth.x, t.hearth.z, 0.8]); }
+    for (const c of this.world.camps) fires.push([c.x, c.z, 0.65]);
+    for (const [fx, fz, sc] of fires) {
+      if (!this.near(fx, fz, 60)) continue;
+      trs(m, fx, H(fx, fz) + 0.3, fz, T * 2, sc, sc + Math.sin(T * 11) * 0.1, sc);
+      R.draw(this.meshes.flame, m, null, 1, 0.3);
+      if (Math.random() < 0.3) this.burst(fx, H(fx, fz) + 1, fz, 1, [1, 0.6, 0.2], 1, 1.2, 0.4, -1.5);
+    }
+    // waystone caps: lit when your House knows them
+    for (const w of this.world.ways) {
+      if (w.hearth || !this.near(w.x, w.z, 60)) continue;
+      const known = this.knownWays.has(w.id) && w.faction === this.faction;
+      const col = known ? FAC_COL[w.faction] : [0.55, 0.55, 0.6];
+      trs(m, w.x, H(w.x, w.z) + 3.3 + Math.sin(T * 1.8 + w.id) * 0.12, w.z, T * 0.9, 0.42);
+      R.draw(this.meshes.shrineCrystal, m, [col[0], col[1], col[2], known ? 0.75 : 0.4], 1, known ? 0.3 : 1);
+    }
+    // roused lairs: a slow red pulse above the altar
+    for (const st of o?.lr || []) {
+      const L = this.world.lairs[st[0]];
+      if (!L || !st[1]) continue;
+      trs(m, L.x, H(L.x, L.z) + 1.6 + Math.sin(T * 3) * 0.15, L.z, T * 2, 0.5);
+      R.draw(this.meshes.shrineCrystal, m, [1, 0.25, 0.2, 0.7], 1, 0.3);
+    }
+  }
+
+  /** Characters, monsters, caches and traps. In the shadow pass, only the bodies. */
+  drawEntities(m, now, shadowPass = false) {
+    const R = this.r, H = this.world.heightAt, T = this.time;
+    const wm = mat4();
+    for (const v of this.views.values()) {
+      if (!this.near(v.x, v.z, 60)) continue;
+      const y = H(v.x, v.z);
+      const flash = now - v.hitT < 110 ? [1, 1, 1, 0.55] : null;
+      const goneA = v.gone ? Math.max(0, 1 - (now - v.gone) / 500) : 1;
+      if (v.kind === 'p') {
+        const dead = v.flags & F.DEAD;
+        const moving = v.flags & F.MOVING;
+        const bob = moving ? Math.abs(Math.sin(v.walk)) * 0.08 : Math.sin(T * 2 + v.id) * 0.02;
+        const lean = moving ? 0.12 : 0;
+        const dash = v.flags & F.DASH ? 0.35 : 0;
+        const sw = Math.max(0, 1 - (now - v.swingT) / 260);
+        trs(m, v.x, y + bob, v.z, v.rot, 1, 1, 1, dead ? 1.4 : lean + dash);
+        const body = v.extra === 'hunter' ? this.meshes.hunter : this.meshes.witch;
+        const tint = flash || (v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
+        R.draw(body, m, tint);
+        const wk = M.WEAPON_MESH[v.wk];
+        if (wk && !dead) {
+          const ranged = wk === 'wand' || wk === 'staff' || wk === 'crossbow';
+          attach(wm, m, 0.34, 0.95, 0.12, 0, 1, ranged ? 1.4 - sw * 0.6 : -0.3 - sw * 2.2, ranged ? 0 : sw * 0.5);
+          if (wk === 'crossbow') attach(wm, m, 0.22, 0.95, 0.25, 0, 1, 0, 0);
+          R.draw(this.meshes['w_' + wk], wm, flash);
+        }
+      } else if (v.kind === 'm') {
+        const boss = v.extra === 'gorb_mother';
+        const moving = v.flags & F.MOVING;
+        const wind = v.flags & F.WINDUP;
+        const squash = wind ? 1 + Math.sin(T * 30) * 0.06 : moving ? 1 + Math.sin(v.walk * 1.4) * 0.06 : 1 + Math.sin(T * 2.4 + v.id) * 0.03;
+        const s = goneA * scaleOf(v.extra);
+        trs(m, v.x, y - (1 - goneA) * 0.6, v.z, v.rot, s, s * (2 - squash), s, wind ? -0.15 : 0);
+        const elite = scaleOf(v.extra) > 1;
+        const tint = flash || (v.flags & F.ENRAGED ? [1, 0.2, 0.15, 0.25] : v.flags & F.ROOTED ? [0.3, 0.8, 0.3, 0.3] : elite ? [0.9, 0.55, 0.15, 0.16] : null);
+        R.draw(this.meshes[modelOf(v.extra)] || this.meshes.gorb, m, tint);
+        if (!shadowPass && elite && Math.random() < 0.15) this.burst(v.x, y + 1.6 * scaleOf(v.extra), v.z, 1, [1, 0.6, 0.2], 1, 1, 1, -1);
+        if (!shadowPass && boss && Math.random() < 0.2) this.burst(v.x, y + 4, v.z, 1, [0.5, 0.9, 0.3], 1, 1.4, 2.5, -1);
+      } else if (v.kind === 'c') {
+        trs(m, v.x, y + Math.sin(T * 3) * 0.05, v.z, T * 0.5, 1);
+        R.draw(this.meshes.cache, m);
+        if (!shadowPass && Math.random() < 0.08) this.burst(v.x, y + 0.7, v.z, 1, [1, 0.85, 0.3], 1, 0.9, 0.3, -2);
+      } else if (v.kind === 't') {
+        trs(m, v.x, y + 0.03, v.z, 0, 1);
+        R.draw(this.meshes.trap, m);
+      }
+    }
+  }
+
+  drawTransparent(m, now, dt) {
+    const R = this.r, H = this.world.heightAt, T = this.time;
+    R.transparent(false);
+    // blob shadows
+    for (const v of this.views.values()) {
+      if (!this.near(v.x, v.z, 40) || v.kind === 'j') continue;
+      const base = modelOf(v.extra);
+      const s = v.kind === 'm' ? (base === 'gorb_mother' ? 3 : base === 'gorb_brute' ? 1.3 : base === 'gorblet' ? 0.5 : 0.8) * scaleOf(v.extra) : 0.5;
+      trs(m, v.x, H(v.x, v.z) + 0.04, v.z, 0, s);
+      R.draw(this.meshes.shadow, m, null, this.shadows ? 0.12 : 0.28, 0);
+    }
+    // target ring and party rings
+    for (const v of this.views.values()) {
+      if (v.kind !== 'p' && v.kind !== 'm') continue;
+      const tg = v.flags & F.TARGETED, pt = v.flags & F.PARTY;
+      if (!tg && !pt && v.id !== this.selfId) continue;
+      const s = (v.extra === 'gorb_mother' ? 3.2 : modelOf(v.extra) === 'gorb_brute' ? 1.5 : 0.8) * (v.kind === 'm' ? scaleOf(v.extra) : 1) * (tg ? 1 + Math.sin(T * 6) * 0.06 : 1);
+      trs(m, v.x, H(v.x, v.z) + 0.06, v.z, T, s);
+      const col = tg ? [1, 0.3, 0.25, 1] : v.id === this.selfId ? [1, 1, 1, 1] : [0.4, 1, 0.6, 1];
+      R.draw(this.meshes.ring, m, col, tg ? 0.9 : 0.35, 0);
+    }
+    // shrine capture rings
+    this.world.shrines.forEach((s, i) => {
+      if (!this.near(s.x, s.z, 50)) return;
+      const st = this.objState?.sh?.[i];
+      const owner = st?.[1];
+      const col = owner ? FAC_COL[owner] : FAC_COL.none;
+      trs(m, s.x, H(s.x, s.z) + 0.3, s.z, -T * 0.3, 6);
+      R.draw(this.meshes.ring, m, [col[0], col[1], col[2], 1], 0.35 + 0.15 * Math.sin(T * 2), 0);
+    });
+    // move marker
+    if (this.moveMarker && now - this.moveMarker.t < 700) {
+      const a = 1 - (now - this.moveMarker.t) / 700;
+      trs(m, this.moveMarker.x, H(this.moveMarker.x, this.moveMarker.z) + 0.07, this.moveMarker.z, 0, 0.3 + 0.5 * (1 - a));
+      R.draw(this.meshes.ring, m, [1, 1, 1, 1], a, 0);
+    }
+    // timed effects
+    this.fx = this.fx.filter((f) => T - f.t0 < f.life);
+    for (const f of this.fx) {
+      const a = (T - f.t0) / f.life;
+      if (f.k === 'ring') {
+        trs(m, f.x, H(f.x, f.z) + 0.15, f.z, 0, f.r * (0.4 + 0.6 * a));
+        R.draw(this.meshes.ring, m, [f.col[0], f.col[1], f.col[2], 1], 1 - a, 0);
+        trs(m, f.x, H(f.x, f.z) + 0.1, f.z, 0, f.r * a);
+        R.draw(this.meshes.disc, m, [f.col[0], f.col[1], f.col[2], 1], (1 - a) * 0.25, 0);
+      } else if (f.k === 'tele') {
+        trs(m, f.x, H(f.x, f.z) + 0.12, f.z, 0, f.r);
+        R.draw(this.meshes.disc, m, [1, 0.15, 0.1, 1], 0.18 + 0.12 * Math.sin(T * 20), 0);
+        trs(m, f.x, H(f.x, f.z) + 0.14, f.z, 0, f.r * a);
+        R.draw(this.meshes.disc, m, [1, 0.25, 0.1, 1], 0.35, 0);
+        trs(m, f.x, H(f.x, f.z) + 0.15, f.z, 0, f.r);
+        R.draw(this.meshes.ring, m, [1, 0.2, 0.1, 1], 0.8, 0);
+      } else if (f.k === 'bubble') {
+        const v = this.views.get(f.id);
+        if (!v) continue;
+        if (!(v.flags & F.SHIELD) && T - f.t0 > 0.3) { f.life = 0; continue; }
+        trs(m, v.x, H(v.x, v.z) + 0.9, v.z, T, 0.95, 1.15, 0.95);
+        R.draw(this.meshes.orb, m, [f.col[0], f.col[1], f.col[2], 1], 0.18, 0);
+      }
+    }
+    // projectiles (additive glow)
+    R.transparent(true);
+    for (const v of this.views.values()) {
+      if (v.kind !== 'j') continue;
+      const col = PROJ_COL[v.extra] || [1, 1, 1];
+      const y = H(v.x, v.z) + 1.0;
+      if (v.extra === 'bolt' || v.extra === 'silver') {
+        trs(m, v.x, y, v.z, Math.atan2(v.tx - v.fx, v.tz - v.fz), 1.2);
+        R.draw(this.meshes.bolt, m, [col[0], col[1], col[2], 0.5], 1, 0);
+      } else {
+        trs(m, v.x, y, v.z, 0, 0.22);
+        R.draw(this.meshes.orb, m, [col[0], col[1], col[2], 1], 0.9, 0);
+      }
+      if (Math.random() < 0.7) this.particles.push({ x: v.x, y, z: v.z, vx: 0, vy: 0.3, vz: 0, life: 0.35, t: 0.35, col, size: 0.35, g: 0 });
+    }
+    R.opaque();
+    void dt;
+  }
+
+  drawParticles(dt) {
+    let n = 0;
+    const out = this.pt;
+    const keep = [];
+    for (const p of this.particles) {
+      p.t -= dt;
+      if (p.t <= 0) continue;
+      p.vy -= p.g * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.vx *= 0.96; p.vz *= 0.96;
+      const a = p.t / p.life;
+      const o = n * 8;
+      out[o] = p.x; out[o + 1] = p.y; out[o + 2] = p.z;
+      out[o + 3] = p.col[0]; out[o + 4] = p.col[1]; out[o + 5] = p.col[2]; out[o + 6] = a;
+      out[o + 7] = p.size * (0.6 + a * 0.6);
+      n++;
+      keep.push(p);
+      if (n >= 2048) break;
+    }
+    this.particles = keep;
+    this.r.points(out, n, this.h * this.dpr * 1.6);
+    this.r.opaque();
+  }
+}

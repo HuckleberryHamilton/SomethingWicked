@@ -1,0 +1,158 @@
+// @ts-check
+// Items, resources, recipes, decor and home tiers. Pure data.
+
+export const RESOURCES = {
+  timber: { name: 'Timber', icon: 'log' },
+  stone: { name: 'Stone', icon: 'stone' },
+  herb: { name: 'Herbs', icon: 'herb' },
+  ore: { name: 'Iron ore', icon: 'ore' },
+  hide: { name: 'Hide', icon: 'hide' },
+  gel: { name: 'Gorb gel', icon: 'gel' },
+  dust: { name: 'Grave dust', icon: 'dust' },
+  moonshard: { name: 'Moonshard', icon: 'crystal' },
+};
+
+export const QUALITY = [
+  { name: 'Common', mult: 1, color: '#c9c2b8' },
+  { name: 'Fine', mult: 1.12, color: '#7fd18b' },
+  { name: 'Rare', mult: 1.26, color: '#6fb4ff' },
+  { name: 'Mythic', mult: 1.42, color: '#e08cff' },
+];
+
+/** Tier caps the item level a crafted piece can reach. */
+export const TIER_CAP = { 1: 9, 2: 17, 3: 25 };
+
+/**
+ * Gear. pow = weapon power at item level 1, arm/hp for armor, crit/hp for trinkets.
+ * fac limits who can equip it; omit for shared.
+ */
+export const ITEMS = {
+  // Witch weapons
+  hawthorn_wand: { name: 'Hawthorn Wand', slot: 'weapon', fac: 'witch', kind: 'ranged', pow: 4, tier: 1, icon: 'wand' },
+  bone_sickle: { name: 'Bone Sickle', slot: 'weapon', fac: 'witch', kind: 'melee', pow: 4.4, tier: 1, icon: 'sickle' },
+  blackthorn_staff: { name: 'Blackthorn Staff', slot: 'weapon', fac: 'witch', kind: 'ranged', pow: 7, tier: 2, icon: 'wand' },
+  hexed_sickle: { name: 'Hexed Sickle', slot: 'weapon', fac: 'witch', kind: 'melee', pow: 7.6, tier: 2, icon: 'sickle' },
+  moonshard_scepter: { name: 'Moonshard Scepter', slot: 'weapon', fac: 'witch', kind: 'ranged', pow: 11, tier: 3, icon: 'wand' },
+  // Hunter weapons
+  hand_crossbow: { name: 'Hand Crossbow', slot: 'weapon', fac: 'hunter', kind: 'ranged', pow: 4, tier: 1, icon: 'bow' },
+  silvered_saber: { name: 'Silvered Saber', slot: 'weapon', fac: 'hunter', kind: 'melee', pow: 4.4, tier: 1, icon: 'sword' },
+  heavy_crossbow: { name: 'Heavy Crossbow', slot: 'weapon', fac: 'hunter', kind: 'ranged', pow: 7, tier: 2, icon: 'bow' },
+  wolfsbane_blade: { name: 'Wolfsbane Blade', slot: 'weapon', fac: 'hunter', kind: 'melee', pow: 7.6, tier: 2, icon: 'sword' },
+  moonsilver_repeater: { name: 'Moonsilver Repeater', slot: 'weapon', fac: 'hunter', kind: 'ranged', pow: 11, tier: 3, icon: 'bow' },
+  // Armor
+  patched_robe: { name: 'Patched Robe', slot: 'armor', fac: 'witch', arm: 3, hp: 10, tier: 1, icon: 'robe' },
+  hexweave_robe: { name: 'Hexweave Robe', slot: 'armor', fac: 'witch', arm: 6, hp: 26, tier: 2, icon: 'robe' },
+  starlit_vestments: { name: 'Starlit Vestments', slot: 'armor', fac: 'witch', arm: 10, hp: 48, tier: 3, icon: 'robe' },
+  oilskin_coat: { name: 'Oilskin Coat', slot: 'armor', fac: 'hunter', arm: 3.4, hp: 8, tier: 1, icon: 'coat' },
+  brigandine: { name: 'Brigandine', slot: 'armor', fac: 'hunter', arm: 6.6, hp: 22, tier: 2, icon: 'coat' },
+  moonsilver_mail: { name: 'Moonsilver Mail', slot: 'armor', fac: 'hunter', arm: 11, hp: 42, tier: 3, icon: 'coat' },
+  // Trinkets (shared)
+  hag_stone: { name: 'Hag Stone', slot: 'trinket', crit: 0.04, hp: 0, tier: 1, icon: 'ring' },
+  wolf_fang: { name: 'Wolf Fang Cord', slot: 'trinket', crit: 0.01, hp: 18, tier: 1, icon: 'fang' },
+  moon_locket: { name: 'Moon Locket', slot: 'trinket', crit: 0.05, hp: 30, tier: 3, icon: 'ring' },
+};
+
+/** Display name: heirlooms carry their own. @param {{k:string,hn?:string}} it */
+export const itemName = (it) => it.hn || ITEMS[it.k]?.name || it.k;
+
+/** @param {{k:string,q:number,il:number}} it */
+export function gearStats(it) {
+  const d = ITEMS[it.k];
+  const m = QUALITY[it.q]?.mult ?? 1;
+  const lv = 1 + 0.14 * (it.il - 1);
+  return {
+    pow: (d.pow || 0) * lv * m,
+    arm: (d.arm || 0) * lv * m,
+    hp: Math.round((d.hp || 0) * lv * m),
+    crit: (d.crit || 0) * m,
+  };
+}
+
+/** Gold you get for salvaging an item. */
+export const salvageValue = (it) => Math.round(4 + it.il * 3 * (QUALITY[it.q]?.mult ?? 1) * (ITEMS[it.k]?.tier ?? 1));
+
+/**
+ * Decorations. comfort feeds the House's hearth warmth (bonus XP for heirs).
+ * mesh names map to client/render/models.js.
+ */
+export const DECOR = {
+  bench: { name: 'Bench', comfort: 1, cost: { timber: 4, gold: 10 } },
+  lantern: { name: 'Lantern post', comfort: 1, cost: { timber: 2, ore: 1, gold: 12 } },
+  flowerbed: { name: 'Flower bed', comfort: 2, cost: { herb: 4, stone: 2, gold: 8 } },
+  fence: { name: 'Picket fence', comfort: 0.5, cost: { timber: 2 } },
+  well: { name: 'Stone well', comfort: 3, cost: { stone: 10, timber: 3, gold: 40 } },
+  cauldron: { name: 'Cauldron', fac: 'witch', comfort: 3, cost: { ore: 4, gel: 2, gold: 30 } },
+  herb_rack: { name: 'Drying rack', fac: 'witch', comfort: 2, cost: { timber: 3, herb: 6, gold: 15 } },
+  crystal_ball: { name: 'Scrying orb', fac: 'witch', comfort: 4, cost: { moonshard: 2, stone: 4, gold: 60 } },
+  candles: { name: 'Candle cluster', fac: 'witch', comfort: 1, cost: { gel: 2, gold: 6 } },
+  trophy_rack: { name: 'Trophy rack', fac: 'hunter', comfort: 3, cost: { timber: 4, hide: 3, gold: 30 } },
+  weapon_stand: { name: 'Weapon stand', fac: 'hunter', comfort: 2, cost: { timber: 3, ore: 3, gold: 15 } },
+  map_table: { name: 'Map table', fac: 'hunter', comfort: 4, cost: { timber: 6, dust: 3, gold: 60 } },
+  banner: { name: 'House banner', fac: 'hunter', comfort: 1, cost: { hide: 2, gold: 6 } },
+  mother_eye: { name: "Mother's Eye", comfort: 8, cost: null, trophy: true },
+};
+
+export const HOME_TIERS = [
+  null,
+  { name: 'Hovel', slots: 6, cost: null },
+  { name: 'Cottage', slots: 12, cost: { timber: 30, stone: 24, gold: 200 } },
+  { name: 'Manor', slots: 20, cost: { timber: 60, stone: 50, moonshard: 12, gold: 900 } },
+];
+
+/** Hearth warmth: bonus XP for all heirs, from comfort. */
+export const warmthBonus = (comfort) => Math.min(0.45, comfort * 0.015);
+
+/**
+ * Recipes. out: { item } | { draughts } | { decor }.
+ * Crafted gear item level = min(heir level, tier cap).
+ */
+export const RECIPES = [
+  { id: 'draught', cat: 'brew', name: 'Healing Draught ×2', out: { draughts: 2 }, cost: { herb: 3, gold: 4 } },
+  { id: 'draught_big', cat: 'brew', name: 'Healing Draught ×6', out: { draughts: 6 }, cost: { herb: 7, gel: 2, gold: 10 } },
+  // tier 1
+  { id: 'hawthorn_wand', cat: 'gear', out: { item: 'hawthorn_wand' }, cost: { timber: 5, herb: 2, gold: 15 } },
+  { id: 'bone_sickle', cat: 'gear', out: { item: 'bone_sickle' }, cost: { timber: 3, stone: 4, gold: 15 } },
+  { id: 'hand_crossbow', cat: 'gear', out: { item: 'hand_crossbow' }, cost: { timber: 5, stone: 2, gold: 15 } },
+  { id: 'silvered_saber', cat: 'gear', out: { item: 'silvered_saber' }, cost: { stone: 4, ore: 1, gold: 15 } },
+  { id: 'patched_robe', cat: 'gear', out: { item: 'patched_robe' }, cost: { herb: 4, hide: 2, gold: 15 } },
+  { id: 'oilskin_coat', cat: 'gear', out: { item: 'oilskin_coat' }, cost: { hide: 4, gold: 15 } },
+  { id: 'hag_stone', cat: 'gear', out: { item: 'hag_stone' }, cost: { stone: 6, herb: 2, gold: 25 } },
+  { id: 'wolf_fang', cat: 'gear', out: { item: 'wolf_fang' }, cost: { hide: 4, gold: 25 } },
+  // tier 2
+  { id: 'blackthorn_staff', cat: 'gear', out: { item: 'blackthorn_staff' }, cost: { timber: 8, ore: 5, gel: 3, gold: 90 } },
+  { id: 'hexed_sickle', cat: 'gear', out: { item: 'hexed_sickle' }, cost: { ore: 7, gel: 4, gold: 90 } },
+  { id: 'heavy_crossbow', cat: 'gear', out: { item: 'heavy_crossbow' }, cost: { timber: 8, ore: 6, hide: 2, gold: 90 } },
+  { id: 'wolfsbane_blade', cat: 'gear', out: { item: 'wolfsbane_blade' }, cost: { ore: 8, herb: 4, gold: 90 } },
+  { id: 'hexweave_robe', cat: 'gear', out: { item: 'hexweave_robe' }, cost: { herb: 8, gel: 4, hide: 3, gold: 90 } },
+  { id: 'brigandine', cat: 'gear', out: { item: 'brigandine' }, cost: { hide: 6, ore: 6, gold: 90 } },
+  // tier 3
+  { id: 'moonshard_scepter', cat: 'gear', out: { item: 'moonshard_scepter' }, cost: { moonshard: 6, dust: 4, timber: 6, gold: 300 } },
+  { id: 'moonsilver_repeater', cat: 'gear', out: { item: 'moonsilver_repeater' }, cost: { moonshard: 6, ore: 8, dust: 3, gold: 300 } },
+  { id: 'starlit_vestments', cat: 'gear', out: { item: 'starlit_vestments' }, cost: { moonshard: 5, dust: 5, herb: 8, gold: 300 } },
+  { id: 'moonsilver_mail', cat: 'gear', out: { item: 'moonsilver_mail' }, cost: { moonshard: 5, ore: 10, hide: 4, gold: 300 } },
+  { id: 'moon_locket', cat: 'gear', out: { item: 'moon_locket' }, cost: { moonshard: 4, dust: 2, gold: 220 } },
+  // decor
+  ...Object.entries(DECOR)
+    .filter(([, d]) => d.cost)
+    .map(([k, d]) => ({ id: 'decor_' + k, cat: 'decor', name: d.name, out: { decor: k }, cost: d.cost })),
+];
+
+export const recipeById = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
+
+/** Which recipes a faction may use. */
+export function recipeAllowed(r, faction) {
+  if (r.out.item) {
+    const f = ITEMS[r.out.item].fac;
+    return !f || f === faction;
+  }
+  if (r.out.decor) {
+    const f = DECOR[r.out.decor].fac;
+    return !f || f === faction;
+  }
+  return true;
+}
+
+export const STARTER = {
+  witch: { weapon: 'hawthorn_wand', armor: 'patched_robe' },
+  hunter: { weapon: 'hand_crossbow', armor: 'oilskin_coat' },
+};

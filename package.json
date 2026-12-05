@@ -1,0 +1,23 @@
+{
+  "name": "something-wicked",
+  "version": "0.2.0",
+  "description": "A micro two-faction roguelite MMO for mobile browsers: build a home, raise an heir, hold the valley.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "dev": "node --watch-path=server --watch-path=shared server/index.js",
+    "start": "node server/index.js --dist",
+    "build": "node tools/build.js",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.js\"",
+    "typecheck": "tsc -p jsconfig.json",
+    "sim": "node tools/simulate.js",
+    "lairs": "node tools/lairs.js",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.0"
+  },
+  "license": "UNLICENSED"
+}

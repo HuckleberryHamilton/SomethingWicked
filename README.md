@@ -1,0 +1,80 @@
+# SomethingWicked
+
+A micro roguelite crafter MMO for phones. Two factions, one valley, and every character is one life in a longer lineage.
+
+You found a House as a **Witch** (Manakind) or a **Hunter** (the Helsings), build up a hovel in your town, and send heirs out into a five-band valley shaped like a lopsided pill. Danger rises toward the narrow middle from both sides. Off each side's frontier lies a warded **Hinterland** only that side can enter, full of lairs, errands and named places to find. When an heir dies for good, the next of the line takes up the name: *Aric VII* falls, *Aric VIII* begins. The ledger remembers how each of them lived and died.
+
+> Prototype 0.2: the valley is about four times bigger (840 m long, up to about 240 m wide), with hinterlands, 18 lairs (solo/party micro-raids), errands, waystones, camps, 65 named places, day and night, and sun shadows. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is next.
+
+## Play it
+
+```bash
+npm run dev            # http://localhost:8080 : shard server + client, bots fill the valley
+```
+
+- **Offline / single device:** open the client with no server (any static host, or `?offline`). The full authoritative simulation runs in the page with bot Houses, and your House saves to the device.
+- **Multiplayer:** run the server. The client finds it at `/api/info` and connects over WebSocket; nothing else changes.
+- **Phones:** open the address on your phone on the same network. On iPhone use *Share, Add to Home Screen* for true full screen (Safari has no Fullscreen API); on Android the full-screen button works directly.
+
+Requires Node 22.5+ (for built-in `node:sqlite` and `WebSocket`). There are no runtime dependencies.
+
+### Controls (one thumb)
+
+| | |
+|---|---|
+| Move | Drag anywhere on the world: a stick appears under your thumb. Or tap the ground. |
+| Fight | Autobattle engages monsters within sight. Tap a monster or enemy to focus it. |
+| Abilities | The arc of three buttons; the big one is Dodge (a dash with brief invulnerability). |
+| Menus | Bottom tabs open half-height sheets: Bag, Craft, House, Errands, Party, Ledger. |
+| Lairs, waystones | Walk into a lair or up to a waystone: a button appears above the thumb arc (Rouse / Travel). |
+| Left-handed | Menu, Thumb: Left mirrors the whole control arc. |
+| Desktop | WASD, click, 1/2/3, Space dodge, F auto, Q draught, R recall, G rouse/travel, B/C/H/E/P/L tabs, M map |
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Shard server with file watching, serving the source tree |
+| `npm test` | Rules, simulation and live-server tests (`node:test`) |
+| `npm run typecheck` | `tsc` over JSDoc-typed JavaScript (needs `npm install` for dev types) |
+| `npm run build` | Static client to `dist/` with cache-busting and size report |
+| `npm start` | Server serving `dist/` (production) |
+| `npm run sim -- 30 24` | Headless balance run: 30 sim-minutes, 24 bots, prints a season report |
+| `npm run lairs -- 12 1` | Headless lair balance: clear rate, time and health left per lair kind and level (runs, party size) |
+
+## Layout
+
+```
+shared/        authoritative simulation + data, runs in Node and the browser
+  sim/         sim.js (tick, entities, death), combat, monsters, economy, objectives, bots, lineage,
+               lairs (micro-raids), quests (errands)
+  data/        items, recipes, decor, monsters, lairs, abilities, boons, perks, names
+  shape.js     the valley outline: spine, widths, lobes, hinterlands (pure functions of z)
+  world.js     deterministic valley from a seed (client and server build the same one)
+  protocol.js  snapshot / message shapes shared by both transports
+client/        browser client (native ES modules, no build step needed)
+  render/      small WebGL2 renderer: flat-shaded low-poly, procedural models, streamed 2D chunks,
+               a sun shadow map and four point lights
+  ui/          HUD, sheets, modals, coach, epitaph cards
+  net/         local.js (in-page sim) and socket.js (shard server)
+server/        zero-dependency WebSocket + HTTP server, shard runner, SQLite/JSON store
+web/           index.html, styles, manifest, service worker, icons
+docs/          DESIGN.md, ARCHITECTURE.md, ROADMAP.md
+```
+
+## Deploy
+
+```bash
+docker build -t witch-hunter .
+docker run -p 8080:8080 -v wh-data:/data witch-hunter
+```
+
+Environment: `PORT`, `HOST`, `DATA_DIR`, `BOTS` (backfill target), `MAX_PLAYERS` (100), `SEASON_MINUTES` (720), `FIRST_RAID_MINUTES`, `RAID_EVERY_MINUTES` (45), `RAID_MINUTES` (10), `SEED`, `ALLOWED_ORIGINS`. Put it behind a TLS proxy (Caddy, nginx, a platform load balancer) so the page is served over HTTPS and the socket over WSS. One process is one shard; run more processes for more valleys.
+
+Health check: `GET /healthz` (tick timing, entity count, store kind).
+
+## Publishing
+
+Pushing to `main` runs CI and `.github/workflows/pages.yml`, which deploys the offline build to GitHub Pages (enable it once under Settings > Pages > Source: GitHub Actions). The page lives at `https://<your-user>.github.io/<repo>/`; the exact link is on the repo's Settings > Pages screen and on each "pages" run in the Actions tab. Use `npm run dev` for the real multiplayer server.
+
+Saves from 0.1 carry over: the House, stash, perks and current heir are kept, and the heir wakes at the hearth of the new, bigger valley.

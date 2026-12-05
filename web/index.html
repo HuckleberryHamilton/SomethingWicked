@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SomethingWicked</title>
+<meta name="description" content="A tiny two-faction roguelite MMO. Build a home, raise an heir, hold the valley.">
+<meta name="theme-color" content="#16121c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SomethingWicked">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="witch">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M8 7V6a4 4 0 0 1 8 0v1h2.5l1 14h-15l1-14H8zm2 0h4V6a2 2 0 0 0-4 0v1z" fill="currentColor"/></symbol>
+    <symbol id="i-craft" viewBox="0 0 24 24"><path d="M14.7 3.3a4 4 0 0 0-5 5L3 15l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.4 2.4-2.3-.7-.7-2.3 2.4-2.4zM4 20h7v2H4z" fill="currentColor"/></symbol>
+    <symbol id="i-house" viewBox="0 0 24 24"><path d="M12 3 2 11h3v10h5v-6h4v6h5V11h3L12 3z" fill="currentColor"/></symbol>
+    <symbol id="i-party" viewBox="0 0 24 24"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><circle cx="16.5" cy="9" r="2.6" fill="currentColor"/><path d="M2 20c0-3.6 2.7-6 6-6s6 2.4 6 6H2zm12.5 0c0-2-.6-3.7-1.7-5 .9-.6 2-.9 3.2-.9 2.8 0 5 2 5 5.9h-6.5z" fill="currentColor"/></symbol>
+    <symbol id="i-ledger" viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16l-3-2-3 2-3-2-3 2V5a2 2 0 0 0-2-2zm3 5h8v1.6H8V8zm0 4h8v1.6H8V12zm0 4h5v1.6H8V16z" fill="currentColor"/></symbol>
+    <symbol id="i-quest" viewBox="0 0 24 24"><path d="M6 3h11a3 3 0 0 1 3 3v1h-3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-1h3V3zm2 4v1.6h7V7H8zm0 4v1.6h7V11H8zm0 4v1.6h4.5V15H8z" fill="currentColor"/></symbol>
+    <symbol id="i-dodge" viewBox="0 0 24 24"><path d="M13 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 9l4-.5 3 3 3 .5v2l-4-.6-1.5-1.4-1 3.5 3 3V22h-2v-2.5l-3.2-2.8L8.5 22H6.3l3.2-9.3-1.7 1-1 3H5l1.4-4.4L9 9zM2 8h5v1.5H2zm-1 4h5v1.5H1z" fill="currentColor"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 24 24"><path d="M14.5 2 21 8.5l-2 2-1-1-4.6 4.6 1.6 1.6-1.4 1.4-1.6-1.6-1.5 1.5L12 18.5 10.5 20 4 13.5 5.5 12l1.5 1.5 1.5-1.5-1.6-1.6L8.3 9l1.6 1.6L14.5 6l-1-1 1-3zM3 18l3 3-1.5 1.5-3-3L3 18z" fill="currentColor"/></symbol>
+    <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 2h6v2h-1v4.2l5.4 9.4A3 3 0 0 1 16.8 22H7.2a3 3 0 0 1-2.6-4.4L10 8.2V4H9V2zm-.7 13h7.4l-2.3-4h-2.8l-2.3 4z" fill="currentColor"/></symbol>
+    <symbol id="i-recall" viewBox="0 0 24 24"><path d="M12 2c3 3 5 6 5 9a5 5 0 0 1-10 0c0-1.5.6-3 1.6-4.3.2 1.6 1 2.6 2 3C10 7 11 4.5 12 2zm-7 18h14v2H5z" fill="currentColor"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" fill="currentColor"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3V3zm11 0h7v7h-2V5h-5V3zM3 14h2v5h5v2H3v-7zm16 0h2v7h-7v-2h5v-5z" fill="currentColor"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z" fill="currentColor"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="m3 19.6 11-11 1.4 1.4-11 11zM17 2l1 2.6L20.6 5.6 18 6.6 17 9.2 16 6.6 13.4 5.6 16 4.6z" fill="currentColor"/></symbol>
+    <symbol id="i-sickle" viewBox="0 0 24 24"><path d="M14 3a8 8 0 0 1 6.8 12.2A6.5 6.5 0 0 0 11 8.8L4 16l-1.4-1.4 7.7-8A8 8 0 0 1 14 3zM3 19l3-3 2 2-3 3z" fill="currentColor"/></symbol>
+    <symbol id="i-bow" viewBox="0 0 24 24"><path d="M4 6h16v2h-3.3l-3.7 2.4V20h-2V10.4L7.3 8H4zM2 12h20v2H2z" fill="currentColor"/></symbol>
+    <symbol id="i-sword" viewBox="0 0 24 24"><path d="M20 3v3L10 16l-2-2L18 4zM7 15l2 2-2.5 2.5L8 21l-1 1-1.5-1.5L4 22l-2-2 1.5-1.5L2 17l1-1 1.5 1.5z" fill="currentColor"/></symbol>
+    <symbol id="i-robe" viewBox="0 0 24 24"><path d="M9 3h6l1 3 4 2-2 4-2-1v10H8V11l-2 1-2-4 4-2z" fill="currentColor"/></symbol>
+    <symbol id="i-coat" viewBox="0 0 24 24"><path d="M8 3h8l4 3v6h-3v9h-4V9h-2v12H7v-9H4V6z" fill="currentColor"/></symbol>
+    <symbol id="i-ring" viewBox="0 0 24 24"><path d="M12 7a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM9 2h6l-1.5 3.5h-3z" fill="currentColor"/></symbol>
+    <symbol id="i-fang" viewBox="0 0 24 24"><path d="M4 4c5 2 11 2 16 0l-1 3-3 1-3 12-2-12-4-1z" fill="currentColor"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><path d="M5 8h12a3 3 0 0 1 0 6H5a3 3 0 0 1 0-6zm12 1.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zM4 15h11a3 3 0 0 1-2.8 2H6.8A3 3 0 0 1 4 15z" fill="currentColor"/></symbol>
+    <symbol id="i-stone" viewBox="0 0 24 24"><path d="m6 9 5-4 7 2 3 7-4 5H7l-4-5z" fill="currentColor"/></symbol>
+    <symbol id="i-herb" viewBox="0 0 24 24"><path d="M11 21v-7C6 14 4 10 4 5c4 0 7 2 7.8 6C13 7 15.5 4 20 4c0 5-3 9-7 9.6V21z" fill="currentColor"/></symbol>
+    <symbol id="i-ore" viewBox="0 0 24 24"><path d="m4 12 4-6h8l4 6-4 6H8zm5-3-1 2 2 1 1-2zm5 3-1 2 2 1 1-2z" fill="currentColor"/></symbol>
+    <symbol id="i-hide" viewBox="0 0 24 24"><path d="M6 3c2 1 4 1 6 0 2 1 4 1 6 0l1 4-2 2 1 8-3 4H9l-3-4 1-8-2-2z" fill="currentColor"/></symbol>
+    <symbol id="i-gel" viewBox="0 0 24 24"><path d="M12 3c3 4 7 8 7 12a7 7 0 0 1-14 0c0-4 4-8 7-12z" fill="currentColor"/></symbol>
+    <symbol id="i-dust" viewBox="0 0 24 24"><path d="M12 3a5 5 0 0 1 5 5c0 2-1 3-2 4v3H9v-3c-1-1-2-2-2-4a5 5 0 0 1 5-5zm-2 5a1.2 1.2 0 1 0 0 2.4A1.2 1.2 0 0 0 10 8zm4 0a1.2 1.2 0 1 0 0 2.4A1.2 1.2 0 0 0 14 8zM6 18h12v2H6z" fill="currentColor"/></symbol>
+    <symbol id="i-crystal" viewBox="0 0 24 24"><path d="m12 2 5 6-5 14-5-14zm-7 9 2 3-1 5-3-4zm14 0 2 4-3 4-1-5z" fill="currentColor"/></symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" stroke="#1b1520" stroke-width="1.6" fill="none"/></symbol>
+    <symbol id="i-skull" viewBox="0 0 24 24"><path d="M12 2a8 8 0 0 1 8 8c0 2.5-1.2 4.3-3 5.5V19h-2v-2h-2v2h-2v-2H9v2H7v-3.5C5.2 14.3 4 12.5 4 10a8 8 0 0 1 8-8zM8.5 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" fill="currentColor"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 7 5 4 4-6 4 6 5-4-2 11H5zM5 19h14v2H5z" fill="currentColor"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 20 5v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill="currentColor"/></symbol>
+    <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4 1-6 1-9z" fill="currentColor"/></symbol>
+    <symbol id="i-snare" viewBox="0 0 24 24"><path d="M12 3c2 3 2 5 0 8-2-3-2-5 0-8zM4 9c3.5.5 5 2 5.5 5.5C6 14 4.5 12.5 4 9zm16 0c-.5 3.5-2 5-5.5 5.5C15 11 16.5 9.5 20 9zM6 19l3-4h6l3 4z" fill="currentColor"/></symbol>
+    <symbol id="i-volley" viewBox="0 0 24 24"><path d="M3 11h12l-3-3 1.4-1.4L19 12l-5.6 5.4L12 16l3-3H3zm-1-5h8v1.6H2zm0 10.4h8V18H2z" fill="currentColor"/></symbol>
+    <symbol id="i-trap" viewBox="0 0 24 24"><path d="M3 15h18v3H3zm2-8 3 6H6zm4-2 3 8H9zm6 0-2 8h-2zm4 2-2 6h-2z" fill="currentColor"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21 4 13a5 5 0 0 1 8-6 5 5 0 0 1 8 6z" fill="currentColor"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6 0v14l6 2V7z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <canvas id="gl" aria-label="Game world"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="stick" aria-hidden="true"><div class="knob"></div></div>
+
+  <header id="top">
+    <button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-menu"/></svg></button>
+    <div id="heir">
+      <div class="row"><b id="heir-name">—</b><span id="heir-lvl" class="lvl">1</span></div>
+      <div class="bar hp"><i id="hp-fill"></i><i id="sh-fill" class="sh"></i><span id="hp-txt"></span></div>
+      <div class="bar xp"><i id="xp-fill"></i></div>
+    </div>
+    <button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button>
+  </header>
+
+  <div id="sub">
+    <div id="zone"><b id="zone-name">—</b><span id="zone-rule">—</span></div>
+    <button id="minimap" aria-label="Open map"><canvas width="84" height="120"></canvas></button>
+  </div>
+  <div id="season"><span id="season-name"></span><span id="season-score"></span><span id="season-raid"></span></div>
+  <div id="leftcol"><div id="party-frames"></div><div id="tracker" aria-live="polite"></div></div>
+  <div id="lairbar" hidden role="status"></div>
+  <div id="feed" aria-live="polite"></div>
+  <div id="coach" hidden role="status"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="channel"><span id="channel-label"></span><div class="bar"><i id="channel-fill"></i></div></div>
+
+  <div id="controls">
+    <button class="ab ab0" data-ab="0" aria-label="Ability 1"><svg><use href="#i-fire"/></svg><span class="cd"></span></button>
+    <button class="ab ab1" data-ab="1" aria-label="Ability 2"><svg><use href="#i-snare"/></svg><span class="cd"></span></button>
+    <button class="ab ab2" data-ab="2" aria-label="Ability 3"><svg><use href="#i-shield"/></svg><span class="cd"></span></button>
+    <button class="ab dodge" id="btn-dodge" aria-label="Dodge"><svg><use href="#i-dodge"/></svg><span class="cd"></span></button>
+    <button class="mini" id="btn-auto" aria-label="Toggle autobattle"><svg><use href="#i-auto"/></svg><small>Auto</small></button>
+    <button class="mini" id="btn-draught" aria-label="Drink a healing draught"><svg><use href="#i-flask"/></svg><small id="draught-n">0</small></button>
+    <button class="mini" id="btn-recall" aria-label="Recall to the hearth"><svg><use href="#i-recall"/></svg><small>Home</small></button>
+    <button class="boon-ready" id="btn-boon" hidden>Boon ready</button>
+    <button class="ctx-act" id="btn-ctx" hidden></button>
+  </div>
+
+  <nav id="tabs">
+    <button data-tab="bag"><svg><use href="#i-bag"/></svg><span>Bag</span></button>
+    <button data-tab="craft"><svg><use href="#i-craft"/></svg><span>Craft</span></button>
+    <button data-tab="house"><svg><use href="#i-house"/></svg><span>House</span></button>
+    <button data-tab="quests"><svg><use href="#i-quest"/></svg><span>Errands</span></button>
+    <button data-tab="party"><svg><use href="#i-party"/></svg><span>Party</span></button>
+    <button data-tab="ledger"><svg><use href="#i-ledger"/></svg><span>Ledger</span></button>
+  </nav>
+
+  <section id="sheet" aria-hidden="true">
+    <div class="grab" id="sheet-grab"><i></i></div>
+    <header><h2 id="sheet-title"></h2><div id="sheet-sub" class="subtabs"></div></header>
+    <div id="sheet-body"></div>
+  </section>
+
+  <div id="ctx" hidden></div>
+  <div id="modal" hidden><div class="card" id="modal-card"></div></div>
+  <div id="boot"><h1>Witch<span>/</span>Hunter</h1><p id="boot-msg">Raising the valley…</p></div>
+</div>
+
+<script type="module" src="./client/main.js"></script>
+</body>
+</html>
