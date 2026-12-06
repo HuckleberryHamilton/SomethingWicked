@@ -60,13 +60,18 @@ Night falls with **Raid Night**: dusk over the last 50 s before it, a cold moon 
 |---|---|---|
 | Starter weapon | Hawthorn Wand (ranged) | Hand Crossbow (ranged) |
 | Melee option | Bone / Hexed Sickle | Silvered Saber / Wolfsbane Blade |
-| Ability 1 | Hexfire: AoE burst at target | Silver Volley: up to 3 targets |
-| Ability 2 | Bramble Snare: AoE root around you | Iron Trap: hidden trap, roots the first foe |
-| Ability 3 | Ward Shell: shield you + party | Hunter's Tonic: heal you + party over time |
+| Ability (start) | Hexfire: AoE burst at target | Silver Volley: up to 3 targets |
+| Ability (start) | Bramble Snare: AoE root around you | Iron Trap: hidden trap, roots the first foe |
+| Ability (start) | Ward Shell: shield you + party | Hunter's Tonic: heal you + party over time |
+| Level 4 | Soul Leech: draining bolt, heals you for 60% of it | Silver Stake: one heavy bolt (3x power) |
+| Level 7 | Crow Step: blink 6.5 m ahead, briefly untouchable | Smoke Step: leap back, roots foes in the smoke |
+| Level 10 | Curse of Frailty: foes near the target take +20% and rot | Hunter's Mark: foes near the target take +25% |
 | Faction boons | Blight, Hexweaver, Moonward | Silversmith, Marksman, Trapper |
 | Home style | Slate roofs, cauldrons, scrying orbs | Thatch, trophy racks, map tables |
 
 Enemy traps are not replicated to the other faction: they are genuinely hidden.
+
+**Loadouts.** An heir carries three of their faction's six abilities. The House remembers the arc for every heir (Bag, Skills; or hold an ability button). Swapping is free at home or camp; in the field a newly readied ability starts on full cooldown, so it is a choice rather than a way around cooldowns. A fresh heir who has not reached a slotted ability's level gets an unlocked one in its place. Marks and curses show as a red sigil over the foe.
 
 ## Combat and autobattle
 

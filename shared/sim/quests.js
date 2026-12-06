@@ -174,7 +174,6 @@ function checkDone(sim, p) {
     sim.grantXp(p, q.rw.xp);
     p.house.renown += 0.5;
     sim.emit({ e: 'quest', to: p.id, title: q.title, gold: q.rw.gold, xp: q.rw.xp, item: !!item });
-    sim.toast(p, `Errand done: ${q.title} (+${q.rw.gold} gold)`, 'good');
     p.invDirty = true;
   }
 }

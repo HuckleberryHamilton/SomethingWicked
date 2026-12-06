@@ -100,19 +100,32 @@ layout(location=2) in float aSize;
 uniform mat4 uVP;
 uniform float uScale;
 out vec4 vC;
+out float vStar;
 void main(){
   gl_Position = uVP * vec4(aPos, 1.0);
-  gl_PointSize = clamp(aSize * uScale / gl_Position.w, 1.0, 64.0);
+  // a negative size asks for a four-point star glint instead of a soft blob
+  vStar = aSize < 0.0 ? 1.0 : 0.0;
+  gl_PointSize = clamp(abs(aSize) * uScale / gl_Position.w, 1.0, 72.0);
   vC = aCol;
 }`;
 
 const PFS = `#version 300 es
 precision mediump float;
 in vec4 vC;
+in float vStar;
 out vec4 o;
 void main(){
   vec2 d = gl_PointCoord - 0.5;
-  float a = smoothstep(0.5, 0.0, length(d));
+  float r = length(d);
+  float a = smoothstep(0.5, 0.0, r);
+  if (vStar > 0.5) {
+    vec2 q = abs(d);
+    float cross = max(smoothstep(0.08, 0.0, q.x) * smoothstep(0.5, 0.0, q.y), smoothstep(0.08, 0.0, q.y) * smoothstep(0.5, 0.0, q.x));
+    float core = smoothstep(0.16, 0.0, r);
+    a = clamp(cross * 0.9 + core, 0.0, 1.0);
+    o = vec4(mix(vC.rgb, vec3(1.0), core * 0.6) * a * vC.a, a * vC.a);
+    return;
+  }
   o = vec4(vC.rgb * a * vC.a, a * vC.a);
 }`;
 

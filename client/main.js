@@ -11,7 +11,9 @@ import { LocalTransport } from './net/local.js';
 import { SocketTransport } from './net/socket.js';
 import { buildWorld } from '../shared/world.js';
 import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
-import { QUALITY, itemName } from '../shared/data/items.js';
+import { QUALITY, ITEMS, RESOURCES, DECOR, itemName, gearStats } from '../shared/data/items.js';
+import { ABILITIES } from '../shared/data/progression.js';
+import { gearScore, esc, DECOR_ICON } from './ui/hud.js';
 import { deathRuling } from '../shared/zones.js';
 import { store, loadSettings } from './store.js';
 import { sfx, unlockAudio, setSound } from './audio.js';
@@ -32,6 +34,8 @@ class App {
     this.lastSend = 0;
     this.lastVec = [0, 0];
     this.pred = null;
+    /** @type {number|null} */
+    this.lastLevel = null;
     this.sheets = new Sheets(this);
     this.tut = new Tutorial();
     this.applySettings();
@@ -61,7 +65,7 @@ class App {
     const s = this.settings;
     document.body.classList.toggle('lefty', s.hand === 'left');
     setSound(s.sound);
-    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; }
+    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; }
     if (this.hud) this.hud.settings = s;
     this.resize();
   }
@@ -121,6 +125,7 @@ class App {
       this.scene = new Scene(/** @type {HTMLCanvasElement} */ ($('gl')), world);
       this.scene.zoom = this.settings.zoom;
       this.scene.shadows = !!this.settings.shadows;
+      this.scene.lite = this.settings.fx === 'lite';
       this.hud = new Hud(this.scene, this.settings);
       this.input = new Input($('gl'), $('stick'));
       this.input.onTap = (x, y) => this.onTap(x, y);
@@ -149,6 +154,9 @@ class App {
     sc.applySnapshot(s, this.transport.snapInterval);
     if (this.transport.mode === 'server') this.reconcile(s);
     for (const ev of s.ev) this.onEvent(ev);
+    // level-ups are read off the snapshot, so a jump of several shows once
+    if (this.lastLevel != null && s.me.l > this.lastLevel && !s.me.dead) this.onLevel(s.me.l, this.lastLevel);
+    this.lastLevel = s.me.l;
     if (this.inv) { this.hud.update(s, this.inv); this.tut.update(s, this.inv); }
     if (this.sheets.tab) this.sheets.refresh();
     // invite banner
@@ -205,15 +213,32 @@ class App {
         break;
       }
       case 'loot': {
-        if (ev.item) this.tut.note('loot'); const q = QUALITY[ev.item.q]; hud.toast(`${ev.crafted ? 'Crafted' : 'Found'} ${q.name} ${itemName(ev.item)} (item level ${ev.item.il})`, ev.item.q >= 2 ? 'good' : 'info'); break; }
-      case 'quest': sfx('level'); this.tut.note('quest'); break;
-      case 'chest': sfx('shrine'); this.tut.note('lair'); break;
+        if (ev.item) this.tut.note('loot');
+        const q = QUALITY[ev.item.q];
+        const up = this.upgradeHint(ev.item);
+        if (ev.item.q >= 2) this.hud.splash({ title: `${q.name} ${itemName(ev.item)}`, sub: 'Found', icon: ITEMS[ev.item.k]?.icon, color: q.color, lines: [`Item level ${ev.item.il}${up ? ' · ' + up : ''}`] });
+        else hud.toast(`Found ${q.name} ${itemName(ev.item)} · item level ${ev.item.il}${up ? ' · ' + up : ''}`, up ? 'good' : 'info', ITEMS[ev.item.k]?.icon);
+        break;
+      }
+      case 'made': this.onMade(ev); break;
+      case 'quest': {
+        sfx('level'); this.tut.note('quest');
+        hud.splash({ title: ev.title, sub: 'Errand done', icon: 'quest', color: '#e8c35a', lines: [`+${ev.xp} XP · +${ev.gold} gold${ev.item ? ' · gear' : ''}`] });
+        break;
+      }
+      case 'chest': {
+        sfx('shrine'); this.tut.note('lair');
+        const res = Object.entries(ev.res || {}).map(([k, n]) => `${n} ${RESOURCES[k]?.name.toLowerCase() || k}`).join(', ');
+        hud.splash({ title: ev.lair, sub: 'Lair cleared', icon: 'crown', color: '#ffd36a', big: true, lines: [`+${ev.gold} gold${res ? ' · ' + esc(res) : ''}`, ev.item ? `<em style="color:${QUALITY[ev.item.q].color}">${QUALITY[ev.item.q].name} ${esc(itemName(ev.item))}</em>` : ''] });
+        break;
+      }
       case 'discover': sfx('loot'); this.tut.note('discover'); break;
       case 'lair': hud.toast(ev.keeper ? `${ev.keeper} rises!` : `Wave ${ev.wave} of ${ev.of}`, 'warn'); sc.onEvent({ e: 'fx', k: 'rouse', x: ev.x, z: ev.z, r: 4 }); sfx('raid'); break;
       case 'toast': hud.toast(ev.msg, ev.kind); break;
       case 'feed': hud.feed(ev.msg, ev.kind); if (ev.kind === 'witch' || ev.kind === 'hunter') sfx('shrine'); break;
       case 'epitaph': this.sheets.death(ev.record, ev.next); break;
-      case 'newheir': hud.toast(`${ev.name} takes up the name`, 'good'); this.pred = null; break;
+      case 'newheir': this.lastLevel = null;
+        hud.splash({ title: ev.name, sub: 'The line continues', icon: 'crown', color: this.faction === 'witch' ? '#b88cff' : '#ff9a52', big: true, lines: ['takes up the name'] }); this.pred = null; break;
       case 'season_end': this.sheets.seasonEnd(ev.summary, ev.record, ev.next); break;
       case 'raid': sfx('raid'); hud.toast(ev.on ? 'Raid Night falls. Hold two shrines to breach their bastion.' : 'Dawn. The bastions are rebuilt.', 'warn'); break;
       case 'invite': hud.toast(`${ev.from} invites you to their party`, 'good'); break;
@@ -223,11 +248,54 @@ class App {
         hud.toast(`${z.name}: ${r.name}`, ev.ruling === 'slain' ? 'warn' : 'info');
         break;
       }
-      case 'boons': sfx('level'); break;
+      case 'boons': sfx('level'); hud.toast('Boon ready: tap the gold button when the fight allows', 'good', 'star'); break;
       case 'cast': if (ev.id === this.you) sfx('cast'); break;
       case 'memorial': this.sheets.cache.memAt = 0; break;
-      case 'fx': if (ev.k === 'dodge' && ev.id === this.you) sfx('dodge'); if (ev.k === 'death' && Math.hypot(ev.x - me.x, ev.z - me.z) < 20) sfx('death'); sc.onEvent(ev); break;
+      case 'fx':
+        if (ev.k === 'dodge' && ev.id === this.you) sfx('dodge');
+        if (ev.k === 'death' && Math.hypot(ev.x - me.x, ev.z - me.z) < 20) sfx('death');
+        if (ev.k === 'gathered' && Math.hypot(ev.x - me.x, ev.z - me.z) < 3) sfx('loot');
+        sc.onEvent(ev);
+        break;
       default: sc.onEvent(ev);
+    }
+  }
+
+  /** "▲ better than yours" for a found item, judged against what is equipped. */
+  upgradeHint(it) {
+    const d = ITEMS[it.k];
+    if (!d || !this.inv || (d.fac && d.fac !== this.faction)) return '';
+    const cur = this.inv.equip[d.slot];
+    if (!cur) return `fills your empty ${d.slot} slot`;
+    const a = gearScore(it), b = gearScore(cur);
+    return a > b * 1.02 ? `▲ better than your ${itemName(cur)}` : '';
+  }
+
+  onLevel(level, from = level - 1) {
+    const fresh = ABILITIES[this.faction].filter((a) => a.lvl > from && a.lvl <= level);
+    const lines = ['Choose a boon when the fight allows'];
+    if (fresh.length) lines.push(`New abilit${fresh.length > 1 ? 'ies' : 'y'}: <b>${fresh.map((a) => esc(a.name)).join(', ')}</b>. Ready ${fresh.length > 1 ? 'them' : 'it'} in Bag › Skills, or hold an ability button.`);
+    this.hud.splash({ title: `Level ${level}`, kind: 'level', icon: 'star', color: '#e8c35a', big: fresh.length > 0, lines });
+  }
+
+  /** Something crafted, brewed, built or bought. */
+  onMade(ev) {
+    const hud = this.hud;
+    sfx('level');
+    if (ev.kind === 'gear') {
+      const it = ev.item, d = ITEMS[it.k], q = QUALITY[it.q];
+      const s = gearStats(it);
+      const stat = s.pow ? `${s.pow.toFixed(1)} power` : s.arm ? `${s.arm.toFixed(1)} armor${s.hp ? `, ${s.hp} health` : ''}` : `${Math.round(s.crit * 100)}% crit${s.hp ? `, ${s.hp} health` : ''}`;
+      const up = this.upgradeHint(it);
+      hud.splash({ title: `${q.name} ${d.name}`, sub: 'Crafted', icon: d.icon, color: q.color, lines: [`Item level ${it.il} · ${stat}`, up ? `<em class="up">${esc(up)}</em>` : 'Waiting in your stash'] });
+    } else if (ev.kind === 'brew') {
+      hud.splash({ title: `${ev.n} ${ev.name}s`, sub: 'Brewed', icon: 'flask', color: '#8ff09a', lines: [`${ev.total} in your bag`] });
+    } else if (ev.kind === 'decor') {
+      hud.splash({ title: ev.name, sub: 'Made for your home', icon: DECOR_ICON[ev.k] || 'house', color: '#e8c35a', lines: [`Comfort +${DECOR[ev.k]?.comfort ?? 0} once placed · House › Home`] });
+    } else if (ev.kind === 'home') {
+      hud.splash({ title: `A ${ev.name}`, sub: 'Your home grows', icon: 'house', color: '#e8c35a', big: true, lines: [`${ev.slots} decor slots`] });
+    } else if (ev.kind === 'perk') {
+      hud.splash({ title: `${ev.name} ${['', 'I', 'II', 'III', 'IV', 'V'][ev.rank] || ev.rank}`, sub: 'In the blood', icon: 'crown', color: '#e8c35a', lines: [esc(ev.desc)] });
     }
   }
 
@@ -256,7 +324,12 @@ class App {
       else this.send({ t: 'in', tgt: hit.id, act: 1 });
       return;
     }
-    if (hit?.type === 'node') { this.cmd({ c: 'gather', id: hit.id }); return; }
+    if (hit?.type === 'node') {
+      const k = hit.node.k;
+      this.cmd({ c: 'gather', id: hit.id });
+      this.hud.toast(`${RESOURCES[k]?.name || k}: gathering`, 'info', RESOURCES[k]?.icon);
+      return;
+    }
     if (hit?.type === 'waystone') {
       if (this.snap.me.way === hit.id) this.sheets.map();
       else { this.hud.toast(`${hit.w.name}: walk up to it to travel`, 'info'); this.send({ t: 'in', to: [hit.w.x, hit.w.z + (this.faction === 'witch' ? 2 : -2)], act: 1 }); }
@@ -301,10 +374,19 @@ class App {
 
   wireButtons() {
     const tap = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); fn(); });
-    document.querySelectorAll('.ab[data-ab]').forEach((b) => b.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); unlockAudio();
-      this.send({ t: 'in', cast: +(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.ab)), act: 1 });
-    }));
+    document.querySelectorAll('.ab[data-ab]').forEach((b) => {
+      const slot = +(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.ab));
+      /** @type {any} */ let hold = 0;
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); unlockAudio();
+        this.send({ t: 'in', cast: slot, act: 1 });
+        // hold an ability to swap it for another
+        clearTimeout(hold);
+        hold = setTimeout(() => { this.sheets.skillSlot = slot; this.sheets.sub.bag = 'skills'; this.sheets.open('bag'); }, 550);
+      });
+      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(hold));
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
     $('btn-dodge').addEventListener('pointerdown', (e) => { e.preventDefault(); unlockAudio(); this.send({ t: 'in', dodge: true, act: 1 }); });
     tap('btn-auto', () => { const on = !this.snap?.me.auto; this.cmd({ c: 'auto', on }); this.hud?.toast(on ? 'Autobattle on: you engage monsters in sight and answer attackers' : 'Autobattle off: tap foes to fight', 'info'); });
     tap('btn-draught', () => this.cmd({ c: 'use' }));

@@ -6,33 +6,52 @@ import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
 import { shareCard } from './card.js';
 import { BOONS, PERKS, ABILITIES } from '../../shared/data/progression.js';
+import { BAG_SLOTS } from '../../shared/constants.js';
 import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
 import { houseFootprint } from '../../shared/sim/economy.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
-import { esc, fmtTime } from './hud.js';
+import { esc, fmtTime, gearScore, DECOR_ICON } from './hud.js';
 import { sfx } from '../audio.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const icon = (name) => `<svg><use href="#i-${name}"/></svg>`;
 const TITLES = { bag: 'Bag', craft: 'Craft', house: 'House', quests: 'Errands', party: 'Party', ledger: 'Ledger' };
 const SUBS = {
-  bag: [['carried', 'Carried'], ['stash', 'Stash']],
-  craft: [['gear', 'Gear'], ['brew', 'Brews'], ['decor', 'Decor']],
+  bag: [['carried', 'Carried'], ['stash', 'Stash'], ['skills', 'Skills']],
+  craft: [['gear', 'Gear'], ['brew', 'Brew'], ['decor', 'Decor']],
   house: [['home', 'Home'], ['bloodline', 'Bloodline'], ['lineage', 'Lineage']],
   quests: [['active', 'Carried'], ['board', 'Board'], ['atlas', 'Atlas']],
   party: [['party', 'Party']],
   ledger: [['heir', 'This heir'], ['memorial', 'Memorial'], ['honors', 'Honors'], ['season', 'Season']],
 };
 
-function costHtml(cost, have) {
+const TIER_COL = { 1: '#c9c2b8', 2: '#7fd18b', 3: '#9fc8ff' };
+const SLOT_ICON = { weapon: 'wand', armor: 'robe', trinket: 'ring' };
+
+/** Material chips: an icon, what you have and what it takes. */
+function matsHtml(cost, have) {
   return Object.entries(cost || {}).map(([k, n]) => {
     const h = have(k);
-    const name = k === 'gold' ? 'gold' : RESOURCES[k]?.name.toLowerCase() || k;
-    return `<span class="${h < n ? 'lack' : ''}">${n} ${esc(name)} <small>(${h})</small></span>`;
+    const ic = k === 'gold' ? 'coin' : RESOURCES[k]?.icon || 'stone';
+    const name = k === 'gold' ? 'Gold' : RESOURCES[k]?.name || k;
+    return `<span class="mat ${h >= n ? 'ok' : 'lack'}" title="${esc(name)}: you have ${h}, it takes ${n}">${icon(ic)}<span><b>${Math.min(h, 9999)}</b>/${n}</span></span>`;
   }).join('');
 }
 
+/** Stat rows for the compare panel: [label, this, equipped, higher is better]. */
+function statRows(it, cur) {
+  const a = gearStats(it), b = cur ? gearStats(cur) : { pow: 0, arm: 0, hp: 0, crit: 0 };
+  const rows = [];
+  if (a.pow || b.pow) rows.push(['Power', a.pow, b.pow, 1]);
+  if (a.arm || b.arm) rows.push(['Armor', a.arm, b.arm, 1]);
+  if (a.hp || b.hp) rows.push(['Health', a.hp, b.hp, 0]);
+  if (a.crit || b.crit) rows.push(['Crit', a.crit * 100, b.crit * 100, 0, '%']);
+  rows.push(['Item level', it.il, cur ? cur.il : 0, 0]);
+  return rows;
+}
+
+/** A short "+1.2 power" summary of gear. */
 function itemLine(it) {
   const d = ITEMS[it.k];
   const s = gearStats(it);
@@ -51,7 +70,16 @@ export class Sheets {
     this.tab = null;
     this.sub = { bag: 'carried', craft: 'gear', house: 'home', quests: 'active', party: 'party', ledger: 'heir' };
     this.sel = null;
+    /** two-tap salvage: the item waiting for the second tap */
+    this.salvageArm = null;
     this.decorPick = null;
+    /** a placed decor piece selected on the plot */
+    this.plotSel = null;
+    /** which ability slot the Skills tab is filling */
+    this.skillSlot = 0;
+    this.craftFilter = 'all';
+    this.panel = $('sheet-panel');
+    this.panelHtmlLast = '';
     this.memFilter = 'all';
     this.cache = {};
     this.renderAt = 0;
@@ -70,10 +98,11 @@ export class Sheets {
       const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
       if (!b || !this.tab) return;
       this.sub[this.tab] = b.dataset.sub;
-      this.sel = null;
+      if (this.tab !== 'bag') this.sel = null;
       this.render(true);
     });
     $('sheet-body').addEventListener('click', (e) => this.onClick(e));
+    this.panel.addEventListener('click', (e) => this.onClick(e));
     $('modal').addEventListener('click', (e) => this.onModalClick(e));
   }
 
@@ -102,6 +131,9 @@ export class Sheets {
 
   close() {
     this.tab = null;
+    this.sel = null;
+    this.panel.hidden = true;
+    this.panelHtmlLast = '';
     this.sheet.classList.remove('on');
     this.sheet.setAttribute('aria-hidden', 'true');
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.remove('on'));
@@ -132,98 +164,199 @@ export class Sheets {
       if (!full) body.scrollTop = keep;
       else body.scrollTop = 0;
     }
+    // the item panel is pinned to the bottom of the sheet: scroll the list
+    // behind it and tap another piece to compare that one instead
+    const ph = tab === 'bag' && sub !== 'skills' ? this.itemPanel() : '';
+    if (ph !== this.panelHtmlLast) {
+      this.panelHtmlLast = ph;
+      this.panel.innerHTML = ph;
+      this.panel.hidden = !ph;
+      body.style.paddingBottom = ph ? this.panel.offsetHeight + 16 + 'px' : '';
+    }
   }
 
   // ── Bag ──
   bag(sub) {
     const inv = this.inv, me = this.snap.me;
     const home = me.rel === 0 || me.camp;
+    if (sub === 'skills') return this.skills();
     if (sub === 'stash') {
       const s = inv.stash;
       const decor = Object.entries(s.decor || {}).filter(([, n]) => n > 0);
-      return `<p class="note">${home ? 'Your stash is safe. Equip straight from it while you are home.' : 'The stash stays at home. Everything you carry beyond the Haven is at risk.'}</p>
+      return `<p class="note">${home ? 'Your stash is safe. Tap a piece to compare it with what you wear, and equip it straight from here.' : 'The stash stays at home. You can look and compare, but equipping from it waits until you are home or at camp.'}</p>
         <div class="res"><div>${icon('coin')}Gold<b>${s.gold}</b></div>${Object.entries(s.res).filter(([, n]) => n > 0).map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>
-        <div class="sec">Gear in the stash (${s.items.length})</div>
-        ${s.items.length ? `<div class="grid">${s.items.map((it) => this.slotHtml(it, 'stash')).join('')}</div>` : '<p class="note">Nothing stored yet. Crafted gear lands here.</p>'}
-        ${this.detailHtml(home)}
-        ${decor.length ? `<div class="sec">Decor waiting to be placed</div><div class="chips">${decor.map(([k, n]) => `<span class="chip">${esc(DECOR[k].name)} ×${n}</span>`).join('')}</div>` : ''}`;
+        <div class="sec">Gear in the stash · ${s.items.length}</div>
+        ${s.items.length ? `<div class="grid">${this.sortItems(s.items).map((it) => this.slotHtml(it, 'stash')).join('')}</div>` : '<p class="note">Nothing stored yet. Crafted gear lands here.</p>'}
+        ${decor.length ? `<div class="sec">Decor waiting to be placed</div><div class="chips">${decor.map(([k, n]) => `<span class="chip">${icon(DECOR_ICON[k] || 'house')}${esc(DECOR[k].name)} ×${n}</span>`).join('')}</div>` : ''}`;
     }
     const st = inv.stats;
     const eq = inv.equip;
     const slots = ['weapon', 'armor', 'trinket'].map((sl) => {
       const it = eq[sl];
-      if (!it) return `<div class="slot empty">${icon(sl === 'trinket' ? 'ring' : sl === 'armor' ? 'robe' : 'wand')}<span>No ${sl}</span></div>`;
-      return this.slotHtml(it, 'equip');
+      if (!it) return `<div class="slot empty">${icon(SLOT_ICON[sl])}<span>No ${sl}</span></div>`;
+      return this.slotHtml(it, 'equip', sl);
     }).join('');
     const res = Object.entries(inv.bag.res).filter(([, n]) => n > 0);
     const boons = Object.entries(inv.boons).filter(([, n]) => n > 0);
+    const cap = BAG_SLOTS + 4 * (inv.house.perks.deep_pockets || 0);
+    const full = inv.bag.items.length >= cap;
     return `<div class="equip">${slots}</div>
       <div class="stats">
         <div class="stat"><b>${st.power}</b>Power</div><div class="stat"><b>${st.armor}</b>Armor</div><div class="stat"><b>${Math.round(st.crit * 100)}%</b>Crit</div>
         <div class="stat"><b>${st.aps}/s</b>${st.kind === 'melee' ? 'Swings' : 'Shots'}</div><div class="stat"><b>${st.range}</b>Reach</div><div class="stat"><b>${me.dr}</b>Draughts</div>
       </div>
-      ${this.detailHtml(true)}
-      <div class="sec">Carried · ${inv.bag.items.length} gear · ${inv.bag.gold} gold</div>
-      ${inv.bag.items.length ? `<div class="grid">${inv.bag.items.map((it) => this.slotHtml(it, 'bag')).join('')}</div>` : '<p class="note">Loot from kills lands here. Walk into your Haven to bank it.</p>'}
+      ${me.bo ? '<button class="btn wide gold" data-act="boon">Choose your boon</button>' : ''}
+      <div class="sec">Carried <span class="cap${full ? ' full' : ''}">${inv.bag.items.length}/${cap}</span> <span class="cap">${icon('coin')}${inv.bag.gold}</span></div>
+      ${inv.bag.items.length ? `<div class="grid">${this.sortItems(inv.bag.items).map((it) => this.slotHtml(it, 'bag')).join('')}</div>` : '<p class="note">Loot from kills lands here. Walk into your Haven or a camp to bank it.</p>'}
+      ${full ? '<p class="note warn">Your bag is full: new gear stays on the ground. Salvage or bank something.</p>' : ''}
       ${res.length ? `<div class="res" style="margin-top:8px">${res.map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>` : ''}
       <div class="sec">Boons of this heir</div>
-      ${boons.length ? `<div class="chips">${boons.map(([k, n]) => `<span class="chip" title="${esc(BOONS[k].desc)}">${esc(BOONS[k].name)}${n > 1 ? ' ×' + n : ''}</span>`).join('')}</div>` : '<p class="note">Each level offers a choice of three boons. They die with the heir.</p>'}`;
+      ${boons.length ? `<div class="chips">${boons.map(([k, n]) => `<span class="chip" title="${esc(BOONS[k].desc)}">${esc(BOONS[k].name)}${n > 1 ? ' ×' + n : ''}<small>${esc(BOONS[k].desc)}</small></span>`).join('')}</div>` : '<p class="note">Each level offers a choice of three boons. They die with the heir.</p>'}`;
   }
 
-  slotHtml(it, where) {
+  /** Upgrades first, then by slot and item level. */
+  sortItems(list) {
+    const rank = { weapon: 0, armor: 1, trinket: 2 };
+    return [...list].sort((a, b) => (this.verdict(b) - this.verdict(a)) || (rank[ITEMS[a.k].slot] - rank[ITEMS[b.k].slot]) || (b.il - a.il));
+  }
+
+  /** 1 better than equipped, 0 about the same, -1 worse, -2 not for your kind. */
+  verdict(it) {
+    const d = ITEMS[it.k];
+    if (d.fac && d.fac !== this.app.faction) return -2;
+    const cur = this.inv.equip[d.slot];
+    if (!cur) return 1;
+    if (cur.u === it.u) return 0;
+    const a = gearScore(it), b = gearScore(cur);
+    return a > b * 1.02 ? 1 : a < b * 0.98 ? -1 : 0;
+  }
+
+  slotHtml(it, where, slotLabel = '') {
     const d = ITEMS[it.k];
     const q = QUALITY[it.q];
     const sel = this.sel && this.sel.u === it.u ? ' sel' : '';
-    return `<button class="slot${sel}" data-act="sel" data-u="${it.u}" data-w="${where}" style="--q:${q.color}">${icon(d.icon)}<span>${esc(itemName(it))}</span><span class="il">${it.il}</span>${it.hl ? '<span class="n" title="Heirloom">H</span>' : ''}</button>`;
+    const v = where === 'equip' ? 0 : this.verdict(it);
+    const badge = v === 1 ? '<span class="vd up" title="Better than yours">▲</span>' : v === -1 ? '<span class="vd dn" title="Worse than yours">▼</span>' : v === -2 ? '<span class="vd no" title="Not for your kind">✕</span>' : '';
+    return `<button class="slot${sel}${v === -2 ? ' wrong' : ''}" data-act="sel" data-u="${it.u}" data-w="${where}" style="--q:${q.color}">${icon(d.icon)}<span>${esc(itemName(it))}</span>${slotLabel ? `<small class="sl">${slotLabel}</small>` : ''}<span class="il">${it.il}</span>${badge}${it.hl ? '<span class="n" title="Heirloom">H</span>' : ''}</button>`;
   }
 
-  detailHtml(canEquip) {
+  /** The pinned item panel: what it is, how it compares, what you can do. */
+  itemPanel() {
     const s = this.sel;
     if (!s) return '';
     const inv = this.inv;
     const all = [...inv.bag.items.map((it) => [it, 'bag']), ...inv.stash.items.map((it) => [it, 'stash']), ...Object.values(inv.equip).filter(Boolean).map((it) => [it, 'equip'])];
     const found = all.find(([it]) => it.u === s.u);
-    if (!found) return '';
+    if (!found) { this.sel = null; return ''; }
     const [it, where] = found;
     const d = ITEMS[it.k];
     const q = QUALITY[it.q];
     const wrongFac = d.fac && d.fac !== this.app.faction;
-    const atHome = this.snap.me.rel === 0 || this.snap.me.camp;
-    const can = canEquip && where !== 'equip' && !wrongFac && (where === 'bag' || atHome);
+    const me = this.snap.me;
+    const atHome = me.rel === 0 || me.camp;
+    const can = where !== 'equip' && !wrongFac && (where === 'bag' || atHome);
+    const cur = where === 'equip' ? null : inv.equip[d.slot];
     const carriers = (it.hh || []).map((h) => `${esc(h.n)} (${h.f === 'slain' ? 'fell' : 'retired'} at ${h.l})`);
-    return `<div class="detail" style="--q:${q.color}"><h3>${it.hn ? esc(it.hn) : `${q.name} ${esc(d.name)}`}</h3>
-      <p>${it.hn ? `${q.name} ${esc(d.name)} · ` : ''}Item level ${it.il} · ${d.slot}${it.hl ? ` · heirloom, carried by ${it.hl + 1} heirs` : ''}<br>${itemLine(it)}</p>
-      ${carriers.length ? `<p class="note">Carried before you by ${carriers.join(', ')}.</p>` : ''}
+    const fmt = (v, pct) => (pct ? Math.round(v) + '%' : Number.isInteger(v) ? String(v) : v.toFixed(1));
+    const rows = statRows(it, cur).map(([n, a, b, , pct]) => {
+      const dlt = a - b;
+      const cls = !cur ? '' : Math.abs(dlt) < 0.05 ? 'eq' : dlt > 0 ? 'up' : 'dn';
+      const dtx = !cur ? '' : Math.abs(dlt) < 0.05 ? '=' : `${dlt > 0 ? '▲ +' : '▼ '}${fmt(dlt, pct)}`;
+      return `<tr><th>${n}</th><td>${fmt(a, pct)}</td>${where === 'equip' ? '' : `<td class="was">${cur ? fmt(b, pct) : '—'}</td><td class="${cls}">${dtx}</td>`}</tr>`;
+    }).join('');
+    const curKind = cur ? ITEMS[cur.k].kind : null;
+    const kindNote = d.kind && curKind && d.kind !== curKind ? `<p class="note warn">Switches you to ${d.kind}: ${d.kind === 'melee' ? 'you will fight up close and swing faster' : 'you will shoot from range'}.</p>` : '';
+    const why = wrongFac ? `Only ${FACTION_INFO[d.fac].plural.toLowerCase()} can wield this` : where === 'stash' && !atHome ? 'Equip it at home or camp' : '';
+    const v = where === 'equip' ? 0 : this.verdict(it);
+    const verdict = where === 'equip' ? '<span class="pill">Equipped</span>' : v === 1 ? `<span class="pill up">${cur ? 'Upgrade' : 'Fills an empty slot'}</span>` : v === -1 ? '<span class="pill dn">Weaker than yours</span>' : v === 0 ? '<span class="pill">About the same</span>' : '<span class="pill no">Not for your kind</span>';
+    const arm = this.salvageArm === it.u;
+    return `<div class="ipanel" style="--q:${q.color}">
+      <div class="ip-head"><div class="ip-ic">${icon(d.icon)}</div><div><h3>${it.hn ? esc(it.hn) : `${q.name} ${esc(d.name)}`}</h3>
+        <p>${it.hn ? `${q.name} ${esc(d.name)} · ` : ''}${d.slot}${d.kind ? ' · ' + d.kind : ''} · tier ${d.tier} · ${where === 'bag' ? 'in your bag' : where === 'stash' ? 'in the stash' : 'worn'}${it.hl ? ` · heirloom of ${it.hl + 1}` : ''}</p></div>
+        <button class="ip-x" data-act="unsel" aria-label="Close">${icon('close')}</button></div>
+      <div class="ip-verdict">${verdict}${cur ? `<small>vs your ${esc(itemName(cur))}</small>` : ''}</div>
+      <table class="cmp">${where === 'equip' || !cur ? '' : '<tr class="hd"><th></th><td>This</td><td class="was">Yours</td><td></td></tr>'}${rows}</table>
+      ${kindNote}${carriers.length ? `<p class="note">Carried before you by ${carriers.join(', ')}.</p>` : ''}
       <div class="row-btns">
-        ${where === 'equip' ? (d.slot !== 'weapon' ? `<button class="btn ghost" data-act="unequip" data-slot="${d.slot}">Take off</button>` : '<span class="note">Your weapon stays in hand.</span>') : `<button class="btn" data-act="equip" data-u="${it.u}" ${can ? '' : 'disabled'}>Equip</button>`}
-        ${where !== 'equip' ? `<button class="btn ghost" data-act="salvage" data-u="${it.u}" ${where === 'stash' && !atHome ? 'disabled' : ''}>Salvage for ${salvageValue(it)} gold</button>` : ''}
+        ${where === 'equip' ? (d.slot !== 'weapon' ? `<button class="btn ghost" data-act="unequip" data-slot="${d.slot}">Take off</button>` : '<span class="note">Your weapon stays in hand.</span>') : `<button class="btn" data-act="equip" data-u="${it.u}" ${can ? '' : 'disabled'}>${why ? esc(why) : 'Equip'}</button>`}
+        ${where !== 'equip' ? `<button class="btn ${arm ? 'warn' : 'ghost'}" data-act="salvage" data-u="${it.u}" ${where === 'stash' && !atHome ? 'disabled' : ''}>${arm ? `Tap again: salvage for ${salvageValue(it)}g` : `Salvage · ${salvageValue(it)}g`}</button>` : ''}
       </div></div>`;
+  }
+
+  // ── Skills (ability loadout) ──
+  skills() {
+    const me = this.snap.me, f = this.app.faction;
+    const keys = me.ab || ABILITIES[f].slice(0, 3).map((a) => a.key);
+    const safe = me.rel === 0 || me.camp;
+    const slot = this.skillSlot;
+    const slots = keys.map((k, i) => {
+      const a = ABILITIES[f].find((x) => x.key === k);
+      return `<button class="ldslot${i === slot ? ' on' : ''}" data-act="lslot" data-i="${i}"><small>Slot ${i + 1}</small>${icon(a?.icon || 'star')}<b>${esc(a?.name || k)}</b><span>${a ? a.cd + 's' : ''}</span></button>`;
+    }).join('');
+    const rows = ABILITIES[f].map((a) => {
+      const at = keys.indexOf(a.key);
+      const locked = (a.lvl || 1) > me.l;
+      const btn = locked ? `<span class="lockd">${icon('lock')}Level ${a.lvl}</span>`
+        : at === slot ? '<span class="pill up">In this slot</span>'
+          : `<button class="btn${at >= 0 ? ' ghost' : ''}" data-act="ready" data-k="${a.key}">${at >= 0 ? `${icon('swap')}Swap` : 'Ready'}</button>`;
+      return `<div class="item ab-row${locked ? ' locked' : ''}${at >= 0 ? ' inuse' : ''}">${icon(a.icon)}<div><h4>${esc(a.name)}${at >= 0 ? `<small class="slotno">slot ${at + 1}</small>` : ''}</h4><p>${esc(a.desc)}</p><p class="abmeta">${a.cd}s cooldown${a.lvl > 1 ? ` · from level ${a.lvl}` : ''}</p></div>${btn}</div>`;
+    }).join('');
+    return `<p class="note">Pick a slot, then the ability for it. Your House remembers the arc for every heir. ${safe ? 'You are home: swaps are free.' : 'Out in the field a newly readied ability starts on full cooldown.'} Hold an ability button in play to come straight here.</p>
+      <div class="loadout">${slots}</div>
+      <div class="sec">${esc(FACTION_INFO[f].single)} abilities</div>
+      <div class="list">${rows}</div>`;
   }
 
   // ── Craft ──
   craft(sub) {
-    const me = this.snap.me, inv = this.inv;
+    const me = this.snap.me;
     const home = me.rel === 0 || me.camp;
-    const list = RECIPES.filter((r) => r.cat === sub && recipeAllowed(r, this.app.faction));
     const lvl = me.l;
-    const rows = list.map((r) => {
-      const ok = Object.entries(r.cost).every(([k, n]) => this.have(k) >= n);
-      let name = r.name, desc = '', ic = 'flask';
+    const have = (k) => this.have(k);
+    const canPay = (r) => Object.entries(r.cost).every(([k, n]) => have(k) >= n);
+    let list = RECIPES.filter((r) => r.cat === sub && recipeAllowed(r, this.app.faction));
+    const ready = list.filter(canPay).length;
+    if (this.craftFilter === 'ready') list = list.filter(canPay);
+    const card = (r) => {
+      const ok = canPay(r);
+      let name = r.name, desc = '', ic = 'flask', col = '#8ff09a', extra = '';
       if (r.out.item) {
         const d = ITEMS[r.out.item];
-        name = d.name;
-        ic = d.icon;
-        desc = `Tier ${d.tier} · crafts at item level ${Math.min(lvl, TIER_CAP[d.tier])}`;
+        name = d.name; ic = d.icon; col = TIER_COL[d.tier];
+        const il = Math.min(lvl, TIER_CAP[d.tier]);
+        const preview = { k: r.out.item, q: 0, il };
+        const cur = this.inv.equip[d.slot];
+        const a = gearScore(preview), b = cur ? gearScore(cur) : 0;
+        const cmp = !cur ? '<em class="up">fills an empty slot</em>' : a > b * 1.02 ? '<em class="up">▲ beats yours</em>' : a < b * 0.98 ? '<em class="dn">▼ below yours</em>' : '<em>≈ yours</em>';
+        desc = `${d.slot} · item level ${il} · ${itemLine(preview)}`;
+        extra = `<div class="rc-cmp">${cmp}</div>`;
       } else if (r.out.decor) {
         const d = DECOR[r.out.decor];
-        ic = 'house';
-        desc = `Comfort +${d.comfort}`;
-      } else desc = 'Heals 42% over 4 seconds';
-      return `<div class="item">${icon(ic)}<div><h4>${esc(name)}</h4><p>${desc}</p><div class="cost">${costHtml(r.cost, (k) => this.have(k))}</div></div>
-        <button class="btn" data-act="craft" data-id="${r.id}" ${ok && home ? '' : 'disabled'}>Craft</button></div>`;
-    }).join('');
-    void inv;
-    return `${home ? `<p class="note">${me.camp ? 'At the camp bench.' : 'At the workbench.'} Gear goes to your stash; brews go in your bag.</p>` : '<p class="note">Crafting happens in your Haven or at your hinterland camp. Recall home, or walk back.</p>'}<div class="list">${rows}</div>`;
+        ic = DECOR_ICON[r.out.decor] || 'house'; col = '#e8c35a';
+        const owned = this.inv.stash.decor?.[r.out.decor] || 0;
+        const placed = this.inv.house.home.decor.filter((x) => x.k === r.out.decor).length;
+        desc = `+${d.comfort} comfort · +${(d.comfort * 1.5).toFixed(1)}% XP warmth${owned || placed ? ` · ${owned} to place, ${placed} placed` : ''}`;
+      } else {
+        desc = `Heals 42% over 4 seconds · you carry ${me.dr}`;
+      }
+      return `<div class="rcp${ok ? ' ready' : ''}" style="--c:${col}"><div class="rc-ic">${icon(ic)}</div>
+        <div class="rc-main"><h4>${esc(name)}</h4><p>${desc}</p>${extra}<div class="mats">${matsHtml(r.cost, have)}</div></div>
+        <button class="btn" data-act="craft" data-id="${r.id}" ${ok && home ? '' : 'disabled'}>${ok ? (r.cat === 'brew' ? 'Brew' : 'Craft') : 'Need more'}</button></div>`;
+    };
+    let rows = '';
+    if (sub === 'gear') {
+      for (const t of [1, 2, 3]) {
+        const tl = list.filter((r) => ITEMS[r.out.item].tier === t).sort((a, b) => +canPay(b) - +canPay(a));
+        if (!tl.length) continue;
+        rows += `<div class="sec tier" style="--c:${TIER_COL[t]}">Tier ${t} <small>item level up to ${TIER_CAP[t]}${t === 1 ? ' · quality is rolled: Fine, Rare or Mythic if fortune smiles' : ''}${t === 3 ? ' · moonshard and grave dust come from the contested middle' : ''}</small></div><div class="list">${tl.map(card).join('')}</div>`;
+      }
+    } else rows = `<div class="list">${list.sort((a, b) => +canPay(b) - +canPay(a)).map(card).join('')}</div>`;
+    const where = home
+      ? `<div class="bench on">${icon('craft')}<div><b>${me.camp ? 'At the camp bench' : 'At the workbench'}</b><span>${sub === 'brew' ? 'Brews go straight into your bag.' : sub === 'decor' ? 'Decor waits in the stash until you place it under House.' : 'Gear goes to your stash: equip it from Bag › Stash.'}</span></div></div>`
+      : `<div class="bench">${icon('lock')}<div><b>Away from the bench</b><span>Craft in your Haven or at your hinterland camp. You can still plan here.</span></div>${me.rel > 0 ? '<button class="btn ghost" data-act="recall">Recall</button>' : ''}</div>`;
+    return `${where}
+      <div class="chips filt"><button class="chip${this.craftFilter === 'all' ? ' on' : ''}" data-act="cf" data-k="all">All</button><button class="chip${this.craftFilter === 'ready' ? ' on' : ''}" data-act="cf" data-k="ready">Can make now · ${ready}</button></div>
+      ${rows || '<p class="note">Nothing you can make yet. Gather at the glinting nodes, and loot monsters.</p>'}`;
   }
 
   // ── House ──
@@ -255,25 +388,41 @@ export class Sheets {
     const foot = houseFootprint(tier);
     const decorStash = Object.entries(inv.stash.decor || {}).filter(([, n]) => n > 0);
     if (this.decorPick && !(inv.stash.decor[this.decorPick] > 0)) this.decorPick = null;
+    if (this.plotSel != null && !h.home.decor[this.plotSel]) this.plotSel = null;
+    const full = h.home.decor.length >= T.slots;
     let cells = '';
-    let labeled = false;
+    let fx0 = 9, fx1 = -1, fz0 = 9, fz1 = -1;
     for (let cz = 5; cz >= 0; cz--) {
       for (let cx = 0; cx < 6; cx++) {
         const key = cx + ',' + cz;
+        const pos = `grid-column:${cx + 1};grid-row:${6 - cz}`;
+        if (foot.has(key)) { fx0 = Math.min(fx0, cx); fx1 = Math.max(fx1, cx); fz0 = Math.min(fz0, cz); fz1 = Math.max(fz1, cz); continue; }
         const di = h.home.decor.findIndex((d) => d.cx === cx && d.cz === cz);
-        if (foot.has(key)) { cells += `<div class="cell house">${labeled ? '' : T.name}</div>`; labeled = true; }
-        else if (di >= 0) cells += `<button class="cell has" data-act="unplace" data-i="${di}">${esc(DECOR[h.home.decor[di].k].name)}</button>`;
-        else cells += `<button class="cell" data-act="place" data-cx="${cx}" data-cz="${cz}"></button>`;
+        if (di >= 0) {
+          const k = h.home.decor[di].k;
+          cells += `<button class="cell has${this.plotSel === di ? ' sel' : ''}" style="${pos}" data-act="psel" data-i="${di}">${icon(DECOR_ICON[k] || 'house')}<span>${esc(DECOR[k].name)}</span></button>`;
+        } else cells += `<button class="cell${this.decorPick && home && !full ? ' target' : ''}" style="${pos}" data-act="place" data-cx="${cx}" data-cz="${cz}"></button>`;
       }
     }
-    cells += '<div class="cell road">the road</div>';
+    cells += `<div class="cell house t${tier}" style="grid-column:${fx0 + 1}/${fx1 + 2};grid-row:${6 - fz1}/${7 - fz0}">${icon('house')}<span>${T.name}</span></div>`;
     const warm = Math.round(warmthBonus(h.comfort) * 100);
-    return `<div class="kv"><div><b>${T.name}</b>${h.home.decor.length}/${T.slots} decor slots</div><div><b>+${warm}% XP</b>Hearth warmth from ${h.comfort} comfort</div></div>
-      ${next ? `<div class="item" style="margin-top:8px">${icon('house')}<div><h4>Build a ${next.name}</h4><p>${next.slots} decor slots and a grander home in town</p><div class="cost">${costHtml(next.cost, (k) => this.have(k))}</div></div><button class="btn" data-act="upgrade" ${home && Object.entries(next.cost).every(([k, n]) => this.have(k) >= n) ? '' : 'disabled'}>Build</button></div>` : ''}
+    const sel = this.plotSel != null ? h.home.decor[this.plotSel] : null;
+    const selBar = sel ? `<div class="plotbar">${icon(DECOR_ICON[sel.k] || 'house')}<div><b>${esc(DECOR[sel.k].name)}</b><span>+${DECOR[sel.k].comfort} comfort</span></div><button class="btn ghost" data-act="unplace" data-i="${this.plotSel}" ${home ? '' : 'disabled'}>Put away</button></div>` : '';
+    const pal = decorStash.map(([k, n]) => `<button class="dtile${this.decorPick === k ? ' on' : ''}" data-act="pick" data-k="${k}">${icon(DECOR_ICON[k] || 'house')}<b>${esc(DECOR[k].name)}</b><small>×${n} · +${DECOR[k].comfort}</small></button>`).join('');
+    const hint = !home ? 'Decorating happens at home, in your Haven.' : full ? 'Every slot is used. Build a bigger home for more room.' : this.decorPick ? `Tap a glowing square to place the ${esc(DECOR[this.decorPick].name.toLowerCase())}.` : decorStash.length ? 'Pick a piece above, then tap a square. Tap a placed piece to move it back to the stash.' : 'Make decor under Craft › Decor, then place it here. Comfort warms every future heir.';
+    return `<div class="homehead">
+        <div class="hh-ic">${icon('house')}</div>
+        <div class="hh-main"><b>${T.name} of House ${esc(h.name)}</b>
+          <div class="meter"><i style="width:${Math.min(100, (h.home.decor.length / T.slots) * 100)}%"></i><span>${h.home.decor.length}/${T.slots} decor slots</span></div>
+          <div class="meter warm"><i style="width:${Math.min(100, (warm / 45) * 100)}%"></i><span>+${warm}% XP warmth · ${h.comfort} comfort${warm >= 45 ? ' · at its peak' : ''}</span></div>
+        </div></div>
+      ${next ? `<div class="rcp${Object.entries(next.cost).every(([k, n]) => this.have(k) >= n) ? ' ready' : ''}" style="--c:#e8c35a"><div class="rc-ic">${icon('house')}</div><div class="rc-main"><h4>Build a ${next.name}</h4><p>${next.slots} decor slots (+${next.slots - T.slots}) and a grander home in town</p><div class="mats">${matsHtml(next.cost, (k) => this.have(k))}</div></div><button class="btn" data-act="upgrade" ${home && Object.entries(next.cost).every(([k, n]) => this.have(k) >= n) ? '' : 'disabled'}>Build</button></div>` : ''}
       <div class="sec">Decorate</div>
-      ${home ? '' : '<p class="note">Decorating happens at home.</p>'}
-      ${decorStash.length ? `<div class="chips">${decorStash.map(([k, n]) => `<button class="chip${this.decorPick === k ? ' on' : ''}" data-act="pick" data-k="${k}">${esc(DECOR[k].name)} ×${n}</button>`).join('')}</div><p class="note">${this.decorPick ? 'Tap an empty square to place it.' : 'Pick a piece, then tap a square.'} Tap a placed piece to put it back in the stash.</p>` : '<p class="note">Craft decor under Craft → Decor, then place it here. Comfort warms every future heir.</p>'}
-      <div class="plot">${cells}</div>`;
+      ${pal ? `<div class="dpal">${pal}</div>` : ''}
+      <p class="note">${hint}</p>
+      <div class="plot">${cells}</div>
+      <div class="road">the road</div>
+      ${selBar}`;
   }
 
   // ── Errands ──
@@ -404,15 +553,33 @@ export class Sheets {
     sfx('ui');
     const C = (cmd) => this.app.cmd(cmd);
     switch (a) {
-      case 'sel': this.sel = { u: +(/** @type {string} */ (b.dataset.u)), w: b.dataset.w }; this.render(false); break;
-      case 'equip': await C({ c: 'equip', u: +(/** @type {string} */ (b.dataset.u)) }); this.sel = null; break;
-      case 'unequip': await C({ c: 'unequip', slot: b.dataset.slot }); this.sel = null; break;
-      case 'salvage': await C({ c: 'salvage', u: +(/** @type {string} */ (b.dataset.u)) }); this.sel = null; break;
+      case 'sel': {
+        const u = +(/** @type {string} */ (b.dataset.u));
+        this.sel = this.sel && this.sel.u === u ? null : { u, w: b.dataset.w };
+        this.salvageArm = null;
+        this.renderAt = 0; this.render(false);
+        return;
+      }
+      case 'unsel': this.sel = null; this.salvageArm = null; this.render(false); return;
+      case 'equip': await C({ c: 'equip', u: +(/** @type {string} */ (b.dataset.u)) }); break;
+      case 'unequip': await C({ c: 'unequip', slot: b.dataset.slot }); break;
+      case 'salvage': {
+        const u = +(/** @type {string} */ (b.dataset.u));
+        if (this.salvageArm !== u) { this.salvageArm = u; this.render(false); return; }
+        this.salvageArm = null;
+        await C({ c: 'salvage', u }); this.sel = null; break;
+      }
+      case 'boon': this.boons(this.snap?.me.bo); return;
+      case 'lslot': this.skillSlot = +(/** @type {string} */ (b.dataset.i)); this.render(false); return;
+      case 'ready': await C({ c: 'loadout', slot: this.skillSlot, key: b.dataset.k }); break;
+      case 'cf': this.craftFilter = b.dataset.k || 'all'; break;
+      case 'recall': await C({ c: 'recall' }); this.close(); return;
+      case 'psel': { const i = +(/** @type {string} */ (b.dataset.i)); this.plotSel = this.plotSel === i ? null : i; this.decorPick = null; this.render(false); return; }
       case 'craft': await C({ c: 'craft', id: b.dataset.id }); break;
       case 'upgrade': await C({ c: 'upgrade' }); break;
-      case 'pick': this.decorPick = this.decorPick === b.dataset.k ? null : b.dataset.k; this.render(false); return;
+      case 'pick': this.decorPick = this.decorPick === b.dataset.k ? null : b.dataset.k; this.plotSel = null; this.render(false); return;
       case 'place': if (this.decorPick) await C({ c: 'place', k: this.decorPick, cx: +(/** @type {string} */ (b.dataset.cx)), cz: +(/** @type {string} */ (b.dataset.cz)) }); break;
-      case 'unplace': await C({ c: 'unplace', i: +(/** @type {string} */ (b.dataset.i)) }); break;
+      case 'unplace': await C({ c: 'unplace', i: +(/** @type {string} */ (b.dataset.i)) }); this.plotSel = null; break;
       case 'perk': await C({ c: 'perk', key: b.dataset.key }); break;
       case 'invite': await C({ c: 'invite', id: +(/** @type {string} */ (b.dataset.id)) }); this.cache.nearbyAt = 0; break;
       case 'accept': await C({ c: 'accept' }); break;
@@ -535,6 +702,7 @@ export class Sheets {
       <div class="toggle"><span>Frame rate<small>30 saves battery</small></span>${seg('fps', [[30, '30'], [60, '60']])}</div>
       <div class="toggle"><span>Sharpness<small>Lower is faster on older phones</small></span>${seg('res', [[0.75, 'Low'], [1, 'High']])}</div>
       <div class="toggle"><span>Shadows<small>Sun shadows. Off saves battery</small></span>${seg('shadows', [[true, 'On'], [false, 'Off']])}</div>
+      <div class="toggle"><span>Effects<small>Drifting motes and sparkle trails. Lite saves battery</small></span>${seg('fx', [['full', 'Full'], ['lite', 'Lite']])}</div>
       <div class="toggle"><span>Camera<small>How much of the valley you see</small></span>${seg('zoom', [[0.8, 'Near'], [1, 'Mid'], [1.25, 'Far']])}</div>
       <div class="toggle"><span>Names over heads</span>${seg('names', [[true, 'On'], [false, 'Off']])}</div>
       <div class="toggle"><span>Sound</span>${seg('sound', [[true, 'On'], [false, 'Off']])}</div>
@@ -561,7 +729,7 @@ export class Sheets {
     const travel = atWay
       ? (ways.length ? `<div class="sec">Travel from ${esc(w.ways[me.way].name)}</div><div class="ways">${ways.map((x) => `<button class="btn ghost" data-m="travel" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : '<p class="note">Find more waystones out in your country to travel between them.</p>')
       : `<p class="note">Waystones known: ${known.size}. Stand at one (or your hearth) to travel between them.</p>`;
-    this.modal(`<h2>The valley</h2><p class="note">Your side is at the bottom. White: you. Gold diamonds: your errands. Blue diamonds: waystones. Rings: lairs, with their level. Squares: towns and camps. ? marks places you have not found yet.</p>
+    this.modal(`<h2>The valley</h2><p class="note">Your side is at the bottom, laid out as your camera sees it. White: you, with a wedge for where you look. Gold diamonds: your errands. Blue diamonds: waystones. Rings: lairs, with their level. Squares: towns and camps. ? marks places you have not found yet.</p>
       <div class="mapfull"><canvas id="mapc"></canvas></div>${travel}<div class="row-btns" style="margin-top:10px"><button class="btn" data-m="close" style="flex:1">Close</button></div>`, 'map');
     const extra = await this.app.query('map');
     const c = /** @type {HTMLCanvasElement} */ ($('mapc'));

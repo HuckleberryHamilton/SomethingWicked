@@ -10,7 +10,7 @@ import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
 import { edges, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
-import { xpToNext, MOVE_SPEED } from '../data/progression.js';
+import { xpToNext, MOVE_SPEED, cleanLoadout } from '../data/progression.js';
 import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors } from './lineage.js';
 import * as combat from './combat.js';
 import * as mon from './monsters.js';
@@ -151,6 +151,7 @@ export class Sim {
     house.home ||= { tier: 1, decor: [] };
     house.perks ||= {};
     house.heirs ||= [];
+    house.loadout = cleanLoadout(house.faction, house.loadout);
     // waystones the House has found; the hearth is always known
     const hearth = this.world.ways.find((w) => w.faction === house.faction && w.hearth);
     house.ways ||= [];
@@ -373,6 +374,7 @@ export class Sim {
       case 'accept': res = this.acceptInvite(p); break;
       case 'decline': p.invite = null; res = { ok: true }; break;
       case 'leave': this.leaveParty(p); res = { ok: true, msg: 'You left the party' }; break;
+      case 'loadout': res = combat.setLoadout(this, p, cmd.slot | 0, String(cmd.key)); break;
       default: res = { ok: false, msg: 'Unknown command' };
     }
     if (res && res.msg && !p.bot) this.toast(p, res.msg, res.ok ? 'info' : 'warn');
@@ -705,7 +707,6 @@ export class Sim {
       combat.recalc(this, p);
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.3);
       this.emit({ e: 'fx', k: 'levelup', id: p.id, x: p.x, z: p.z });
-      this.toast(p, `Level ${p.level}! Choose a boon.`, 'good');
     }
     if (p.level >= LEVEL_CAP) p.xp = 0;
     if (p.pendingBoons && !p.bot) quests.onLevel(this, p);

@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS = {
   zoom: 1,
   auto: true,
   shadows: true,
+  fx: 'full',
 };
 
 export function loadSettings() {

@@ -2,9 +2,42 @@
 // Stats, targeting, autobattle, damage, abilities, projectiles and traps.
 import { DT, SIGHT_RANGE } from '../constants.js';
 import { gearStats, ITEMS } from '../data/items.js';
-import { ABILITIES, DODGE, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE } from '../data/progression.js';
+import { ABILITIES, ABILITY_BY_KEY, DODGE, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout } from '../data/progression.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** The three abilities in an heir's arc right now. */
+export function loadoutOf(p) {
+  return effectiveLoadout(p.faction, p.house.loadout, p.level);
+}
+
+/**
+ * Put an ability in a slot of the House loadout. If it already sits in another
+ * slot the two trade places (and their cooldowns with them). Away from home
+ * or camp, a newly slotted ability starts on full cooldown, so swapping is a
+ * choice and not a way to dodge cooldowns.
+ */
+export function setLoadout(sim, p, slot, key) {
+  const ab = ABILITY_BY_KEY[key];
+  if (!(slot >= 0 && slot < 3) || !ab || !ABILITIES[p.faction].includes(ab)) return { ok: false, msg: 'Not an ability your kind knows' };
+  if ((ab.lvl || 1) > p.level) return { ok: false, msg: `${ab.name} comes at level ${ab.lvl}` };
+  const cur = loadoutOf(p).map((a) => a.key);
+  if (cur[slot] === key) return { ok: true };
+  const other = cur.indexOf(key);
+  const next = cur.slice();
+  if (other >= 0) {
+    next[other] = cur[slot];
+    next[slot] = key;
+    const c = p.cds[slot]; p.cds[slot] = p.cds[other]; p.cds[other] = c;
+  } else {
+    next[slot] = key;
+    const safe = p.rel === 0 || p.atCamp;
+    p.cds[slot] = safe ? 0 : ab.cd / (1 + 0.12 * (p.boons.focus || 0));
+  }
+  p.house.loadout = cleanLoadout(p.faction, next);
+  p.invDirty = true;
+  return { ok: true, msg: `${ab.name} readied${other < 0 && p.cds[slot] > 0 ? ' (it needs a moment to attune)' : ''}` };
+}
 
 /** Recompute derived player stats from level, gear, boons, perks. */
 export function recalc(sim, p) {
@@ -165,7 +198,9 @@ export function tickProjectiles(sim) {
       if (pr.fromPlayer) {
         if (!hostile(sim, owner, tgt)) continue;
         const o = outgoing(sim, owner, tgt, pr.raw, !!pr.ability);
-        damage(sim, owner, tgt, o.amt, { crit: o.crit });
+        const done = damage(sim, owner, tgt, o.amt, { crit: o.crit });
+        if (pr.leech && done > 0) heal(sim, owner, done * pr.leech);
+        if (pr.kind === 'stake') sim.emit({ e: 'fx', k: 'stake', x: tgt.x, z: tgt.z });
       } else {
         damage(sim, owner, tgt, pr.raw, { drain: pr.drain });
       }
@@ -226,6 +261,8 @@ export function damage(sim, src, tgt, amt, o = {}) {
   }
   if (tgt.t === 'm' && src && src.t === 'm') return 0;
 
+  // marked / cursed foes take more from everyone
+  if (tgt.markUntil > t && tgt.markAmp) amt *= 1 + tgt.markAmp;
   if (!o.raw) {
     const lvl = src?.level ?? 1;
     amt *= 1 - tgt.armor / (tgt.armor + 40 + 8 * lvl);
@@ -283,7 +320,7 @@ function foesIn(sim, p, x, z, r) {
 
 export function cast(sim, p, idx) {
   if (p.dead || p.recallT > 0) return;
-  const ab = ABILITIES[p.faction][idx];
+  const ab = loadoutOf(p)[idx];
   if (!ab || p.cds[idx] > 0) return;
   const b = p.boons;
   const cdMul = 1 / (1 + 0.12 * (b.focus || 0));
@@ -343,6 +380,61 @@ export function cast(sim, p, idx) {
       if (mine.length >= 2) sim.ents.delete(mine[0].id);
       const tr = { id: sim.id(), t: 'trap', x: p.x, z: p.z, owner: p, faction: p.faction, ttl: ab.ttl, arm: 0.6, mult: ab.mult * (1 + 0.4 * (b.trapper || 0)), root: ab.root + (b.trapper ? 1 : 0) };
       sim.ents.set(tr.id, tr);
+      ok = true;
+      break;
+    }
+    case 'drain':
+    case 'snipe': {
+      let tgt = p.target != null ? sim.getEnt(p.target) : null;
+      if (!tgt || !hostile(sim, p, tgt) || dist(p, tgt) > ab.range + (tgt.r || 0)) {
+        tgt = foesIn(sim, p, p.x, p.z, ab.range).sort((a, c) => dist(p, a) - dist(p, c))[0];
+      }
+      if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
+      if (ab.kind === 'drain') fire(sim, p, tgt, p.power * ab.mult, 'leech', { ability: true, leech: ab.leech * aff });
+      else fire(sim, p, tgt, p.power * ab.mult, 'stake', { ability: true, spd: 26 });
+      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      ok = true;
+      break;
+    }
+    case 'blink': {
+      if (p.rootT > 0) { sim.toast(p, 'You are rooted', 'warn'); return; }
+      let dx = p.input.mx, dz = p.input.mz;
+      let m = Math.hypot(dx, dz);
+      const tgt = p.target != null ? sim.getEnt(p.target) : null;
+      if (ab.back) {
+        // away from the fight, unless the thumb says otherwise
+        if (m < 0.15) { if (tgt) { dx = p.x - tgt.x; dz = p.z - tgt.z; } else { dx = -Math.sin(p.rot); dz = -Math.cos(p.rot); } }
+      } else if (m < 0.15) { dx = Math.sin(p.rot); dz = Math.cos(p.rot); }
+      m = Math.hypot(dx, dz) || 1;
+      if (ab.root) {
+        for (const e of foesIn(sim, p, p.x, p.z, ab.r)) if (e.t !== 'b') e.rootT = Math.max(e.rootT || 0, ab.root);
+      }
+      sim.emit({ e: 'fx', k: 'blink', id: p.id, x: p.x, z: p.z, r: ab.root ? ab.r : 0, col: ab.back ? 'smoke' : 'crow' });
+      const dur = 0.16;
+      p.dashVx = (dx / m) * (ab.dist / dur);
+      p.dashVz = (dz / m) * (ab.dist / dur);
+      p.dashT = dur;
+      p.iframes = Math.max(p.iframes, ab.iframes);
+      p.recallT = 0; p.travelTo = null;
+      p.moveTo = null;
+      ok = true;
+      break;
+    }
+    case 'mark': {
+      let tgt = p.target != null ? sim.getEnt(p.target) : null;
+      if (!tgt || !hostile(sim, p, tgt) || dist(p, tgt) > ab.range + (tgt.r || 0)) {
+        tgt = foesIn(sim, p, p.x, p.z, ab.range).sort((a, c) => dist(p, a) - dist(p, c))[0];
+      }
+      if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
+      for (const e of foesIn(sim, p, tgt.x, tgt.z, ab.r)) {
+        if (e.t === 'b') continue;
+        const prior = e.markUntil > sim.time ? e.markAmp || 0 : 0;
+        e.markUntil = sim.time + ab.dur;
+        e.markAmp = Math.max(prior, ab.amp * aff);
+        if (ab.rot) addDot(e, p.power * ab.rot * aff, ab.dur, p);
+      }
+      sim.emit({ e: 'fx', k: 'mark', x: tgt.x, z: tgt.z, r: ab.r, col: ab.col });
+      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
       ok = true;
       break;
     }

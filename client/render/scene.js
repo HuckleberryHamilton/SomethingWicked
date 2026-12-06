@@ -26,7 +26,11 @@ const FIRE = [1, 0.55, 0.22];
 const SHADOW_R = 46;
 const SUN = (() => { const v = [-0.45, 0.82, 0.35]; const l = Math.hypot(...v); return new Float32Array(v.map((x) => x / l)); })();
 const FAC_COL = { witch: hex('#a77dff'), hunter: hex('#ff9a4a'), none: hex('#d8d8e0') };
-const PROJ_COL = { hex: hex('#c08cff'), bolt: hex('#e8edf2'), silver: hex('#dfe9ff'), spit: hex('#9cd35a'), drain: hex('#8ff4ff'), bastion: hex('#ffd27a') };
+const PROJ_COL = { hex: hex('#c08cff'), bolt: hex('#e8edf2'), silver: hex('#dfe9ff'), spit: hex('#9cd35a'), drain: hex('#8ff4ff'), bastion: hex('#ffd27a'), leech: hex('#7dffb0'), stake: hex('#fff4d0') };
+/** Gatherable nodes glint in their resource's colour so they read apart from scenery. */
+export const NODE_GLINT = { timber: [1, 0.78, 0.42], stone: [0.82, 0.9, 1], herb: [0.55, 1, 0.5], ore: [1, 0.58, 0.32], moonshard: [0.62, 0.86, 1] };
+/** Ambient motes by band: pollen at home, embers in the contested middle. */
+const MOTE = [[1, 0.95, 0.7], [0.9, 1, 0.7], [1, 0.55, 0.3], [0.9, 1, 0.7], [1, 0.95, 0.7]];
 
 export class Scene {
   /** @param {HTMLCanvasElement} canvas @param {any} world */
@@ -66,6 +70,8 @@ export class Scene {
     /** 0 = full day, 1 = deep night (eased) */
     this.night = 0;
     this.shadows = true;
+    /** lite effects: no ambient motes or node sparkle trails (battery) */
+    this.lite = false;
     this.lvp = mat4();
     this.pl = new Float32Array(16);
     this.pc = new Float32Array(12);
@@ -81,6 +87,8 @@ export class Scene {
     /** @type {((dt:number)=>void)|null} */
     this.predict = null;
     this.shake = 0;
+    /** star glints drawn this frame only (node beacons, caches) */
+    this.glints = [];
     this.buildMeshes();
   }
 
@@ -211,6 +219,7 @@ export class Scene {
       case 'hit':
         if (v) v.hitT = performance.now();
         this.burst(ev.x, y + 1, ev.z, ev.crit ? 14 : 6, ev.pl ? [1, 0.35, 0.3] : [1, 0.85, 0.5], ev.crit ? 7 : 4, 0.4);
+        if (ev.crit) this.burst(ev.x, y + 1.1, ev.z, 5, [1, 0.95, 0.6], 5, 0.35, 0.2, 2, true);
         break;
       case 'swing':
         if (v) v.swingT = performance.now();
@@ -235,7 +244,12 @@ export class Scene {
       case 'slam': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.45, col: hex('#ff5a3c') }); this.burst(ev.x, y + 0.3, ev.z, 30, [1, 0.55, 0.3], 7, 0.6, ev.r); this.shake = 0.35; break;
       case 'shield': this.fx.push({ k: 'bubble', id: ev.id, t0: T, life: 6, col: hex('#7fe8ff') }); break;
       case 'tonic': this.burst(ev.x, y + 1, ev.z, 16, [0.5, 1, 0.55], 4, 1.0, 0.6, -2); break;
-      case 'levelup': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 0.9, col: hex('#ffe27a') }); this.burst(ev.x, y + 0.5, ev.z, 40, [1, 0.9, 0.4], 6, 1.2, 0.8, -4); break;
+      case 'levelup':
+        this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 0.9, col: hex('#ffe27a') });
+        this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 1.1, t0: T, life: 1.4, col: hex('#ffe27a') });
+        this.burst(ev.x, y + 0.5, ev.z, 40, [1, 0.9, 0.4], 6, 1.2, 0.8, -4);
+        this.burst(ev.x, y + 0.3, ev.z, 26, [1, 0.95, 0.6], 2.5, 1.6, 1.1, -5, true);
+        break;
       case 'death': this.burst(ev.x, y + 1, ev.z, 50, [0.9, 0.2, 0.2], 9, 1.2, 0.6); break;
       case 'mdeath': this.burst(ev.x, y + 0.6, ev.z, 18, [0.6, 0.85, 0.35], 6, 0.8, 0.6); break;
       case 'dodge': this.burst(ev.x, y + 0.4, ev.z, 10, [0.85, 0.85, 1], 3, 0.4, 0.3); break;
@@ -247,24 +261,29 @@ export class Scene {
       case 'breach': this.burst(ev.x, y + 3, ev.z, 120, [1, 0.6, 0.3], 14, 2.0, 2.5); this.shake = 0.8; break;
       case 'summon': this.burst(ev.x, y + 1, ev.z, 30, [0.5, 0.9, 0.3], 6, 0.8, 2); break;
       case 'build': this.burst(ev.x, y + 1, ev.z, 30, [1, 0.9, 0.6], 5, 1, 1.5, -2); break;
-      case 'loot': this.burst(ev.x, y + 0.5, ev.z, 20, [1, 0.85, 0.3], 5, 0.8, 0.4, -3); break;
+      case 'loot': this.burst(ev.x, y + 0.5, ev.z, 20, [1, 0.85, 0.3], 5, 0.8, 0.4, -3); this.burst(ev.x, y + 0.6, ev.z, 8, [1, 0.95, 0.6], 3, 0.9, 0.4, -2, true); break;
+      case 'gathered': { const c = NODE_GLINT[ev.r] || [1, 1, 1]; this.burst(ev.x, y + 0.5, ev.z, 14, c, 3.5, 0.9, 0.5, -3, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 1.6, t0: T, life: 0.5, col: c }); break; }
+      case 'craft': this.burst(ev.x, y + 1.2, ev.z, 30, [1, 0.85, 0.45], 4, 1.1, 0.6, -3, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.2, t0: T, life: 0.8, col: hex('#ffd36a') }); break;
+      case 'blink': this.burst(ev.x, y + 0.8, ev.z, 22, ev.col === 'smoke' ? [0.75, 0.72, 0.7] : [0.55, 0.35, 0.9], 3, 0.7, 0.5, -1); if (ev.r) this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.5, col: hex('#c8c0b4') }); break;
+      case 'mark': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: ev.col === 'curse' ? hex('#9a5cff') : hex('#ff4d3c') }); this.burst(ev.x, y + 1.2, ev.z, 16, ev.col === 'curse' ? [0.6, 0.3, 1] : [1, 0.3, 0.2], 3, 0.7, ev.r * 0.5, -1, true); break;
+      case 'stake': this.burst(ev.x, y + 1, ev.z, 26, [1, 0.95, 0.8], 7, 0.5, 0.3, 4, true); this.shake = Math.max(this.shake, 0.15); break;
       case 'pk': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2, t0: T, life: 0.7, col: hex('#ff4d5e') }); break;
       case 'rouse': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 1.2, col: hex('#ff5a3c') }); this.burst(ev.x, y + 0.5, ev.z, 50, [1, 0.35, 0.2], 7, 1.2, ev.r * 0.6); this.shake = 0.3; break;
-      case 'chest': this.burst(ev.x, y + 0.8, ev.z, 90, [1, 0.85, 0.35], 8, 1.6, 1.2, -4); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 6, t0: T, life: 1.2, col: hex('#ffe27a') }); break;
+      case 'chest': this.burst(ev.x, y + 0.8, ev.z, 90, [1, 0.85, 0.35], 8, 1.6, 1.2, -4); this.burst(ev.x, y + 1, ev.z, 30, [1, 0.95, 0.7], 4, 2, 1.5, -3, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 6, t0: T, life: 1.2, col: hex('#ffe27a') }); this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 1.6, t0: T, life: 1.6, col: hex('#ffe27a') }); break;
       case 'waystone': this.burst(ev.x, y + 3, ev.z, 40, [0.7, 0.85, 1], 4, 1.4, 0.6, -2); break;
       case 'enrage': this.burst(ev.x, y + 1, ev.z, 30, [1, 0.3, 0.2], 6, 0.8, 0.8); break;
     }
     void v;
   }
 
-  burst(x, y, z, n, col, speed, life, spread = 0.3, grav = 6) {
+  burst(x, y, z, n, col, speed, life, spread = 0.3, grav = 6, star = false) {
     for (let i = 0; i < n && this.particles.length < 1800; i++) {
       const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, s = speed * (0.3 + Math.random() * 0.7);
       const h = Math.sqrt(1 - u * u);
       this.particles.push({
         x: x + Math.cos(a) * spread * Math.random(), y, z: z + Math.sin(a) * spread * Math.random(),
         vx: Math.cos(a) * h * s, vy: Math.abs(u) * s + 1, vz: Math.sin(a) * h * s,
-        life, t: life, col, size: 0.25 + Math.random() * 0.25, g: grav,
+        life, t: life, col, size: (star ? 0.5 : 0.25) + Math.random() * 0.25, g: grav, star,
       });
     }
   }
@@ -457,17 +476,44 @@ export class Scene {
       if (!this.near(h.x, h.z, 75)) continue;
       R.draw(h.mesh, m);
     }
-    // resource nodes
+    // resource nodes, each with a glint so it reads apart from scenery
+    this.glints.length = 0;
     for (const n of this.world.nodes) {
       if (!this.near(n.x, n.z, 60) || this.nodesDown.has(n.id)) continue;
-      trs(m, n.x, H(n.x, n.z), n.z, n.id, 1);
+      const ny = H(n.x, n.z);
+      trs(m, n.x, ny, n.z, n.id, 1);
       R.draw(this.meshes['n_' + n.k], m);
+      if (!this.near(n.x, n.z, 36)) continue;
+      const c = NODE_GLINT[n.k] || [1, 1, 1];
+      const tw = 0.55 + 0.45 * Math.sin(this.time * 3.1 + n.id * 1.7);
+      const top = n.k === 'moonshard' ? 1.2 : n.k === 'herb' ? 0.75 : 0.95;
+      this.glints.push(n.x, ny + top + Math.sin(this.time * 1.8 + n.id) * 0.08, n.z, c[0], c[1], c[2], 0.55 + 0.45 * tw, -(0.75 + 0.35 * tw));
+      if (!this.lite && Math.random() < dt * 2.2) {
+        const a = Math.random() * 6.283, rr = 0.2 + Math.random() * 0.5;
+        this.particles.push({ x: n.x + Math.cos(a) * rr, y: ny + 0.2 + Math.random() * 0.5, z: n.z + Math.sin(a) * rr, vx: 0, vy: 0.5 + Math.random() * 0.5, vz: 0, life: 1.3, t: 1.3, col: c, size: 0.45 + Math.random() * 0.25, g: 0, star: true });
+      }
     }
+    if (!this.lite) this.ambient(dt, night);
     this.drawObjectives(m);
     this.drawEntities(m, now);
     this.drawTransparent(m, now, dt);
     this.drawParticles(dt);
     this.buildSomeChunks(this.chunks.size < 6 ? 30 : 5);
+  }
+
+  /** Drifting motes around the camera: pollen by day, fireflies by night, embers in the middle. */
+  ambient(dt, night) {
+    const zi = zoneAt(this.camT.z);
+    const rate = (night > 0.3 ? 9 : 5) * dt;
+    const n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
+    const H = this.world.heightAt;
+    for (let i = 0; i < n && this.particles.length < 1700; i++) {
+      const x = this.camT.x + (Math.random() - 0.5) * 34, z = this.camT.z + (Math.random() - 0.3) * 34;
+      const fire = night > 0.3;
+      const col = fire ? [0.75, 1, 0.45] : MOTE[zi];
+      const life = 3 + Math.random() * 3;
+      this.particles.push({ x, y: H(x, z) + 0.4 + Math.random() * 2.2, z, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.3) * 0.25, vz: (Math.random() - 0.5) * 0.5, life, t: life, col, size: fire ? 0.32 : 0.18, g: 0, a: fire ? 0.9 : 0.45, tw: Math.random() * 6 });
+    }
   }
 
   /** Fires, lanterns and glows: keep the four nearest the camera that are lit. */
@@ -567,6 +613,7 @@ export class Scene {
         const body = v.extra === 'hunter' ? this.meshes.hunter : this.meshes.witch;
         const tint = flash || (v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
         R.draw(body, m, tint);
+        if (!shadowPass && (v.flags & F.GATHER) && Math.random() < 0.35) this.burst(v.x + Math.sin(v.rot) * 0.7, y + 0.5, v.z + Math.cos(v.rot) * 0.7, 1, [1, 0.95, 0.6], 1.5, 0.6, 0.3, -1, true);
         const wk = M.WEAPON_MESH[v.wk];
         if (wk && !dead) {
           const ranged = wk === 'wand' || wk === 'staff' || wk === 'crossbow';
@@ -589,7 +636,8 @@ export class Scene {
       } else if (v.kind === 'c') {
         trs(m, v.x, y + Math.sin(T * 3) * 0.05, v.z, T * 0.5, 1);
         R.draw(this.meshes.cache, m);
-        if (!shadowPass && Math.random() < 0.08) this.burst(v.x, y + 0.7, v.z, 1, [1, 0.85, 0.3], 1, 0.9, 0.3, -2);
+        if (!shadowPass && Math.random() < 0.12) this.burst(v.x, y + 0.7, v.z, 1, [1, 0.85, 0.3], 1, 0.9, 0.3, -2, true);
+        if (!shadowPass) this.glints.push(v.x, y + 1.3 + Math.sin(T * 2) * 0.1, v.z, 1, 0.85, 0.35, 0.9, -(0.9 + 0.3 * Math.sin(T * 5)));
       } else if (v.kind === 't') {
         trs(m, v.x, y + 0.03, v.z, 0, 1);
         R.draw(this.meshes.trap, m);
@@ -618,6 +666,24 @@ export class Scene {
       const col = tg ? [1, 0.3, 0.25, 1] : v.id === this.selfId ? [1, 1, 1, 1] : [0.4, 1, 0.6, 1];
       R.draw(this.meshes.ring, m, col, tg ? 0.9 : 0.35, 0);
     }
+    // marked / cursed foes: a sigil ring that hovers over them
+    for (const v of this.views.values()) {
+      if (!(v.flags & F.MARKED) || v.gone || !this.near(v.x, v.z, 40)) continue;
+      const sc = v.kind === 'm' ? scaleOf(v.extra) : 1;
+      const top = v.kind === 'm' ? (modelOf(v.extra) === 'gorb_brute' ? 2.9 : 2.0) * sc : 2.6;
+      trs(m, v.x, H(v.x, v.z) + top, v.z, T * 2.2, 0.38 * sc);
+      R.draw(this.meshes.ring, m, [1, 0.35, 0.25, 1], 0.85, 0);
+      trs(m, v.x, H(v.x, v.z) + 0.08, v.z, -T * 1.4, 0.95 * sc);
+      R.draw(this.meshes.ring, m, [1, 0.3, 0.2, 1], 0.45, 0);
+    }
+    // gatherable nodes: a soft pulse on the ground in their colour
+    for (const n of this.world.nodes) {
+      if (!this.near(n.x, n.z, 30) || this.nodesDown.has(n.id)) continue;
+      const c = NODE_GLINT[n.k] || [1, 1, 1];
+      const ph = (this.time * 0.6 + n.id * 0.37) % 1;
+      trs(m, n.x, H(n.x, n.z) + 0.05, n.z, 0, 0.7 + ph * 0.7);
+      R.draw(this.meshes.ring, m, [c[0], c[1], c[2], 1], 0.5 * (1 - ph), 0);
+    }
     // shrine capture rings
     this.world.shrines.forEach((s, i) => {
       if (!this.near(s.x, s.z, 50)) return;
@@ -642,6 +708,10 @@ export class Scene {
         R.draw(this.meshes.ring, m, [f.col[0], f.col[1], f.col[2], 1], 1 - a, 0);
         trs(m, f.x, H(f.x, f.z) + 0.1, f.z, 0, f.r * a);
         R.draw(this.meshes.disc, m, [f.col[0], f.col[1], f.col[2], 1], (1 - a) * 0.25, 0);
+      } else if (f.k === 'pillar') {
+        const k2 = Math.sin(Math.min(1, a) * Math.PI);
+        trs(m, f.x, H(f.x, f.z) + 0.1 + (1 + a * 4) * 0.45, f.z, T * 2, f.r * (1 - a * 0.5), 1 + a * 4, f.r * (1 - a * 0.5));
+        R.draw(this.meshes.orb, m, [f.col[0], f.col[1], f.col[2], 1], 0.22 * k2, 0);
       } else if (f.k === 'tele') {
         trs(m, f.x, H(f.x, f.z) + 0.12, f.z, 0, f.r);
         R.draw(this.meshes.disc, m, [1, 0.15, 0.1, 1], 0.18 + 0.12 * Math.sin(T * 20), 0);
@@ -686,16 +756,21 @@ export class Scene {
       p.vy -= p.g * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.vx *= 0.96; p.vz *= 0.96;
-      const a = p.t / p.life;
+      let a = p.t / p.life;
+      // motes fade in and out and twinkle; everything else just fades
+      if (p.a != null) a = Math.min(1, (1 - a) * 4, a * 3) * p.a * (0.6 + 0.4 * Math.sin(this.time * 4 + p.tw));
       const o = n * 8;
       out[o] = p.x; out[o + 1] = p.y; out[o + 2] = p.z;
       out[o + 3] = p.col[0]; out[o + 4] = p.col[1]; out[o + 5] = p.col[2]; out[o + 6] = a;
-      out[o + 7] = p.size * (0.6 + a * 0.6);
+      const sz = p.size * (0.6 + a * 0.6);
+      out[o + 7] = p.star ? -sz * 1.6 : sz;
       n++;
       keep.push(p);
-      if (n >= 2048) break;
+      if (n >= 2040) break;
     }
     this.particles = keep;
+    const gl = this.glints;
+    for (let i = 0; i + 8 <= gl.length && n < 2048; i += 8, n++) out.set(gl.slice(i, i + 8), n * 8);
     this.r.points(out, n, this.h * this.dpr * 1.6);
     this.r.opaque();
   }
