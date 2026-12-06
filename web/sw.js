@@ -19,7 +19,9 @@ self.addEventListener('fetch', (e) => {
   // network first for same-origin code (fresh after deploys), cache as fallback
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req).then((res) => {
+      // no-cache: always revalidate with the server (a cheap 304 when nothing
+      // changed) instead of trusting the browser's ten-minute HTTP cache
+      fetch(req, { cache: 'no-cache' }).then((res) => {
         const copy = res.clone();
         if (res.ok) caches.open(CACHE).then((c) => c.put(req, copy));
         return res;

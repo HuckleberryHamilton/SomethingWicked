@@ -38,6 +38,16 @@ const build = hash.digest('hex').slice(0, 10);
 
 const idx = path.join(OUT, 'index.html');
 fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace('./client/main.js', `./client/main.js?v=${build}`).replace('styles.css', `styles.css?v=${build}`));
+// Version every relative module import too. GitHub Pages lets browsers cache
+// files for ten minutes, so without this the modules main.js imports could be
+// served stale (or a mix of old and new) right after a deploy.
+const spec = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"?]+\.js)\2/g;
+for (const f of files) {
+  if (!f.endsWith('.js') || path.basename(f) === 'sw.js') continue;
+  const src = fs.readFileSync(f, 'utf8');
+  const out = src.replace(spec, (_, pre, q, p) => `${pre}${q}${p}?v=${build}${q}`);
+  if (out !== src) fs.writeFileSync(f, out);
+}
 const sw = path.join(OUT, 'sw.js');
 fs.writeFileSync(sw, fs.readFileSync(sw, 'utf8').replace('__BUILD__', build));
 
