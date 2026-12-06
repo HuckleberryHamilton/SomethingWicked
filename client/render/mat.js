@@ -29,8 +29,12 @@ export function lookAt(out, ex, ey, ez, cx, cy, cz) {
   return out;
 }
 
+const MUL_TMP = new Float32Array(16);
+const LOCAL_TMP = new Float32Array(16);
+
+/** out = a · b. Safe when out aliases a or b; allocates nothing. */
 export function mul(out, a, b) {
-  const r = new Float32Array(16);
+  const r = MUL_TMP;
   for (let i = 0; i < 4; i++)
     for (let j = 0; j < 4; j++) {
       let s = 0;
@@ -89,7 +93,7 @@ export function trs(out, x, y, z, ry, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0) 
 
 /** Child transform: parent · local. */
 export function attach(out, parent, lx, ly, lz, ry = 0, s = 1, rx = 0, rz = 0) {
-  const local = trs(new Float32Array(16), lx, ly, lz, ry, s, s, s, rx, rz);
+  const local = trs(LOCAL_TMP, lx, ly, lz, ry, s, s, s, rx, rz);
   return mul(out, parent, local);
 }
 
