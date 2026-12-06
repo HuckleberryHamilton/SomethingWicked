@@ -3,21 +3,64 @@
 // (per House, permanent, bought with renown).
 
 /**
- * Three abilities per faction plus a shared dodge. Index matches the HUD arc.
+ * Each faction has a pool of six abilities; an heir carries three of them in
+ * the arc. The first three are the starting loadout; the rest unlock with
+ * level. The House remembers the chosen loadout for every future heir.
  * kind drives the sim implementation in shared/sim/combat.js.
  */
 export const ABILITIES = {
   witch: [
-    { key: 'hexfire', name: 'Hexfire', kind: 'aoe_target', cd: 7, mult: 2.1, r: 3, range: 8, desc: 'Burst of witchfire around your target.' },
-    { key: 'bramble', name: 'Bramble Snare', kind: 'aoe_self', cd: 12, mult: 1.15, r: 4.2, root: 2, desc: 'Thorns erupt around you, rooting foes.' },
-    { key: 'ward_shell', name: 'Ward Shell', kind: 'shield', cd: 18, frac: 0.28, dur: 6, r: 8, desc: 'Shield you and nearby party.' },
+    { key: 'hexfire', name: 'Hexfire', kind: 'aoe_target', cd: 7, mult: 2.1, r: 3, range: 8, lvl: 1, icon: 'fire', desc: 'Burst of witchfire around your target.' },
+    { key: 'bramble', name: 'Bramble Snare', kind: 'aoe_self', cd: 12, mult: 1.15, r: 4.2, root: 2, lvl: 1, icon: 'snare', desc: 'Thorns erupt around you, rooting foes.' },
+    { key: 'ward_shell', name: 'Ward Shell', kind: 'shield', cd: 18, frac: 0.28, dur: 6, r: 8, lvl: 1, icon: 'shield', desc: 'Shield you and nearby party.' },
+    { key: 'soul_leech', name: 'Soul Leech', kind: 'drain', cd: 9, mult: 1.9, leech: 0.6, range: 8.5, lvl: 4, icon: 'leech', desc: 'A draining bolt; heals you for 60% of the harm it does.' },
+    { key: 'crow_step', name: 'Crow Step', kind: 'blink', cd: 11, dist: 6.5, iframes: 0.35, lvl: 7, icon: 'crow', desc: 'Scatter into crows and reform ahead, untouchable for a breath.' },
+    { key: 'frailty', name: 'Curse of Frailty', kind: 'mark', cd: 14, r: 3, range: 9, amp: 0.2, dur: 6, rot: 1.2, lvl: 10, icon: 'curse', col: 'curse', desc: 'Foes around your target take 20% more harm and rot for 6s.' },
   ],
   hunter: [
-    { key: 'volley', name: 'Silver Volley', kind: 'multishot', cd: 7, mult: 1.35, n: 3, range: 8.5, desc: 'Bolts at up to three foes.' },
-    { key: 'iron_trap', name: 'Iron Trap', kind: 'trap', cd: 10, mult: 2.4, root: 2.5, ttl: 30, desc: 'Set a trap. First foe to step in is caught.' },
-    { key: 'tonic', name: 'Hunter’s Tonic', kind: 'heal', cd: 18, frac: 0.32, dur: 4, r: 8, desc: 'Heal you and nearby party over time.' },
+    { key: 'volley', name: 'Silver Volley', kind: 'multishot', cd: 7, mult: 1.35, n: 3, range: 8.5, lvl: 1, icon: 'volley', desc: 'Bolts at up to three foes.' },
+    { key: 'iron_trap', name: 'Iron Trap', kind: 'trap', cd: 10, mult: 2.4, root: 2.5, ttl: 30, lvl: 1, icon: 'trap', desc: 'Set a trap. First foe to step in is caught.' },
+    { key: 'tonic', name: 'Hunter\u2019s Tonic', kind: 'heal', cd: 18, frac: 0.32, dur: 4, r: 8, lvl: 1, icon: 'heart', desc: 'Heal you and nearby party over time.' },
+    { key: 'silver_stake', name: 'Silver Stake', kind: 'snipe', cd: 9, mult: 3.0, range: 9.5, lvl: 4, icon: 'stake', desc: 'One heavy silvered bolt at your target.' },
+    { key: 'smoke_step', name: 'Smoke Step', kind: 'blink', cd: 11, dist: 6, iframes: 0.35, back: true, root: 1.5, r: 3, lvl: 7, icon: 'smoke', desc: 'Leap back in a burst of smoke; foes caught in it are rooted.' },
+    { key: 'mark', name: 'Hunter\u2019s Mark', kind: 'mark', cd: 14, r: 3, range: 9.5, amp: 0.25, dur: 6, lvl: 10, icon: 'mark', col: 'mark', desc: 'Foes around your target take 25% more harm for 6s.' },
   ],
 };
+
+/** Every ability by key. */
+export const ABILITY_BY_KEY = Object.fromEntries(Object.values(ABILITIES).flat().map((a) => [a.key, a]));
+
+/** The starting loadout of a faction. */
+export const defaultLoadout = (faction) => ABILITIES[faction].slice(0, 3).map((a) => a.key);
+
+/**
+ * Validate a stored loadout against the faction's pool: three distinct keys
+ * of that faction, or the default.
+ * @param {string} faction @param {any} keys
+ */
+export function cleanLoadout(faction, keys) {
+  const pool = ABILITIES[faction].map((a) => a.key);
+  if (!Array.isArray(keys) || keys.length !== 3 || new Set(keys).size !== 3 || !keys.every((k) => pool.includes(k))) return defaultLoadout(faction);
+  return keys.slice();
+}
+
+/**
+ * The three abilities an heir actually carries: the House loadout, with any
+ * ability the heir has not reached the level for swapped back to an unlocked
+ * one (a fresh heir of a veteran House still has a full arc).
+ * @param {string} faction @param {string[]} loadout @param {number} level
+ */
+export function effectiveLoadout(faction, loadout, level) {
+  const pool = ABILITIES[faction];
+  const keys = cleanLoadout(faction, loadout);
+  const out = keys.map((k) => ((ABILITY_BY_KEY[k].lvl || 1) <= level ? k : null));
+  for (let i = 0; i < 3; i++) {
+    if (out[i]) continue;
+    const fill = pool.find((a) => (a.lvl || 1) <= level && !out.includes(a.key));
+    out[i] = fill ? fill.key : keys[i];
+  }
+  return out.map((k) => ABILITY_BY_KEY[k]);
+}
 
 export const DODGE = { cd: 4.5, dist: 4.6, dur: 0.22, iframes: 0.32 };
 

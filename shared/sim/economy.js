@@ -167,6 +167,7 @@ export function tickGather(sim, p) {
     p.invDirty = true;
     sim.emit({ e: 'gain', to: p.id, gold: 0, got: [`${amt} ${RESOURCES[n.k].name.toLowerCase()}`], x: n.x, z: n.z });
     sim.emit({ e: 'node', id: n.id, ready: false, x: n.x, z: n.z });
+    sim.emit({ e: 'fx', k: 'gathered', r: n.k, x: n.x, z: n.z });
   }
 }
 
@@ -308,20 +309,23 @@ export function craft(sim, p, id) {
   const s = p.house.stash;
   p.ledger.crafted++;
   p.invDirty = true;
+  sim.emit({ e: 'fx', k: 'craft', id: p.id, x: p.x, z: p.z });
   if (r.out.draughts) {
     p.bag.draughts += r.out.draughts;
-    return { ok: true, msg: `Brewed ${r.out.draughts} draughts` };
+    sim.emit({ e: 'made', to: p.id, kind: 'brew', name: 'Healing Draught', n: r.out.draughts, total: p.bag.draughts });
+    return { ok: true };
   }
   if (r.out.decor) {
     s.decor[r.out.decor] = (s.decor[r.out.decor] || 0) + 1;
-    return { ok: true, msg: `${DECOR[r.out.decor].name} is ready to place` };
+    sim.emit({ e: 'made', to: p.id, kind: 'decor', k: r.out.decor, name: DECOR[r.out.decor].name });
+    return { ok: true };
   }
   const d = ITEMS[r.out.item];
   const il = Math.min(p.level, TIER_CAP[d.tier]);
   const it = makeItem(sim, r.out.item, il, rollQuality(sim));
   s.items.push(it);
-  sim.emit({ e: 'loot', to: p.id, item: it, crafted: true });
-  return { ok: true, msg: `Crafted ${QUALITY[it.q].name} ${d.name} (item level ${il}). It is in your stash.`, item: it };
+  sim.emit({ e: 'made', to: p.id, kind: 'gear', item: it });
+  return { ok: true, item: it };
 }
 
 export function upgradeHome(sim, p) {
@@ -334,7 +338,8 @@ export function upgradeHome(sim, p) {
   h.home.tier++;
   p.invDirty = true;
   sim.emit({ e: 'fx', k: 'build', x: p.x, z: p.z });
-  return { ok: true, msg: `Your hovel is now a ${next.name}` };
+  sim.emit({ e: 'made', to: p.id, kind: 'home', name: next.name, slots: next.slots });
+  return { ok: true };
 }
 
 /** Cells the house itself occupies on the 6×6 plot (cz 5 = back). */
@@ -392,5 +397,6 @@ export function buyPerk(sim, p, key) {
   h.renown -= cost;
   h.perks[key] = rank + 1;
   recalc(sim, p);
-  return { ok: true, msg: `${def.name} rank ${rank + 1}: ${def.desc(rank + 1)}` };
+  sim.emit({ e: 'made', to: p.id, kind: 'perk', name: def.name, rank: rank + 1, desc: def.desc(rank + 1) });
+  return { ok: true };
 }

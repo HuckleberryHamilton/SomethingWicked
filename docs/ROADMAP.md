@@ -36,7 +36,7 @@ Prototype 0.1 established every system end to end. 0.2 made the valley four time
 - More lair kinds per band, rare "golden" lairs with a weekly keeper, and lair leaderboards by clear time (the feed already reports times).
 - Errand chains: three linked errands with a named reward; faction-wide errands on Raid Night.
 - Monsters: more families per band, elites, wandering patrols, night-only spawns on Raid Night.
-- Abilities: a fourth slot unlocked by boons or gear; ability ranks.
+- Abilities: a fourth slot unlocked by boons or gear; ability ranks. (Six-ability pools and House loadouts are in.)
 - Heirloom items deserve their own names and history ("Aric IV's Saber, carried by 3 heirs").
 - Grudges: show the House that killed your last heir on the map when nearby.
 - Party: shared loot rules, party ledger lines in epitaphs ("fell beside Bram III").

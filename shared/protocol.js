@@ -3,11 +3,12 @@
 // JSON for the prototype; the shapes are compact arrays so a later move to a
 // binary encoding only touches encode/decode.
 import { INTEREST_RADIUS, SIGHT_RANGE } from './constants.js';
-import { xpToNext, ABILITIES, DODGE } from './data/progression.js';
+import { xpToNext, DODGE } from './data/progression.js';
+import { loadoutOf } from './sim/combat.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 
-/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones. */
-export const PROTOCOL = 2;
+/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts. */
+export const PROTOCOL = 3;
 
 /** Client → server message types. */
 export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping' };
@@ -16,13 +17,13 @@ export const S = { WELCOME: 'welcome', SNAP: 'snap', TOWN: 'town', REPLY: 'reply
 
 export const F = {
   MOVING: 1, ROOTED: 4, SHIELD: 8, DEAD: 16, DASH: 32, GATHER: 64, RECALL: 128,
-  PARTY: 256, TARGETED: 512, ENRAGED: 1024, WINDUP: 2048, LINGER: 4096, WOUNDED: 8192,
+  PARTY: 256, TARGETED: 512, ENRAGED: 1024, WINDUP: 2048, LINGER: 4096, WOUNDED: 8192, MARKED: 16384,
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
 
-function flagsOf(e, viewer) {
+function flagsOf(e, viewer, now) {
   let f = 0;
   if (e.moving) f |= F.MOVING;
   if (e.rootT > 0) f |= F.ROOTED;
@@ -37,6 +38,7 @@ function flagsOf(e, viewer) {
   if (e.wind > 0) f |= F.WINDUP;
   if (e.linger > 0) f |= F.LINGER;
   if (e.wounded > 0) f |= F.WOUNDED;
+  if (e.markUntil > now) f |= F.MARKED;
   return f;
 }
 
@@ -61,13 +63,13 @@ export function buildSnapshot(sim, p, session, events) {
     if (Math.abs(e.x - p.x) > R || Math.abs(e.z - p.z) > R) continue;
     if (e.t === 'p') {
       if (e.dead && e !== p) continue;
-      ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '']);
+      ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '']);
       if (!session.known.has(e.id)) {
         session.known.add(e.id);
         meta[e.id] = { n: e.name, h: e.house.name, f: e.faction, bot: e.bot };
       }
     } else if (e.t === 'm') {
-      ents.push([e.id, 'm', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p), e.level, e.type]);
+      ents.push([e.id, 'm', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.type]);
     } else if (e.t === 'proj') {
       ents.push([e.id, 'j', r2(e.x), r2(e.z), 0, 0, 0, 0, e.kind]);
     } else if (e.t === 'trap') {
@@ -79,7 +81,7 @@ export function buildSnapshot(sim, p, session, events) {
   }
 
   const s = sim.season;
-  const ab = ABILITIES[p.faction];
+  const ab = loadoutOf(p);
   const party = sim.partyMembers(p)
     .filter((m) => m !== p)
     .map((m) => ({ id: m.id, n: m.name, hp: Math.round(m.hp), mh: m.maxHp, l: m.level, x: r1(m.x), z: r1(m.z), dead: m.dead }));
@@ -91,7 +93,7 @@ export function buildSnapshot(sim, p, session, events) {
     you: p.id,
     me: {
       hp: Math.max(0, Math.round(p.hp)), mh: p.maxHp, sh: Math.round(p.shield), l: p.level, xp: Math.round(p.xp), need: xpToNext(p.level),
-      cds: p.cds.map(r1), cdm: ab.map((a) => r1(a.cd / (1 + 0.12 * (p.boons.focus || 0)))),
+      cds: p.cds.map(r1), cdm: ab.map((a) => r1(a.cd / (1 + 0.12 * (p.boons.focus || 0)))), ab: ab.map((a) => a.key),
       dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, gat: r2(p.gatherT), rec: r1(p.recallT),
       rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,
       wnd: Math.round(Math.max(0, p.wounded)), idle: p.idle, dead: p.dead, inv: p.invite ? { n: p.invite.name } : null,
@@ -131,6 +133,7 @@ export function invData(sim, p) {
     ledger: p.ledger,
     quests: p.quests ? { active: p.quests.active, offers: p.quests.offers, done: p.quests.done } : null,
     ways: h.ways || [],
+    loadout: h.loadout,
     house: {
       id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, renown: Math.floor(h.renown),
       perks: h.perks, home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge,

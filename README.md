@@ -24,7 +24,8 @@ Requires Node 22.5+ (for built-in `node:sqlite` and `WebSocket`). There are no r
 |---|---|
 | Move | Drag anywhere on the world: a stick appears under your thumb. Or tap the ground. |
 | Fight | Autobattle engages monsters within sight. Tap a monster or enemy to focus it. |
-| Abilities | The arc of three buttons; the big one is Dodge (a dash with brief invulnerability). |
+| Abilities | The arc of three buttons; the big one is Dodge (a dash with brief invulnerability). Each shows its cooldown as a draining sweep with the seconds left. Hold one to swap it (Bag, Skills). |
+| Gear | Tap a piece in the Bag: a panel pins to the bottom with its stats against what you wear. Scroll and tap another to compare that one. ▲ marks upgrades. |
 | Menus | Bottom tabs open half-height sheets: Bag, Craft, House, Errands, Party, Ledger. |
 | Lairs, waystones | Walk into a lair or up to a waystone: a button appears above the thumb arc (Rouse / Travel). |
 | Left-handed | Menu, Thumb: Left mirrors the whole control arc. |

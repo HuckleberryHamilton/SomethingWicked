@@ -2,9 +2,10 @@
 // Heads-up display: heir card, zone banner, ability arc, minimap, world
 // labels, damage numbers, kill feed and toasts.
 import { ZONES, RULINGS, VALLEY, FACTION_INFO } from '../../shared/constants.js';
-import { ABILITIES } from '../../shared/data/progression.js';
+import { ABILITY_BY_KEY } from '../../shared/data/progression.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
-import { RESOURCES } from '../../shared/data/items.js';
+import { RESOURCES, ITEMS, gearStats } from '../../shared/data/items.js';
+import { PERKS } from '../../shared/data/progression.js';
 import { relZone, zoneAt } from '../../shared/zones.js';
 import { F } from '../../shared/protocol.js';
 import { edges, hinterlandAt, outlinePoly } from '../../shared/shape.js';
@@ -52,10 +53,21 @@ export function valleyImage() {
 }
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
-const AB_ICON = { hexfire: 'fire', bramble: 'snare', ward_shell: 'shield', volley: 'volley', iron_trap: 'trap', tonic: 'heart' };
 const REL_RULE = ['Haven: safe', 'Your frontier: fallen, not slain', 'Contested: death is final', 'Enemy frontier: death is final', 'Enemy haven'];
 /** In your own hinterland, the frontier rule holds but no enemy can follow. */
 const HINTER_RULE = 'Hinterland: warded, fallen not slain';
+
+/** Icons for decor pieces (index.html symbols). */
+export const DECOR_ICON = { bench: 'bench', lantern: 'lantern', flowerbed: 'flower', fence: 'fence', well: 'well', cauldron: 'cauldron', herb_rack: 'herb', crystal_ball: 'orb', candles: 'candle', trophy_rack: 'fang', weapon_stand: 'sword', map_table: 'table', banner: 'banner', mother_eye: 'eye' };
+
+/** Default toast icons by kind. */
+const TOAST_ICON = { good: 'star', warn: 'skull', info: '' };
+
+/** Rough worth of a piece of gear, for "is this better?" hints. */
+export function gearScore(it) {
+  const s = gearStats(it);
+  return s.pow * 3 + s.arm * 2.2 + s.hp * 0.25 + s.crit * 160;
+}
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -82,19 +94,37 @@ export class Hud {
     /** @type {any[]} active errands, for map markers */
     this.quests = [];
     this.trackerHtml = '';
+    /** ability keys currently shown in the arc */
+    this.abKeys = '';
+    /** last cooldowns, to flash a button the moment it is ready again */
+    this.lastCd = [0, 0, 0, 0];
+    /** @type {any[]} queued splash cards */
+    this.splashQ = [];
+    this.splashBusy = false;
+    this.lowHp = false;
+    this.badgeAt = 0;
+  }
+
+  /** Show the House's chosen abilities in the arc. */
+  setLoadout(keys) {
+    const sig = keys.join(',');
+    if (sig === this.abKeys) return;
+    this.abKeys = sig;
+    keys.forEach((k, i) => {
+      const a = ABILITY_BY_KEY[k];
+      const b = document.querySelector(`.ab${i}`);
+      if (!a || !b) return;
+      b.querySelector('use')?.setAttribute('href', '#i-' + a.icon);
+      b.setAttribute('aria-label', a.name);
+      b.setAttribute('title', `${a.name}: ${a.desc}`);
+      b.classList.remove('swap'); void /** @type {HTMLElement} */ (b).offsetWidth; b.classList.add('swap');
+    });
   }
 
   setFaction(f) {
     this.faction = f;
     document.body.classList.toggle('hunter', f === 'hunter');
     document.body.classList.toggle('witch', f === 'witch');
-    ABILITIES[f].forEach((a, i) => {
-      const b = document.querySelector(`.ab${i}`);
-      if (!b) return;
-      b.querySelector('use')?.setAttribute('href', '#i-' + AB_ICON[a.key]);
-      b.setAttribute('aria-label', a.name);
-      b.setAttribute('title', `${a.name}: ${a.desc}`);
-    });
     const boot = document.querySelector('#boot h1 span');
     if (boot) /** @type {HTMLElement} */ (boot).style.color = f === 'hunter' ? '#ff9a52' : '#b88cff';
   }
@@ -118,15 +148,9 @@ export class Hud {
     $('zone-rule').textContent = (me.camp ? 'Camp: safe, banks your bag' : hl ? HINTER_RULE : REL_RULE[me.rel]) + (me.wnd ? ` · wounded ${me.wnd}s` : '') + (me.idle ? ' · idle' : '');
     zone.classList.toggle('hl', hl || me.camp);
 
-    document.querySelectorAll('.ab[data-ab]').forEach((b, i) => {
-      const cd = me.cds[i], max = me.cdm[i];
-      const el = /** @type {HTMLElement} */ (b.querySelector('.cd'));
-      el.style.setProperty('--p', String(cd > 0 ? cd / max : 0));
-      el.dataset.t = cd > 0 ? String(Math.ceil(cd)) : '';
-    });
-    const dcd = /** @type {HTMLElement} */ ($('btn-dodge').querySelector('.cd'));
-    dcd.style.setProperty('--p', String(me.dg > 0 ? me.dg / me.dgm : 0));
-    dcd.dataset.t = me.dg > 0 ? String(Math.ceil(me.dg)) : '';
+    if (me.ab) this.setLoadout(me.ab);
+    document.querySelectorAll('.ab[data-ab]').forEach((b, i) => this.cooldown(/** @type {HTMLElement} */ (b), i, me.cds[i], me.cdm[i]));
+    this.cooldown($('btn-dodge'), 3, Math.max(0, me.dg), me.dgm);
     $('btn-auto').classList.toggle('on', !!me.auto);
     $('draught-n').textContent = String(me.dr);
     $('btn-recall').classList.toggle('hide', me.rel === 0);
@@ -149,9 +173,57 @@ export class Hud {
     const pf = $('party-frames');
     pf.innerHTML = snap.party.map((m) => `<div class="pf${m.dead ? ' dead' : ''}">${esc(m.n)} <small>${m.l}</small><div class="bar"><i style="width:${Math.max(0, (m.hp / m.mh) * 100)}%"></i></div></div>`).join('');
 
-    if (this.lastHp != null && me.hp < this.lastHp - 1) this.hurt = performance.now();
+    if (this.lastHp != null && me.hp < this.lastHp - 1 && !me.dead) {
+      const v = $('vignette');
+      v.classList.remove('hurt'); void v.offsetWidth; v.classList.add('hurt');
+    }
+    const low = !me.dead && me.hp / me.mh < 0.3;
+    if (low !== this.lowHp) { this.lowHp = low; $('vignette').classList.toggle('low', low); }
     this.lastHp = me.hp;
     this.snap = snap;
+    if (performance.now() > this.badgeAt) { this.badgeAt = performance.now() + 700; this.badges(snap, inv); }
+  }
+
+  /**
+   * One ability button: a dark sweep that drains clockwise, a bright rim that
+   * fills as it recharges, the seconds left (tenths under three), and a flash
+   * the moment it is ready.
+   * @param {HTMLElement} b @param {number} i @param {number} cd @param {number} max
+   */
+  cooldown(b, i, cd, max) {
+    const el = /** @type {HTMLElement} */ (b.querySelector('.cd'));
+    const p = cd > 0 && max > 0 ? Math.min(1, cd / max) : 0;
+    el.style.setProperty('--p', p.toFixed(3));
+    const t = cd > 0 ? (cd < 3 ? cd.toFixed(1) : String(Math.ceil(cd))) : '';
+    if (el.dataset.t !== t) el.dataset.t = t;
+    b.classList.toggle('cooling', cd > 0);
+    if (this.lastCd[i] > 0.05 && cd <= 0) { b.classList.remove('ready'); void b.offsetWidth; b.classList.add('ready'); }
+    this.lastCd[i] = cd;
+  }
+
+  /** Little dots on the bottom tabs when something there wants a look. */
+  badges(snap, inv) {
+    if (!inv) return;
+    const me = snap.me;
+    const dot = (tab, on) => {
+      const b = document.querySelector(`#tabs button[data-tab="${tab}"]`);
+      if (!b) return;
+      let d = b.querySelector('.dot');
+      if (on && !d) { d = document.createElement('i'); d.className = 'dot'; b.appendChild(d); }
+      else if (!on && d) d.remove();
+    };
+    const better = (it) => {
+      const d = ITEMS[it.k];
+      if (!d || (d.fac && d.fac !== this.faction)) return false;
+      const cur = inv.equip[d.slot];
+      return !cur || gearScore(it) > gearScore(cur) * 1.02;
+    };
+    const home = me.rel === 0 || me.camp;
+    dot('bag', inv.bag.items.some(better) || (home && inv.stash.items.some(better)) || !!me.bo);
+    const Q = inv.quests;
+    dot('quests', !!Q && Q.active.length === 0 && Q.offers.length > 0 && me.l >= 2);
+    const perks = Object.entries(PERKS).some(([k, p]) => (inv.house.perks[k] || 0) < p.max && inv.house.renown >= p.cost((inv.house.perks[k] || 0) + 1));
+    dot('house', perks || (home && Object.values(inv.stash.decor || {}).some((n) => n > 0)));
   }
 
   /** Per-frame: labels follow entities; minimap redraws a few times a second. */
@@ -203,65 +275,115 @@ export class Hud {
       /** @type {HTMLElement} */ (hb.firstChild).style.width = v.hp + '%';
       el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`;
     }
+    // gatherable nodes close by get a small name tag
+    const me = snap.me;
+    for (const n of sc.world.nodes) {
+      if (Math.abs(n.x - me.x) > 7 || Math.abs(n.z - me.z) > 7 || sc.nodesDown.has(n.id)) continue;
+      if (Math.hypot(n.x - me.x, n.z - me.z) > 7) continue;
+      const p = sc.project(n.x, H(n.x, n.z) + (n.k === 'moonshard' ? 1.7 : 1.4), n.z);
+      if (!p) continue;
+      const key = 'n' + n.id;
+      seen.add(key);
+      let el = this.labels.get(key);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'lbl node';
+        el.innerHTML = `<b>${esc(RESOURCES[n.k]?.name || n.k)}</b>`;
+        this.labelRoot.appendChild(el);
+        this.labels.set(key, el);
+      }
+      el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`;
+    }
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
 
     const now = performance.now();
     if (now > this.mmAt) { this.mmAt = now + 220; this.drawMinimap(snap); }
   }
 
+  /**
+   * The minimap turns with the camera, so what is to your right on screen is
+   * to your right on the map (the 3D camera looks along +z for witches, which
+   * puts world -x on the right; a plain north-up map read mirrored).
+   */
   drawMinimap(snap) {
     const c = this.mm, g = c.getContext('2d');
     if (!g) return;
     this.valley ||= valleyImage();
     const W = c.width, Hh = c.height;
+    const u = W / 84; // canvas pixels per CSS pixel
     const me = snap.me;
     const span = 110; // world metres shown top-to-bottom
     const k = Hh / span;
-    const flip = this.faction === 'hunter' ? -1 : 1;
-    const toX = (x) => W / 2 + (x - me.x) * flip * k;
-    const toY = (z) => Hh / 2 - (z - me.z) * flip * k;
+    const yaw = this.scene.yaw;
+    const rx = -Math.cos(yaw), rz = Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const cx = W / 2, cy = Hh * 0.58;
+    const toX = (x, z) => cx + ((x - me.x) * rx + (z - me.z) * rz) * k;
+    const toY = (x, z) => cy - ((x - me.x) * fx + (z - me.z) * fz) * k;
+    g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, W, Hh);
     g.fillStyle = '#17121c';
     g.fillRect(0, 0, W, Hh);
-    g.save();
-    g.translate(W / 2, Hh / 2);
-    g.scale(k * flip, k * flip);
+    g.setTransform(k * rx, -k * fx, -k * rz, k * fz, cx, cy);
     g.translate(-(me.x + VALLEY.maxX), -(VALLEY.half - me.z));
+    g.imageSmoothingEnabled = true;
     g.drawImage(this.valley, 0, 0);
-    g.restore();
+    g.setTransform(1, 0, 0, 1, 0, 0);
     const w = this.scene.world;
     const vis = (x, z) => Math.abs(x - me.x) < span && Math.abs(z - me.z) < span;
+    // gatherable nodes nearby: tiny green-gold glints
+    g.fillStyle = 'rgba(190,255,150,.8)';
+    for (const n of w.nodes) {
+      if (Math.abs(n.x - me.x) > 40 || Math.abs(n.z - me.z) > 40 || this.scene.nodesDown.has(n.id)) continue;
+      g.fillRect(toX(n.x, n.z) - u, toY(n.x, n.z) - u, 2 * u, 2 * u);
+    }
     for (let i = 0; i < w.shrines.length; i++) {
       const sh = w.shrines[i], st = snap.obj.sh[i];
       if (!vis(sh.x, sh.z)) continue;
       g.fillStyle = st[1] === 'witch' ? '#b88cff' : st[1] === 'hunter' ? '#ff9a52' : '#ddd';
-      g.beginPath(); g.arc(toX(sh.x), toY(sh.z), 3.5, 0, 7); g.fill();
+      g.beginPath(); g.arc(toX(sh.x, sh.z), toY(sh.x, sh.z), 3.5 * u, 0, 7); g.fill();
     }
     for (const L of w.lairs) {
       if (!vis(L.x, L.z)) continue;
       const st = snap.obj.lr?.find((x) => x[0] === L.id);
-      g.strokeStyle = st?.[1] ? '#ff5a3c' : '#e0b070'; g.lineWidth = 1.4;
-      g.beginPath(); g.arc(toX(L.x), toY(L.z), 3.2, 0, 7); g.stroke();
+      g.strokeStyle = st?.[1] ? '#ff5a3c' : '#e0b070'; g.lineWidth = 1.4 * u;
+      g.beginPath(); g.arc(toX(L.x, L.z), toY(L.x, L.z), 3.2 * u, 0, 7); g.stroke();
+    }
+    for (const ws of w.ways) {
+      if (ws.hearth || ws.faction !== this.faction || !vis(ws.x, ws.z)) continue;
+      const X = toX(ws.x, ws.z), Y = toY(ws.x, ws.z);
+      g.fillStyle = this.scene.knownWays.has(ws.id) ? '#9fe6ff' : 'rgba(160,170,180,.5)';
+      g.beginPath(); g.moveTo(X, Y - 4 * u); g.lineTo(X + 3 * u, Y); g.lineTo(X, Y + 4 * u); g.lineTo(X - 3 * u, Y); g.fill();
     }
     for (const t of [...Object.values(w.towns), ...w.camps]) {
       if (!vis(t.x, t.z)) continue;
       g.fillStyle = t.faction === 'witch' ? '#b88cff' : '#ff9a52';
-      g.fillRect(toX(t.x) - 3, toY(t.z) - 3, 6, 6);
+      g.fillRect(toX(t.x, t.z) - 3 * u, toY(t.x, t.z) - 3 * u, 6 * u, 6 * u);
     }
     for (const q of this.quests || []) {
       if (q.x == null || !vis(q.x, q.z)) continue;
       g.fillStyle = '#ffe27a';
-      const qx = Math.max(4, Math.min(W - 4, toX(q.x))), qy = Math.max(4, Math.min(Hh - 4, toY(q.z)));
-      g.beginPath(); g.moveTo(qx, qy - 4); g.lineTo(qx + 3.5, qy); g.lineTo(qx, qy + 4); g.lineTo(qx - 3.5, qy); g.fill();
+      const qx = Math.max(4 * u, Math.min(W - 4 * u, toX(q.x, q.z))), qy = Math.max(4 * u, Math.min(Hh - 4 * u, toY(q.x, q.z)));
+      g.beginPath(); g.moveTo(qx, qy - 4 * u); g.lineTo(qx + 3.5 * u, qy); g.lineTo(qx, qy + 4 * u); g.lineTo(qx - 3.5 * u, qy); g.fill();
     }
     for (const v of this.scene.views.values()) {
       if (v.gone) continue;
-      if (v.kind === 'm') { const big = v.extra === 'gorb_mother' || scaleOf(v.extra) > 1; g.fillStyle = big ? '#ffd36a' : 'rgba(220,90,70,.85)'; g.fillRect(toX(v.x) - 1, toY(v.z) - 1, big ? 4 : 2.5, big ? 4 : 2.5); }
-      else if (v.kind === 'p' && v.id !== snap.you) { g.fillStyle = v.flags & F.PARTY ? '#8ff09a' : v.extra === this.faction ? '#9fd2ff' : '#ff6b6b'; g.beginPath(); g.arc(toX(v.x), toY(v.z), 2.4, 0, 7); g.fill(); }
+      const X = toX(v.x, v.z), Y = toY(v.x, v.z);
+      if (v.kind === 'm') { const big = v.extra === 'gorb_mother' || scaleOf(v.extra) > 1; g.fillStyle = big ? '#ffd36a' : 'rgba(220,90,70,.85)'; const s = (big ? 4 : 2.5) * u; g.fillRect(X - s / 2, Y - s / 2, s, s); }
+      else if (v.kind === 'p' && v.id !== snap.you) { g.fillStyle = v.flags & F.PARTY ? '#8ff09a' : v.extra === this.faction ? '#9fd2ff' : '#ff6b6b'; g.beginPath(); g.arc(X, Y, 2.4 * u, 0, 7); g.fill(); }
     }
-    g.fillStyle = '#fff';
-    g.beginPath(); g.arc(W / 2, Hh / 2, 3.4, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1; g.stroke();
+    // you: an arrow that points where your heir faces
+    const self = this.scene.views.get(snap.you);
+    const rot = self ? self.rot : 0;
+    const dx = Math.sin(rot), dz = Math.cos(rot);
+    const ax = dx * rx + dz * rz, ay = -(dx * fx + dz * fz);
+    const s = 5.5 * u;
+    g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.2 * u;
+    g.beginPath();
+    g.moveTo(cx + ax * s, cy + ay * s);
+    g.lineTo(cx - ax * s * 0.6 - ay * s * 0.6, cy - ay * s * 0.6 + ax * s * 0.6);
+    g.lineTo(cx - ax * s * 0.25, cy - ay * s * 0.25);
+    g.lineTo(cx - ax * s * 0.6 + ay * s * 0.6, cy - ay * s * 0.6 - ax * s * 0.6);
+    g.closePath(); g.fill(); g.stroke();
   }
 
   /** Floating combat text and gains. */
@@ -287,14 +409,46 @@ export class Hud {
     setTimeout(() => d.remove(), 7000);
   }
 
-  toast(msg, kind = 'info') {
+  toast(msg, kind = 'info', ic = '') {
     const t = $('toasts');
+    // the same line twice in a row just refreshes the first
+    const lastEl = /** @type {HTMLElement|null} */ (t.lastElementChild);
+    if (lastEl && lastEl.dataset.msg === msg) { lastEl.style.animation = 'none'; void lastEl.offsetWidth; lastEl.style.animation = ''; return; }
     const d = document.createElement('div');
     d.className = kind;
-    d.textContent = msg;
+    d.dataset.msg = msg;
+    const icn = ic || TOAST_ICON[kind] || '';
+    d.innerHTML = (icn ? `<svg><use href="#i-${icn}"/></svg>` : '') + `<span>${esc(msg)}</span>`;
     t.appendChild(d);
     while (t.children.length > 3) t.firstChild?.remove();
     setTimeout(() => d.remove(), 3600);
+  }
+
+  /**
+   * A small celebration card in the middle of the screen: crafting, levels,
+   * lair chests, errands. Queued so two never overlap; tap to skip.
+   * @param {{title:string, sub?:string, icon?:string, color?:string, kind?:string, lines?:string[], big?:boolean}} o
+   */
+  splash(o) {
+    this.splashQ.push(o);
+    if (this.splashQ.length > 4) this.splashQ.shift();
+    if (!this.splashBusy) this.nextSplash();
+  }
+
+  nextSplash() {
+    const o = this.splashQ.shift();
+    const root = $('splash');
+    if (!o) { this.splashBusy = false; return; }
+    this.splashBusy = true;
+    const el = document.createElement('div');
+    el.className = 'spl ' + (o.kind || '') + (o.big ? ' big' : '');
+    if (o.color) el.style.setProperty('--c', o.color);
+    el.innerHTML = `<div class="rays"></div><div class="ic">${o.icon ? `<svg><use href="#i-${o.icon}"/></svg>` : ''}</div>
+      <div class="tx"><small>${esc(o.kind === 'level' ? 'Level up' : o.sub || '')}</small><b class="t">${esc(o.title)}</b>${(o.lines || []).map((l) => `<span>${l}</span>`).join('')}</div>`;
+    root.appendChild(el);
+    const done = () => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => { el.remove(); this.nextSplash(); }, 260); };
+    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); done(); });
+    setTimeout(done, o.big ? 2600 : 1900);
   }
 
   /**
@@ -314,11 +468,13 @@ export class Hud {
     const pad = 10;
     const k = Math.min((Hh - pad * 2) / (VALLEY.half * 2), (W - pad * 2) / (VALLEY.maxX * 2));
     const cx = W / 2, cy = Hh / 2;
-    const toX = (x) => cx + x * flip * k;
+    // x is mirrored relative to a "north-up" map: the camera looks toward
+    // +z for witches, so world -x is on the right of the screen.
+    const toX = (x) => cx - x * flip * k;
     const toY = (z) => cy - z * flip * k;
     g.save();
     g.translate(cx, cy);
-    g.scale(k * flip, k * flip);
+    g.scale(-k * flip, k * flip);
     g.translate(-VALLEY.maxX, -VALLEY.half);
     g.drawImage(this.valley, 0, 0);
     g.restore();
@@ -329,14 +485,19 @@ export class Hud {
     g.closePath(); g.stroke();
     const w = this.scene.world;
     g.textAlign = 'center';
-    // band names and what death means there, down the right side
+    // band names and what death means there, on whichever side of the
+    // valley has more room at that height (the hinterland lobes bulge out)
     g.font = '700 10.5px "Alegreya Sans", sans-serif';
-    g.textAlign = 'right';
     g.lineJoin = 'round';
     for (let i = 0; i < 5; i++) {
       const zc = [-350, -172, 0, 172, 350][i];
       const rel = relZone(this.faction, zc);
-      const lx = W - 6, ly = toY(zc);
+      const ly = toY(zc);
+      const [el, er] = edges(zc);
+      const sx0 = Math.min(toX(el), toX(er)), sx1 = Math.max(toX(el), toX(er));
+      const leftRoom = sx0 > W - sx1;
+      g.textAlign = leftRoom ? 'left' : 'right';
+      const lx = leftRoom ? 6 : W - 6;
       const rule = rel === 4 ? 'Warded' : RULINGS[rel === 0 ? 'safe' : rel === 1 ? 'fallen' : 'slain'].name;
       g.strokeStyle = 'rgba(14,11,18,.9)'; g.lineWidth = 3.5;
       g.strokeText(ZONES[i].short, lx, ly - 3); g.strokeText(rule, lx, ly + 10);
@@ -384,6 +545,17 @@ export class Hud {
     for (const [x, z] of extra?.allies || []) dot(x, z, 1.8, '#9fd2ff');
     for (const [x, z] of extra?.foes || []) dot(x, z, 2.4, '#ff6b6b');
     for (const m of snap.party) dot(m.x, m.z, 2.6, '#8ff09a');
+    // you, with a soft wedge showing which way the camera looks
+    {
+      const yaw = this.scene.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      const X = toX(snap.me.x), Y = toY(snap.me.z);
+      const ax = toX(snap.me.x + fx * 40) - X, ay = toY(snap.me.z + fz * 40) - Y;
+      const a = Math.atan2(ay, ax), L = Math.hypot(ax, ay);
+      const grd = g.createRadialGradient(X, Y, 2, X, Y, L);
+      grd.addColorStop(0, 'rgba(255,255,255,.45)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grd;
+      g.beginPath(); g.moveTo(X, Y); g.arc(X, Y, L, a - 0.45, a + 0.45); g.closePath(); g.fill();
+    }
     dot(snap.me.x, snap.me.z, 4.5, '#fff');
     g.strokeStyle = '#000'; g.lineWidth = 1; g.beginPath(); g.arc(toX(snap.me.x), toY(snap.me.z), 4.5, 0, 7); g.stroke();
     void FACTION_INFO; void RESOURCES; void LAIR_KINDS;

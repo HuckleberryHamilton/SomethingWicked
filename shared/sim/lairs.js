@@ -142,7 +142,6 @@ function reward(sim, p, L) {
   quests.onLair(sim, p, L);
   p.invDirty = true;
   sim.emit({ e: 'chest', to: p.id, lair: L.name, gold, res, item: it });
-  sim.toast(p, `Cleared ${L.name}! The chest is yours.`, 'good');
 }
 
 /** Waves, timer, wipe and walk-away checks. Cheap: runs 4 times a second. */
