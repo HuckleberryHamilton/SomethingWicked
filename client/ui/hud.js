@@ -101,8 +101,14 @@ export class Hud {
     /** @type {any[]} queued splash cards */
     this.splashQ = [];
     this.splashBusy = false;
-    this.lowHp = false;
     this.badgeAt = 0;
+    /** @type {Map<string, HTMLElement>} */
+    this.els = new Map();
+    /** @type {Map<string, any>} last values written to the DOM */
+    this.vals = new Map();
+    /** @type {HTMLElement[]|null} */
+    this.abBtns = null;
+    this.flashAt = 0;
   }
 
   /** Show the House's chosen abilities in the arc. */
@@ -117,7 +123,7 @@ export class Hud {
       b.querySelector('use')?.setAttribute('href', '#i-' + a.icon);
       b.setAttribute('aria-label', a.name);
       b.setAttribute('title', `${a.name}: ${a.desc}`);
-      b.classList.remove('swap'); void /** @type {HTMLElement} */ (b).offsetWidth; b.classList.add('swap');
+      b.querySelector('svg')?.animate([{ transform: 'scale(.3) rotate(-90deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'ease-out' });
     });
   }
 
@@ -130,55 +136,72 @@ export class Hud {
   }
 
   /** Per-snapshot HUD values. */
+  /** Cached element lookup. */
+  el(id) {
+    let e = this.els.get(id);
+    if (!e) { e = $(id); this.els.set(id, e); }
+    return e;
+  }
+  /** Write text only when it changed (DOM writes are the costly part of the HUD). */
+  txt(id, v) { if (this.vals.get(id) !== v) { this.vals.set(id, v); this.el(id).textContent = v; } }
+  html(id, v) { if (this.vals.get(id) !== v) { this.vals.set(id, v); this.el(id).innerHTML = v; } }
+  /** Bar widths, rounded so tiny changes do not touch the DOM. */
+  width(id, frac) {
+    const v = Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10 + '%';
+    if (this.vals.get(id + ':w') !== v) { this.vals.set(id + ':w', v); this.el(id).style.width = v; }
+  }
+  flag(id, cls, on) {
+    const k = id + ':' + cls;
+    if (this.vals.get(k) !== on) { this.vals.set(k, on); this.el(id).classList.toggle(cls, on); }
+  }
+
+  /** Per-snapshot HUD values. */
   update(snap, inv) {
     const me = snap.me;
-    $('heir-name').textContent = inv?.name || '';
-    $('heir-lvl').textContent = String(me.l);
-    const hpP = Math.max(0, Math.min(1, me.hp / me.mh));
-    $('hp-fill').style.width = hpP * 100 + '%';
-    $('sh-fill').style.width = Math.min(1, me.sh / me.mh) * 100 + '%';
-    $('hp-txt').textContent = `${me.hp} / ${me.mh}`;
-    $('xp-fill').style.width = (me.l >= 25 ? 100 : (me.xp / me.need) * 100) + '%';
+    this.txt('heir-name', inv?.name || '');
+    this.txt('heir-lvl', String(me.l));
+    this.width('hp-fill', me.hp / me.mh);
+    this.width('sh-fill', me.sh / me.mh);
+    this.txt('hp-txt', `${me.hp} / ${me.mh}`);
+    this.width('xp-fill', me.l >= 25 ? 1 : me.xp / me.need);
 
-    const zone = $('zone');
-    zone.className = 'r' + Math.min(3, me.rel);
+    const zoneCls = 'r' + Math.min(3, me.rel);
+    if (this.vals.get('zone:c') !== zoneCls) { this.vals.set('zone:c', zoneCls); this.el('zone').className = zoneCls; this.vals.delete('zone:hl'); }
     const hl = me.rel === 1 && hinterlandAt(me.x, me.z) === this.faction;
     const hlName = hl ? this.scene.world.regions.find((r) => r.faction === this.faction)?.name : null;
-    $('zone-name').textContent = me.camp ? (this.scene.world.camps.find((c) => c.faction === this.faction)?.name || 'Camp') : hlName || ZONES[me.zone].name;
-    $('zone-rule').textContent = (me.camp ? 'Camp: safe, banks your bag' : hl ? HINTER_RULE : REL_RULE[me.rel]) + (me.wnd ? ` · wounded ${me.wnd}s` : '') + (me.idle ? ' · idle' : '');
-    zone.classList.toggle('hl', hl || me.camp);
+    this.txt('zone-name', me.camp ? (this.scene.world.camps.find((c) => c.faction === this.faction)?.name || 'Camp') : hlName || ZONES[me.zone].name);
+    this.txt('zone-rule', (me.camp ? 'Camp: safe, banks your bag' : hl ? HINTER_RULE : REL_RULE[me.rel]) + (me.wnd ? ` · wounded ${me.wnd}s` : '') + (me.idle ? ' · idle' : ''));
+    this.flag('zone', 'hl', !!(hl || me.camp));
 
     if (me.ab) this.setLoadout(me.ab);
-    document.querySelectorAll('.ab[data-ab]').forEach((b, i) => this.cooldown(/** @type {HTMLElement} */ (b), i, me.cds[i], me.cdm[i]));
-    this.cooldown($('btn-dodge'), 3, Math.max(0, me.dg), me.dgm);
-    $('btn-auto').classList.toggle('on', !!me.auto);
-    $('draught-n').textContent = String(me.dr);
-    $('btn-recall').classList.toggle('hide', me.rel === 0);
+    this.abBtns ||= /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.ab[data-ab]')]);
+    for (let i = 0; i < this.abBtns.length; i++) this.cooldown(this.abBtns[i], i, me.cds[i], me.cdm[i]);
+    this.cooldown(this.el('btn-dodge'), 3, Math.max(0, me.dg), me.dgm);
+    this.flag('btn-auto', 'on', !!me.auto);
+    this.txt('draught-n', String(me.dr));
+    this.flag('btn-recall', 'hide', me.rel === 0);
     this.tracker(inv);
     this.context(snap);
-    $('btn-boon').hidden = !me.bo;
+    if (this.vals.get('boon') !== !!me.bo) { this.vals.set('boon', !!me.bo); this.el('btn-boon').hidden = !me.bo; }
 
-    const ch = $('channel');
-    if (me.gat > 0) { ch.classList.add('on'); $('channel-label').textContent = 'Gathering'; $('channel-fill').style.width = Math.min(100, (me.gat / 1.4) * 100) + '%'; }
-    else if (me.rec > 0) { ch.classList.add('on'); $('channel-label').textContent = me.tr ? 'Travelling' : 'Recalling to the hearth'; $('channel-fill').style.width = (1 - me.rec / (me.tr ? 2.5 : 4)) * 100 + '%'; }
-    else ch.classList.remove('on');
+    if (me.gat > 0) { this.flag('channel', 'on', true); this.txt('channel-label', 'Gathering'); this.width('channel-fill', me.gat / 1.4); }
+    else if (me.rec > 0) { this.flag('channel', 'on', true); this.txt('channel-label', me.tr ? 'Travelling' : 'Recalling to the hearth'); this.width('channel-fill', 1 - me.rec / (me.tr ? 2.5 : 4)); }
+    else this.flag('channel', 'on', false);
 
     const se = snap.obj.se;
-    $('season-name').textContent = `Season ${se.n} · ${fmtTime(se.left)}`;
-    $('season-score').innerHTML = `<b class="w">${se.sc.witch}</b> · <b class="h">${se.sc.hunter}</b>`;
-    const raid = $('season-raid');
-    raid.classList.toggle('on', se.raid);
-    raid.textContent = se.raid ? `Raid Night · ${fmtTime(se.rl)}` : `Raid in ${fmtTime(se.rl)}`;
+    this.txt('season-name', `Season ${se.n} · ${fmtTime(se.left)}`);
+    this.html('season-score', `<b class="w">${se.sc.witch}</b> · <b class="h">${se.sc.hunter}</b>`);
+    this.flag('season-raid', 'on', !!se.raid);
+    this.txt('season-raid', se.raid ? `Raid Night · ${fmtTime(se.rl)}` : `Raid in ${fmtTime(se.rl)}`);
 
-    const pf = $('party-frames');
-    pf.innerHTML = snap.party.map((m) => `<div class="pf${m.dead ? ' dead' : ''}">${esc(m.n)} <small>${m.l}</small><div class="bar"><i style="width:${Math.max(0, (m.hp / m.mh) * 100)}%"></i></div></div>`).join('');
+    this.html('party-frames', snap.party.map((m) => `<div class="pf${m.dead ? ' dead' : ''}">${esc(m.n)} <small>${m.l}</small><div class="bar"><i style="width:${Math.round(Math.max(0, (m.hp / m.mh) * 100))}%"></i></div></div>`).join(''));
 
+    // a hit flashes the screen edge; animate() restarts it without a forced layout
     if (this.lastHp != null && me.hp < this.lastHp - 1 && !me.dead) {
-      const v = $('vignette');
-      v.classList.remove('hurt'); void v.offsetWidth; v.classList.add('hurt');
+      const now = performance.now();
+      if (now - (this.flashAt || 0) > 180) { this.flashAt = now; this.el('vignette-hit').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 350, easing: 'ease-out' }); }
     }
-    const low = !me.dead && me.hp / me.mh < 0.3;
-    if (low !== this.lowHp) { this.lowHp = low; $('vignette').classList.toggle('low', low); }
+    this.flag('vignette', 'low', !me.dead && me.hp / me.mh < 0.3);
     this.lastHp = me.hp;
     this.snap = snap;
     if (performance.now() > this.badgeAt) { this.badgeAt = performance.now() + 700; this.badges(snap, inv); }
@@ -193,11 +216,15 @@ export class Hud {
   cooldown(b, i, cd, max) {
     const el = /** @type {HTMLElement} */ (b.querySelector('.cd'));
     const p = cd > 0 && max > 0 ? Math.min(1, cd / max) : 0;
-    el.style.setProperty('--p', p.toFixed(3));
+    const ps = p.toFixed(3);
+    if (this.vals.get('cdp' + i) !== ps) { this.vals.set('cdp' + i, ps); el.style.setProperty('--p', ps); }
     const t = cd > 0 ? (cd < 3 ? cd.toFixed(1) : String(Math.ceil(cd))) : '';
     if (el.dataset.t !== t) el.dataset.t = t;
-    b.classList.toggle('cooling', cd > 0);
-    if (this.lastCd[i] > 0.05 && cd <= 0) { b.classList.remove('ready'); void b.offsetWidth; b.classList.add('ready'); }
+    const cooling = cd > 0;
+    if (this.vals.get('cdc' + i) !== cooling) { this.vals.set('cdc' + i, cooling); b.classList.toggle('cooling', cooling); }
+    if (this.lastCd[i] > 0.05 && cd <= 0) {
+      b.animate([{ filter: 'brightness(1.9)', boxShadow: '0 0 0 0 rgba(255,255,255,.7)' }, { filter: 'brightness(1)', boxShadow: '0 0 0 16px rgba(255,255,255,0)' }], { duration: 550, easing: 'ease-out' });
+    }
     this.lastCd[i] = cd;
   }
 

@@ -24,15 +24,19 @@ import * as quests from './quests.js';
 class Grid {
   constructor(cell = 8) {
     this.cell = cell;
-    /** @type {Map<number, any[]>} */
+    /** @type {Map<number, any[]>} cells keep their arrays between ticks */
     this.m = new Map();
+    /** @type {any[][]} cells filled this tick */
+    this.used = [];
   }
   key(cx, cz) { return (cx + 512) * 4096 + (cz + 2048); }
-  clear() { this.m.clear(); }
+  /** Empty the cells in place: no new arrays, nothing for the GC every tick. */
+  clear() { for (const a of this.used) a.length = 0; this.used.length = 0; }
   add(e) {
     const k = this.key(Math.floor(e.x / this.cell), Math.floor(e.z / this.cell));
     let a = this.m.get(k);
     if (!a) this.m.set(k, (a = []));
+    if (!a.length) this.used.push(a);
     a.push(e);
   }
   query(x, z, r, out = []) {
@@ -496,7 +500,8 @@ export class Sim {
     this.time += DT;
     const g = this.grid;
     g.clear();
-    for (const e of this.ents.values()) if (!e.dead && (e.t === 'p' || e.t === 'm')) g.add(e);
+    // sleeping monsters are far from everyone, so nothing nearby needs to find them
+    for (const e of this.ents.values()) if (!e.dead && (e.t === 'p' || (e.t === 'm' && !e.asleep))) g.add(e);
 
     if (this.tickN % 5 === 0) for (const p of this.players) if (p.bot) bots.think(this, p);
     for (const p of this.players) this.tickPlayer(p);

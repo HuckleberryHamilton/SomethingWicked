@@ -700,7 +700,7 @@ export class Sheets {
       <div class="toggle"><span>Thumb<small>Mirror the controls for your hand</small></span>${seg('hand', [['left', 'Left'], ['right', 'Right']])}</div>
       <div class="toggle"><span>Autobattle<small>Engage monsters in sight, answer attackers</small></span>${seg('auto', [[true, 'On'], [false, 'Off']])}</div>
       <div class="toggle"><span>Frame rate<small>30 saves battery</small></span>${seg('fps', [[30, '30'], [60, '60']])}</div>
-      <div class="toggle"><span>Sharpness<small>Lower is faster on older phones</small></span>${seg('res', [[0.75, 'Low'], [1, 'High']])}</div>
+      <div class="toggle"><span>Sharpness<small>Auto lowers it when frames run slow</small></span>${seg('res', [['auto', 'Auto'], [0.75, 'Low'], [1, 'High']])}</div>
       <div class="toggle"><span>Shadows<small>Sun shadows. Off saves battery</small></span>${seg('shadows', [[true, 'On'], [false, 'Off']])}</div>
       <div class="toggle"><span>Effects<small>Drifting motes and sparkle trails. Lite saves battery</small></span>${seg('fx', [['full', 'Full'], ['lite', 'Lite']])}</div>
       <div class="toggle"><span>Camera<small>How much of the valley you see</small></span>${seg('zoom', [[0.8, 'Near'], [1, 'Mid'], [1.25, 'Far']])}</div>

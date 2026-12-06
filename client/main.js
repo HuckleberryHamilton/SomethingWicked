@@ -36,6 +36,9 @@ class App {
     this.pred = null;
     /** @type {number|null} */
     this.lastLevel = null;
+    /** automatic render scale (Sharpness: Auto), 0.55..1 */
+    this.dynRes = 1;
+    this.perf = { ema: 0, slowFor: 0, fastFor: 0 };
     this.sheets = new Sheets(this);
     this.tut = new Tutorial();
     this.applySettings();
@@ -65,7 +68,8 @@ class App {
     const s = this.settings;
     document.body.classList.toggle('lefty', s.hand === 'left');
     setSound(s.sound);
-    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; }
+    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; }
+    if (s.res !== 'auto') this.dynRes = 1;
     if (this.hud) this.hud.settings = s;
     this.resize();
   }
@@ -126,6 +130,7 @@ class App {
       this.scene.zoom = this.settings.zoom;
       this.scene.shadows = !!this.settings.shadows;
       this.scene.lite = this.settings.fx === 'lite';
+      this.scene.shadowEvery = this.settings.fps >= 60 ? 2 : 1;
       this.hud = new Hud(this.scene, this.settings);
       this.input = new Input($('gl'), $('stick'));
       this.input.onTap = (x, y) => this.onTap(x, y);
@@ -420,7 +425,8 @@ class App {
 
   resize() {
     if (!this.scene) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1) * this.settings.res;
+    const res = this.settings.res === 'auto' ? this.dynRes : +this.settings.res || 1;
+    const dpr = Math.min(2, window.devicePixelRatio || 1) * res;
     this.scene.setView(window.innerWidth, window.innerHeight, dpr);
   }
 
@@ -437,8 +443,10 @@ class App {
       this.sendMovement(now);
       const minGap = 1000 / this.settings.fps - 3;
       if (now - lastDraw < minGap) return;
-      const fdt = Math.min(0.1, (now - lastDraw) / 1000);
+      const gap = now - lastDraw;
+      const fdt = Math.min(0.1, gap / 1000);
       lastDraw = now;
+      this.autoRes(gap, minGap + 3, fdt);
       const sc = this.scene;
       const self = sc.views.get(this.you);
       if (self) sc.updateCamera(fdt, self, this.faction);
@@ -449,6 +457,23 @@ class App {
       if (sc.chunks.size >= 4 && !$('boot').classList.contains('gone')) $('boot').classList.add('gone');
     };
     requestAnimationFrame(tick);
+  }
+
+  /**
+   * Sharpness: Auto. Frames that keep arriving late lower the render scale a
+   * step at a time; a long run of on-time frames raises it again.
+   */
+  autoRes(gap, target, dt) {
+    if (this.settings.res !== 'auto' || gap > 250 || document.hidden) return;
+    const P = this.perf;
+    P.ema = P.ema ? P.ema * 0.92 + gap * 0.08 : gap;
+    if (P.ema > target * 1.3) { P.slowFor += dt; P.fastFor = 0; }
+    else if (P.ema < target * 1.08) { P.fastFor += dt; P.slowFor = 0; }
+    else { P.slowFor = 0; P.fastFor = 0; }
+    let next = this.dynRes;
+    if (P.slowFor > 2 && next > 0.55) next = Math.max(0.55, next - 0.1);
+    else if (P.fastFor > 8 && next < 1) next = Math.min(1, next + 0.1);
+    if (next !== this.dynRes) { this.dynRes = Math.round(next * 100) / 100; P.slowFor = 0; P.fastFor = 0; this.resize(); }
   }
 
   sendMovement(now) {

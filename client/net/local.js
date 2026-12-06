@@ -85,15 +85,22 @@ export class LocalTransport {
     const sim = this.sim;
     this.acc += Math.min(0.25, dtSec);
     let steps = 0;
+    /** @type {any[]} */
+    const evs = [];
+    // Run the steps that are due, then hand the client one snapshot carrying
+    // every event: one HUD and scene update per frame, not one per tick.
     while (this.acc >= DT && steps < 5) {
       sim.step();
       this.acc -= DT;
       steps++;
       const p = this.player();
       const prev = this.lastId;
-      const evs = sim.takeEvents().filter((e) => sim.visibleTo(e, p) || (e.to !== undefined && e.to === prev));
+      for (const e of sim.takeEvents()) if (sim.visibleTo(e, p) || (e.to !== undefined && e.to === prev)) evs.push(e);
       this.lastId = p.id;
-      this.cb(buildSnapshot(sim, p, this.session, evs));
+    }
+    if (steps) {
+      this.snapInterval = (steps * DT * 1000);
+      this.cb(buildSnapshot(sim, this.player(), this.session, evs));
     }
     const now = performance.now();
     if (now > this.townAt) { this.townAt = now + 4000; this.cb(townData(sim)); }

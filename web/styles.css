@@ -119,12 +119,10 @@ svg { width: 22px; height: 22px; display: block; }
 @keyframes icpop { from { transform: scale(0) rotate(-40deg); } }
 
 /* low health: the edges of the world close in red; a hit flashes them */
-#vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(160, 10, 24, .55) 100%); transition: opacity .4s; }
-#vignette.low { opacity: 1; animation: lowpulse 1.1s ease-in-out infinite; }
-#vignette.hurt { animation: hurtflash .35s ease-out; }
-#vignette.low.hurt { animation: hurtflash .35s ease-out, lowpulse 1.1s .35s ease-in-out infinite; }
-@keyframes lowpulse { 50% { opacity: .55; } }
-@keyframes hurtflash { 0% { opacity: .9; } 100% { opacity: 0; } }
+#vignette { position: absolute; inset: 0; pointer-events: none; }
+#vignette::before, #vignette i { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(160, 10, 24, .55) 100%); opacity: 0; will-change: opacity; }
+#vignette.low::before { animation: lowpulse 1.1s ease-in-out infinite; }
+@keyframes lowpulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 #channel { position: absolute; left: 50%; bottom: calc(var(--tabh) + var(--sab) + 210px); transform: translateX(-50%); width: 180px; text-align: center; font-size: 12px; display: none; }
 #channel.on { display: block; } #channel .bar i { background: var(--acc2); }
 
@@ -145,10 +143,6 @@ svg { width: 22px; height: 22px; display: block; }
 .ab .cd::after { content: attr(data-t); position: absolute; inset: 0; display: grid; place-items: center; font: 800 19px var(--ui); color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); }
 .ab.cooling svg { opacity: .55; }
 .ab.dodge .cd::before { background: conic-gradient(var(--acc2) calc((1 - var(--p, 0)) * 1turn), transparent 0); }
-.ab.ready { animation: abready .55s ease-out; }
-@keyframes abready { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 90%, transparent), 0 3px 10px rgba(0,0,0,.4); filter: brightness(1.8); } 100% { box-shadow: 0 0 0 16px transparent, 0 3px 10px rgba(0,0,0,.4); filter: none; } }
-.ab.swap svg { animation: abswap .45s ease-out; }
-@keyframes abswap { from { transform: scale(.3) rotate(-90deg); opacity: 0; } }
 .ab:active { transform: scale(.94); }
 .ab.dodge { width: 78px; height: 78px; right: 6px; bottom: 6px; border-color: var(--acc2); }
 .ab.dodge svg { width: 34px; height: 34px; }

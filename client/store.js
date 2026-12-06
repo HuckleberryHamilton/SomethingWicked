@@ -28,15 +28,19 @@ export const store = {
 export const DEFAULT_SETTINGS = {
   hand: 'right',
   fps: 30,
-  res: 1,
+  res: 'auto',
   names: true,
   sound: true,
   zoom: 1,
   auto: true,
   shadows: true,
   fx: 'full',
+  v: 2,
 };
 
 export function loadSettings() {
-  return { ...DEFAULT_SETTINGS, ...(store.get('settings') || {}) };
+  const s = { ...DEFAULT_SETTINGS, ...(store.get('settings') || {}) };
+  // v2: sharpness became automatic by default; the old default (1) moves over
+  if (!s.v) { if (s.res === 1) s.res = 'auto'; s.v = 2; }
+  return s;
 }

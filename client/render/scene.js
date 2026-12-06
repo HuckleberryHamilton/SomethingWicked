@@ -22,6 +22,7 @@ const RAID = { fog: hex('#3a2430'), sky: hex('#b08aa0'), sun: hex('#ff8a6a') };
 /** Night falls with Raid Night: a cold moon, deep fog, and every fire matters. */
 const NIGHT = { fog: hex('#141a2c'), sky: hex('#34406a'), sun: hex('#7f93d8') };
 const FIRE = [1, 0.55, 0.22];
+const FLASH = [1, 1, 1, 0.55];
 /** How far the sun's shadow box reaches around the camera (metres, half-size). */
 const SHADOW_R = 46;
 const SUN = (() => { const v = [-0.45, 0.82, 0.35]; const l = Math.hypot(...v); return new Float32Array(v.map((x) => x / l)); })();
@@ -32,12 +33,30 @@ export const NODE_GLINT = { timber: [1, 0.78, 0.42], stone: [0.82, 0.9, 1], herb
 /** Ambient motes by band: pollen at home, embers in the contested middle. */
 const MOTE = [[1, 0.95, 0.7], [0.9, 1, 0.7], [1, 0.55, 0.3], [0.9, 1, 0.7], [1, 0.95, 0.7]];
 
+/** How long a melee swing takes on screen (ms). */
+const SWING_MS = 320;
+const REST = -0.3, RAISED = -0.95, STRUCK = 1.75, ROLL_UP = -0.35, ROLL_END = 0.6;
+/**
+ * Melee swing pose for t in 0..1: a quick raise over the shoulder, a slash
+ * forward and down across the body, then recovery. Returns [weapon pitch,
+ * weapon roll, body lean, trail strength]. Positive pitch tips the blade
+ * toward where the heir faces; positive roll carries it across the body.
+ * @param {number} t
+ */
+export function swingPose(t) {
+  if (!(t >= 0) || t >= 1) return [REST, 0, 0, 0];
+  if (t < 0.16) { const k = 1 - (1 - t / 0.16) ** 2; return [REST + (RAISED - REST) * k, ROLL_UP * k, -0.06 * k, 0]; }
+  if (t < 0.44) { const k = 1 - (1 - (t - 0.16) / 0.28) ** 3; return [RAISED + (STRUCK - RAISED) * k, ROLL_UP + (ROLL_END - ROLL_UP) * k, -0.06 + 0.24 * k, 1]; }
+  const u = (t - 0.44) / 0.56, k = u * u * (3 - 2 * u);
+  return [STRUCK + (REST - STRUCK) * k, ROLL_END * (1 - k), 0.18 * (1 - k), 0];
+}
+
 export class Scene {
   /** @param {HTMLCanvasElement} canvas @param {any} world */
   constructor(canvas, world) {
     this.r = new Renderer(canvas);
     this.world = world;
-    /** @type {Map<string, {mesh:any, cx:number, cz:number}>} */
+    /** @type {Map<string, {mesh:any, cx:number, cz:number, bx:number, by:number, bz:number, br:number}>} */
     this.chunks = new Map();
     /** @type {string[]} */
     this.chunkQueue = [];
@@ -89,6 +108,15 @@ export class Scene {
     this.shake = 0;
     /** star glints drawn this frame only (node beacons, caches) */
     this.glints = [];
+    /** view-frustum planes (a, b, c, d) x 6, refreshed with the camera */
+    this.planes = new Float32Array(24);
+    /** ready-or-not nodes within 40 m of the camera, refreshed as it moves */
+    this.nodesNear = [];
+    this.nodesNearAt = { x: 1e9, z: 1e9 };
+    this.frameN = 0;
+    /** the shadow map is redrawn every other frame at high frame rates */
+    this.shadowEvery = 1;
+    this.shadowDirty = true;
     this.buildMeshes();
   }
 
@@ -144,7 +172,16 @@ export class Scene {
       const [i, j] = k.split(',').map(Number);
       const x0 = i * CHUNK, z0 = j * CHUNK;
       const g = M.buildChunk(this.world, x0, z0, x0 + CHUNK, z0 + CHUNK, this.propBins.get(k) || [], this.extras);
-      this.chunks.set(k, { mesh: this.r.mesh(g.data()), cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2 });
+      const data = g.data();
+      // a bounding sphere for culling (props can overhang the chunk)
+      let ax = 1e9, ay = 1e9, az = 1e9, bx = -1e9, by = -1e9, bz = -1e9;
+      for (let i = 0; i < data.length; i += 9) {
+        const x = data[i], y = data[i + 1], z = data[i + 2];
+        if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y; if (z < az) az = z; if (z > bz) bz = z;
+      }
+      if (ax > bx) { ax = bx = x0; ay = by = 0; az = bz = z0; }
+      this.chunks.set(k, { mesh: this.r.mesh(data), cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2, bx: (ax + bx) / 2, by: (ay + by) / 2, bz: (az + bz) / 2, br: Math.hypot(bx - ax, by - ay, bz - az) / 2 });
+      this.shadowDirty = true;
     }
   }
 
@@ -321,9 +358,38 @@ export class Scene {
     lookAt(this.view, ex, ey, ez, cx, ty, cz);
     mul(this.vp, this.proj, this.view);
     invert(this.inv, this.vp);
+    this.extractPlanes();
     // screen basis on the ground for the joystick
     this.right = [this.view[0], this.view[8]];
     this.fwd = [fx, fz];
+  }
+
+  /** Six frustum planes from the view-projection matrix (Gribb & Hartmann). */
+  extractPlanes() {
+    const m = this.vp, P = this.planes;
+    const rows = [[m[3] + m[0], m[7] + m[4], m[11] + m[8], m[15] + m[12]], [m[3] - m[0], m[7] - m[4], m[11] - m[8], m[15] - m[12]],
+      [m[3] + m[1], m[7] + m[5], m[11] + m[9], m[15] + m[13]], [m[3] - m[1], m[7] - m[5], m[11] - m[9], m[15] - m[13]],
+      [m[3] + m[2], m[7] + m[6], m[11] + m[10], m[15] + m[14]], [m[3] - m[2], m[7] - m[6], m[11] - m[10], m[15] - m[14]]];
+    rows.forEach((r, i) => { const l = Math.hypot(r[0], r[1], r[2]) || 1; P[i * 4] = r[0] / l; P[i * 4 + 1] = r[1] / l; P[i * 4 + 2] = r[2] / l; P[i * 4 + 3] = r[3] / l; });
+  }
+
+  /** Is a sphere at least partly on screen and not lost in the fog? */
+  inView(x, y, z, r) {
+    const P = this.planes;
+    for (let i = 0; i < 24; i += 4) if (P[i] * x + P[i + 1] * y + P[i + 2] * z + P[i + 3] < -r) return false;
+    const c = this.camPos;
+    const fogEnd = this.camDist * 2.3 + 2;
+    return Math.hypot(x - c[0], y - c[1], z - c[2]) - r < fogEnd;
+  }
+
+  /** Nodes near the camera, recomputed only when it has moved a few metres. */
+  nearNodes() {
+    const a = this.nodesNearAt;
+    if (Math.abs(this.camT.x - a.x) > 4 || Math.abs(this.camT.z - a.z) > 4) {
+      a.x = this.camT.x; a.z = this.camT.z;
+      this.nodesNear = this.world.nodes.filter((n) => this.near(n.x, n.z, 64));
+    }
+    return this.nodesNear;
   }
 
   /** Map a screen-space stick vector (x right, y down) to a world direction. */
@@ -367,7 +433,7 @@ export class Scene {
       const d = Math.hypot(p[0] - sx, p[1] - sy) - (v.extra === 'gorb_mother' ? 40 : 0);
       if (d < bd) { bd = d; best = { type: v.kind === 'p' ? 'player' : v.kind === 'm' ? 'monster' : v.kind === 'c' ? 'cache' : 'ent', id: v.id, v }; }
     }
-    for (const n of this.world.nodes) {
+    for (const n of this.nearNodes()) {
       if (this.nodesDown.has(n.id)) continue;
       if (!this.near(n.x, n.z, 40)) continue;
       const p = this.project(n.x, this.world.heightAt(n.x, n.z) + 0.4, n.z);
@@ -445,7 +511,13 @@ export class Scene {
     // ── the sun's shadow pass ──
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const sx0 = this.camT.x + fx * 8, sz0 = this.camT.z + fz * 8;
-    if (this.shadows) {
+    this.frameN++;
+    const redrawShadow = this.shadowDirty || this.shadowEvery <= 1 || this.frameN % this.shadowEvery === 0;
+    if (this.shadows && !redrawShadow && this.r.shadow) {
+      // reuse last frame's shadow map: the sun box only moves in 1/8 m steps
+      this.r.shadowOn = true;
+    } else if (this.shadows) {
+      this.shadowDirty = false;
       const snap = (v) => Math.round(v * 8) / 8;
       const cx = snap(sx0), cz = snap(sz0), cy = H(cx, cz);
       const view = mat4(), proj = mat4();
@@ -470,17 +542,19 @@ export class Scene {
     R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, sunCol: this.env.sun, sun: SUN, fogR: [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc });
     for (const c of this.chunks.values()) {
       if (Math.hypot(c.cx - this.camT.x, c.cz - this.camT.z) > VR + CHUNK) continue;
+      if (!this.inView(c.bx, c.by, c.bz, c.br)) continue;
       R.draw(c.mesh, m);
     }
     for (const h of this.homes.values()) {
-      if (!this.near(h.x, h.z, 75)) continue;
+      if (!this.near(h.x, h.z, 75) || !this.inView(h.x, H(h.x, h.z) + 2, h.z, 7)) continue;
       R.draw(h.mesh, m);
     }
     // resource nodes, each with a glint so it reads apart from scenery
     this.glints.length = 0;
-    for (const n of this.world.nodes) {
-      if (!this.near(n.x, n.z, 60) || this.nodesDown.has(n.id)) continue;
+    for (const n of this.nearNodes()) {
+      if (this.nodesDown.has(n.id)) continue;
       const ny = H(n.x, n.z);
+      if (!this.inView(n.x, ny + 0.5, n.z, 1.5)) continue;
       trs(m, n.x, ny, n.z, n.id, 1);
       R.draw(this.meshes['n_' + n.k], m);
       if (!this.near(n.x, n.z, 36)) continue;
@@ -600,7 +674,9 @@ export class Scene {
     for (const v of this.views.values()) {
       if (!this.near(v.x, v.z, 60)) continue;
       const y = H(v.x, v.z);
-      const flash = now - v.hitT < 110 ? [1, 1, 1, 0.55] : null;
+      // off screen: skip (the shadow pass keeps anything whose shadow may show)
+      if (!shadowPass && v.kind !== 'j' && !this.inView(v.x, y + 1, v.z, v.kind === 'm' ? 2 * scaleOf(v.extra) + 1 : 2)) continue;
+      const flash = now - v.hitT < 110 ? FLASH : null;
       const goneA = v.gone ? Math.max(0, 1 - (now - v.gone) / 500) : 1;
       if (v.kind === 'p') {
         const dead = v.flags & F.DEAD;
@@ -609,17 +685,24 @@ export class Scene {
         const lean = moving ? 0.12 : 0;
         const dash = v.flags & F.DASH ? 0.35 : 0;
         const sw = Math.max(0, 1 - (now - v.swingT) / 260);
-        trs(m, v.x, y + bob, v.z, v.rot, 1, 1, 1, dead ? 1.4 : lean + dash);
+        const wk = M.WEAPON_MESH[v.wk];
+        const ranged = wk === 'wand' || wk === 'staff' || wk === 'crossbow';
+        const pose = ranged ? null : swingPose((now - v.swingT) / SWING_MS);
+        trs(m, v.x, y + bob, v.z, v.rot, 1, 1, 1, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0));
         const body = v.extra === 'hunter' ? this.meshes.hunter : this.meshes.witch;
         const tint = flash || (v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
         R.draw(body, m, tint);
         if (!shadowPass && (v.flags & F.GATHER) && Math.random() < 0.35) this.burst(v.x + Math.sin(v.rot) * 0.7, y + 0.5, v.z + Math.cos(v.rot) * 0.7, 1, [1, 0.95, 0.6], 1.5, 0.6, 0.3, -1, true);
-        const wk = M.WEAPON_MESH[v.wk];
         if (wk && !dead) {
-          const ranged = wk === 'wand' || wk === 'staff' || wk === 'crossbow';
-          attach(wm, m, 0.34, 0.95, 0.12, 0, 1, ranged ? 1.4 - sw * 0.6 : -0.3 - sw * 2.2, ranged ? 0 : sw * 0.5);
-          if (wk === 'crossbow') attach(wm, m, 0.22, 0.95, 0.25, 0, 1, 0, 0);
+          if (wk === 'crossbow') attach(wm, m, 0.22, 0.95, 0.25, 0, 1, -sw * 0.35, 0);
+          else if (ranged) attach(wm, m, 0.34, 0.95, 0.12, 0, 1, 1.4 - sw * 0.6, 0);
+          else attach(wm, m, 0.34, 0.95, 0.12, 0, 1, pose[0], pose[1]);
           R.draw(this.meshes['w_' + wk], wm, flash);
+          // a short bright trail off the blade tip through the slash
+          if (!shadowPass && pose && pose[3] > 0 && this.near(v.x, v.z, 30)) {
+            const tip = transform4(wm, 0, wk === 'saber' ? 0.85 : 0.5, 0);
+            this.particles.push({ x: tip[0], y: tip[1], z: tip[2], vx: 0, vy: 0, vz: 0, life: 0.16, t: 0.16, col: v.extra === 'hunter' ? [0.95, 0.97, 1] : [0.85, 0.6, 1], size: 0.32 * pose[3], g: 0 });
+          }
         }
       } else if (v.kind === 'm') {
         const boss = v.extra === 'gorb_mother';
@@ -677,8 +760,9 @@ export class Scene {
       R.draw(this.meshes.ring, m, [1, 0.3, 0.2, 1], 0.45, 0);
     }
     // gatherable nodes: a soft pulse on the ground in their colour
-    for (const n of this.world.nodes) {
+    for (const n of this.nearNodes()) {
       if (!this.near(n.x, n.z, 30) || this.nodesDown.has(n.id)) continue;
+      if (!this.inView(n.x, H(n.x, n.z), n.z, 1.5)) continue;
       const c = NODE_GLINT[n.k] || [1, 1, 1];
       const ph = (this.time * 0.6 + n.id * 0.37) % 1;
       trs(m, n.x, H(n.x, n.z) + 0.05, n.z, 0, 0.7 + ph * 0.7);
@@ -749,10 +833,12 @@ export class Scene {
   drawParticles(dt) {
     let n = 0;
     const out = this.pt;
-    const keep = [];
-    for (const p of this.particles) {
+    const ps = this.particles;
+    let w = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
       p.t -= dt;
-      if (p.t <= 0) continue;
+      if (p.t <= 0 || n >= 2040) continue;
       p.vy -= p.g * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.vx *= 0.96; p.vz *= 0.96;
@@ -765,12 +851,11 @@ export class Scene {
       const sz = p.size * (0.6 + a * 0.6);
       out[o + 7] = p.star ? -sz * 1.6 : sz;
       n++;
-      keep.push(p);
-      if (n >= 2040) break;
+      ps[w++] = p;
     }
-    this.particles = keep;
+    ps.length = w;
     const gl = this.glints;
-    for (let i = 0; i + 8 <= gl.length && n < 2048; i += 8, n++) out.set(gl.slice(i, i + 8), n * 8);
+    for (let i = 0; i + 8 <= gl.length && n < 2048; i += 8, n++) for (let j = 0; j < 8; j++) out[n * 8 + j] = gl[i + j];
     this.r.points(out, n, this.h * this.dpr * 1.6);
     this.r.opaque();
   }
