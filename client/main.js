@@ -6,9 +6,11 @@ import { Scene } from './render/scene.js';
 import { Hud } from './ui/hud.js';
 import { Tutorial } from './ui/tutorial.js';
 import { Sheets } from './ui/sheets.js';
+import { Chat } from './ui/chat.js';
 import { Input } from './input.js';
 import { LocalTransport } from './net/local.js';
 import { SocketTransport } from './net/socket.js';
+import { cleanPlayer } from '../shared/player.js';
 import { buildWorld } from '../shared/world.js';
 import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
 import { QUALITY, ITEMS, RESOURCES, DECOR, itemName, gearStats } from '../shared/data/items.js';
@@ -38,8 +40,11 @@ class App {
     this.lastLevel = null;
     /** automatic render scale (Sharpness: Auto), 0.55..1 */
     this.dynRes = 1;
+    /** is the founding form open for a server-side name? */
+    this.founding = false;
     this.perf = { ema: 0, slowFor: 0, fastFor: 0 };
     this.sheets = new Sheets(this);
+    this.chat = new Chat(this);
     this.tut = new Tutorial();
     this.applySettings();
   }
@@ -48,27 +53,56 @@ class App {
     const params = new URLSearchParams(location.search);
     let url = params.get('server');
     if (!url && !params.has('offline')) url = await probeServer();
-    const begin = (founding) => {
-      this.transport = url ? new SocketTransport(url, founding) : new LocalTransport(founding);
-      this.transport.onMessage((m) => this.onMsg(m));
-      this.loop();
-    };
-    const hasHouse = url ? !!SocketTransport.token() : LocalTransport.hasSave();
-    $('boot-msg').textContent = url ? 'Connecting to the shard…' : 'Raising the valley…';
-    if (hasHouse) begin(null);
-    else {
-      $('boot').classList.add('gone');
-      this.sheets.founding((f) => { $('boot').classList.remove('gone'); begin(f); });
-    }
     this.wireButtons();
     registerSW();
+    const boot = (show) => $('boot').classList.toggle('gone', !show);
+
+    let player = cleanPlayer(store.get('player'));
+    if (!player) {
+      boot(false);
+      player = await this.sheets.login(url ? 'server' : 'local');
+      store.set('player', player);
+      boot(true);
+    }
+    this.player = player;
+    if (!url) LocalTransport.claim(player);
+
+    const found = () => new Promise((done) => {
+      boot(false);
+      this.sheets.founding((f) => { boot(true); done(f); });
+    });
+    // offline we know whether this name has a House; a server tells us
+    const fresh = !!url && store.get('fresh') === player;
+    const founding = fresh || (!url && !LocalTransport.hasSave(player)) ? await found() : null;
+
+    $('boot-msg').textContent = url ? 'Connecting to the shard…' : 'Raising the valley…';
+    this.askFounding = found;
+    this.transport = url ? new SocketTransport(url, founding, player, fresh) : new LocalTransport(founding, player);
+    this.transport.onMessage((m) => this.onMsg(m));
+    this.loop();
+  }
+
+  switchPlayer() {
+    this.transport?.save();
+    store.del('player');
+    location.reload();
+  }
+
+  /** Take a save file's House onto this device and play it. */
+  loadSave(player, save) {
+    // the running valley must not write over what we are about to load
+    if (this.transport) this.transport.save = () => {};
+    if (!LocalTransport.writeSave(player, save)) return false;
+    store.set('player', player);
+    location.reload();
+    return true;
   }
 
   applySettings() {
     const s = this.settings;
     document.body.classList.toggle('lefty', s.hand === 'left');
     setSound(s.sound);
-    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; }
+    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; }
     if (s.res !== 'auto') this.dynRes = 1;
     if (this.hud) this.hud.settings = s;
     this.resize();
@@ -82,8 +116,8 @@ class App {
   }
 
   resetHouse() {
-    if (this.transport?.mode === 'local') { LocalTransport.wipe(); this.transport.save = () => {}; }
-    else store.del('token');
+    if (this.transport?.mode === 'local') { this.transport.save = () => {}; LocalTransport.wipe(this.player); }
+    else { store.set('fresh', this.player); store.del('token'); }
     location.reload();
   }
 
@@ -114,9 +148,25 @@ class App {
       case 'town': this.scene?.setTown(m.homes, this.houseId); break;
       case 'snap': this.onSnap(m); break;
       case 'reply': { const r = this.pending.get(m.id); if (r) { this.pending.delete(m.id); r(m.res); } break; }
-      case 'net': this.hud?.toast(m.status === 'reconnecting' ? 'Connection lost. Reconnecting… your heir lingers a few seconds.' : 'Connected', 'warn'); break;
-      case 'err': this.hud?.toast(m.msg || 'Server error', 'warn'); break;
+      case 'net':
+        if (m.status === 'replaced') this.sheets.replaced();
+        else this.hud?.toast(m.status === 'reconnecting' ? 'Connection lost. Reconnecting… your heir lingers a few seconds.' : 'Connected', 'warn');
+        break;
+      case 'err':
+        if (m.found) this.onNeedHouse();
+        else if (this.hud) this.hud.toast(m.msg || 'Server error', 'warn');
+        else $('boot-msg').textContent = m.msg || 'Server error';
+        break;
     }
+  }
+
+  /** A name new to this server: found its House. */
+  async onNeedHouse() {
+    if (this.founding) return;
+    this.founding = true;
+    const f = await this.askFounding();
+    this.founding = false;
+    /** @type {any} */ (this.transport).found(f);
   }
 
   onWelcome(m) {
@@ -131,6 +181,7 @@ class App {
       this.scene.shadows = !!this.settings.shadows;
       this.scene.lite = this.settings.fx === 'lite';
       this.scene.shadowEvery = this.settings.fps >= 60 ? 2 : 1;
+      this.scene.r.wind = this.settings.wind === false ? 0 : 1;
       this.hud = new Hud(this.scene, this.settings);
       this.input = new Input($('gl'), $('stick'));
       this.input.onTap = (x, y) => this.onTap(x, y);
@@ -234,13 +285,20 @@ class App {
       case 'chest': {
         sfx('shrine'); this.tut.note('lair');
         const res = Object.entries(ev.res || {}).map(([k, n]) => `${n} ${RESOURCES[k]?.name.toLowerCase() || k}`).join(', ');
-        hud.splash({ title: ev.lair, sub: 'Lair cleared', icon: 'crown', color: '#ffd36a', big: true, lines: [`+${ev.gold} gold${res ? ' · ' + esc(res) : ''}`, ev.item ? `<em style="color:${QUALITY[ev.item.q].color}">${QUALITY[ev.item.q].name} ${esc(itemName(ev.item))}</em>` : ''] });
+        hud.splash({ title: ev.lair, sub: ev.delve ? 'Delve cleared' : 'Lair cleared', icon: 'crown', color: '#ffd36a', big: true, lines: [`+${ev.gold} gold${res ? ' · ' + esc(res) : ''}`, ev.item ? `<em style="color:${QUALITY[ev.item.q].color}">${QUALITY[ev.item.q].name} ${esc(itemName(ev.item))}</em>` : ''] });
         break;
       }
       case 'discover': sfx('loot'); this.tut.note('discover'); break;
+      case 'delve': {
+        sfx('raid'); this.pred = null;
+        hud.splash({ title: ev.name, sub: 'You go below', icon: 'skull', color: ev.kind === 'glade' ? '#8fffc0' : '#c9a6ff', big: true, lines: [`Level ${ev.lvl} · it collapses in ${Math.ceil(ev.left / 60)} min`, 'Find the keeper. The portal takes you home.'] });
+        break;
+      }
       case 'lair': hud.toast(ev.keeper ? `${ev.keeper} rises!` : `Wave ${ev.wave} of ${ev.of}`, 'warn'); sc.onEvent({ e: 'fx', k: 'rouse', x: ev.x, z: ev.z, r: 4 }); sfx('raid'); break;
       case 'toast': hud.toast(ev.msg, ev.kind); break;
-      case 'feed': hud.feed(ev.msg, ev.kind); if (ev.kind === 'witch' || ev.kind === 'hunter') sfx('shrine'); break;
+      case 'chat': this.chat.onChat(ev); break;
+      case 'affinity': sfx('level'); hud.toast('You may choose a calling: tap the gold button', 'good', 'star'); break;
+      case 'feed': hud.feed(ev.msg, ev.kind); if (ev.kind === 'witch' || ev.kind === 'hunter') sfx('shrine'); if (ev.kind === 'delve') this.chat.system(ev.msg); break;
       case 'epitaph': this.sheets.death(ev.record, ev.next); break;
       case 'newheir': this.lastLevel = null;
         hud.splash({ title: ev.name, sub: 'The line continues', icon: 'crown', color: this.faction === 'witch' ? '#b88cff' : '#ff9a52', big: true, lines: ['takes up the name'] }); this.pred = null; break;
@@ -260,6 +318,8 @@ class App {
         if (ev.k === 'dodge' && ev.id === this.you) sfx('dodge');
         if (ev.k === 'death' && Math.hypot(ev.x - me.x, ev.z - me.z) < 20) sfx('death');
         if (ev.k === 'gathered' && Math.hypot(ev.x - me.x, ev.z - me.z) < 3) sfx('loot');
+        if ((ev.k === 'pack' || ev.k === 'bear') && ev.id === this.you) sfx('summon');
+        if (ev.k === 'portal') sfx('portal');
         sc.onEvent(ev);
         break;
       default: sc.onEvent(ev);
@@ -370,7 +430,8 @@ class App {
     else if (k === 'm') this.sheets.map();
     else if (k === 'g') this.ctxAction();
     else if (k === 'e') this.sheets.toggle('quests');
-    else if (k === 'escape') { this.sheets.close(); if (this.sheets.modalOpen !== 'death' && this.sheets.modalOpen !== 'founding') this.sheets.closeModal(); }
+    else if (k === 'enter' || k === 't') { this.chat.toggle(true); }
+    else if (k === 'escape') { this.sheets.close(); if (!['death', 'founding', 'login', 'replaced'].includes(this.sheets.modalOpen)) this.sheets.closeModal(); }
     else {
       const tabs = { b: 'bag', c: 'craft', h: 'house', p: 'party', l: 'ledger', e: 'quests' };
       if (tabs[k]) this.sheets.toggle(tabs[k]);
@@ -397,6 +458,7 @@ class App {
     tap('btn-draught', () => this.cmd({ c: 'use' }));
     tap('btn-recall', () => this.cmd({ c: 'recall' }));
     tap('btn-boon', () => this.sheets.boons(this.snap?.me.bo));
+    tap('btn-aff', () => this.sheets.affinity());
     tap('btn-ctx', () => this.ctxAction());
     tap('btn-menu', () => this.sheets.settings());
     tap('btn-full', () => this.fullscreen());
@@ -409,6 +471,8 @@ class App {
   ctxAction() {
     const act = $('btn-ctx').dataset.act || '';
     if (act.startsWith('rouse:')) this.cmd({ c: 'rouse', id: +act.slice(6) });
+    else if (act.startsWith('delve:')) this.cmd({ c: 'delve', id: +act.slice(6) });
+    else if (act === 'dexit') this.cmd({ c: 'delve_exit' });
     else if (act === 'travel') this.sheets.map();
   }
 

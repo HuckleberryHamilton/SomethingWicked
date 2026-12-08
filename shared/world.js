@@ -1,17 +1,23 @@
 // @ts-check
 // Deterministic valley layout. Client and server call buildWorld(seed) and get
 // the same props, resource nodes, monster spawns, towns, landmarks, lairs,
-// camps, waystones and objectives, so only dynamic state goes over the wire.
-import { RNG, fbm, vnoise } from './rng.js';
+// camps, waystones, rivers, bridges, rock blockers, delve sites and
+// objectives, so only dynamic state goes over the wire.
+import { RNG, fbm, vnoise, hash2 } from './rng.js';
 import { VALLEY, TOWN_Z, WITCH, HUNTER } from './constants.js';
 import { zoneAt, levelAt } from './zones.js';
 import { centerX, coreHalf, edges, outside, smooth, LOBES, HINTERLANDS, hinterlandAt, lobeAt } from './shape.js';
 import { LAIR_KINDS } from './data/lairs.js';
+import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, RIVERS, riverZ, bridgeOf } from './regions.js';
 
 /** Winding road from haven to haven, following the valley's spine. */
 export const roadX = (z) => {
-  const calm = smooth(26, 60, Math.abs(Math.abs(z) - TOWN_Z));
-  return centerX(z) + calm * (5 * Math.sin(z * 0.031) + 2.5 * Math.sin(z * 0.013 + 1.3));
+  // straight through the towns, then a long lazy meander with a few tight
+  // bends, never more than about half-way to the walls
+  const calm = smooth(39, 90, Math.abs(Math.abs(z) - TOWN_Z));
+  const wind = 14 * Math.sin(z * 0.0105 + 0.4) + 7 * Math.sin(z * 0.023 + 1.3) + 2.5 * Math.sin(z * 0.061);
+  const lim = coreHalf(z) * 0.5;
+  return centerX(z) + calm * Math.max(-lim, Math.min(lim, wind));
 };
 
 /** Signed side of the valley a faction calls home (−1 witch, +1 hunter). */
@@ -19,15 +25,15 @@ export const sideOf = (f) => (f === WITCH ? -1 : 1);
 
 const cx = (z) => Math.round(centerX(z) * 10) / 10;
 
-export const WARREN = { x: cx(24) - 40, z: 24, r: 9, name: 'The Gorb Warren' };
+export const WARREN = { x: cx(36) - 60, z: 36, r: 9, name: 'The Gorb Warren' };
 
 export const SHRINES = [
-  { id: 0, name: 'Thornwatch', x: cx(-46) - 28, z: -46 },
-  { id: 1, name: 'Ashen Heart', x: cx(-2) + 44, z: -2 },
-  { id: 2, name: 'Moonfall', x: cx(46) + 26, z: 46 },
+  { id: 0, name: 'Thornwatch', x: cx(-69) - 42, z: -69 },
+  { id: 1, name: 'Ashen Heart', x: cx(-3) + 60, z: -3 },
+  { id: 2, name: 'Moonfall', x: cx(69) + 39, z: 69 },
 ];
 
-const BZ = VALLEY.frontierEdge + 12;
+const BZ = VALLEY.frontierEdge + 18;
 export const BASTIONS = [
   { faction: WITCH, name: 'Hollowmere Ward', x: cx(-BZ), z: -BZ },
   { faction: HUNTER, name: 'Gallowford Watchfire', x: cx(BZ), z: BZ },
@@ -39,6 +45,14 @@ export const CAMPS = HINTERLANDS.map((H) => {
   const x = Math.round(centerX(z) + H.side * (coreHalf(z) + lobeAt(H, z) * 0.45));
   return { faction: H.faction, name: H.faction === WITCH ? 'Hagmoss Camp' : 'Reachwatch Camp', x, z, r: 9 };
 });
+
+/** Where the road crosses each river. */
+export const BRIDGES = RIVERS.map((R) => bridgeOf(R, roadX));
+
+/** Water surface height (rivers and marsh pools share one level). */
+export const WATER_Y = -0.55;
+/** Bridge deck height above the water. */
+export const DECK_Y = 0.45;
 
 /** @param {'witch'|'hunter'} f */
 export function townOf(f) {
@@ -71,21 +85,25 @@ export function townOf(f) {
 export function waystones() {
   const out = [];
   const names = {
-    witch: ['Hollowmere Hearth', 'Hollowmere Gate', 'Witchwood Crossing', 'Hagmoss Camp', 'Thornwatch Steps', 'Candlewick Stone'],
-    hunter: ['Gallowford Hearth', 'Gallowford Gate', 'Moorcross', 'Reachwatch Camp', 'Gibbet Steps', 'Tallow Stone'],
+    witch: ['Hollowmere Hearth', 'Hollowmere Gate', 'Witchwood Crossing', 'Hagmoss Camp', 'Thornwatch Steps', 'Candlewick Stone', 'Mirefen Ferry', 'Hollowmere Mill'],
+    hunter: ['Gallowford Hearth', 'Gallowford Gate', 'Moorcross', 'Reachwatch Camp', 'Gibbet Steps', 'Tallow Stone', 'Ironcrag Stair', 'Gallowford Mill'],
   };
   for (const f of /** @type {('witch'|'hunter')[]} */ ([WITCH, HUNTER])) {
     const s = sideOf(f);
     const t = townOf(f);
     const camp = CAMPS.find((c) => c.faction === f);
-    const meadow = LOBES.find((L) => L.side === -s && Math.sign(L.z) === s && !L.faction);
+    const meadow = LOBES.find((L) => L.side === -s && Math.sign(L.z) === s && !L.faction && Math.abs(L.z) > VALLEY.havenEdge);
+    const cove = LOBES.find((L) => Math.sign(L.z) === s && !L.faction && Math.abs(L.z) > VALLEY.frontierEdge && Math.abs(L.z) < VALLEY.havenEdge);
+    const lobePt = (L, k) => ({ x: centerX(L.z) + L.side * (coreHalf(L.z) + L.w * k), z: L.z });
     const pts = [
       { x: t.hearth.x, z: t.hearth.z, hearth: true },
-      { x: roadX(s * 284) + 5, z: s * 284 },
-      { x: roadX(s * 205) - 5, z: s * 205 },
+      { x: roadX(s * 426) + 6, z: s * 426 },
+      { x: roadX(s * 316) - 6, z: s * 316 },
       camp ? { x: camp.x + 1, z: camp.z - 6.5 } : null,
-      { x: roadX(s * 112) + 5, z: s * 112 },
-      meadow ? { x: centerX(meadow.z) + meadow.side * (coreHalf(meadow.z) + meadow.w * 0.35), z: meadow.z } : null,
+      { x: roadX(s * 168) + 6, z: s * 168 },
+      meadow ? lobePt(meadow, 0.35) : null,
+      cove ? lobePt(cove, 0.2) : null,
+      { x: roadX(s * 498) - 7, z: s * 498 },
     ];
     pts.forEach((p, i) => {
       if (!p) return;
@@ -95,35 +113,140 @@ export function waystones() {
   return out;
 }
 
-/** @param {number} seed */
-export function makeHeight(seed) {
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/**
+ * Terrain functions for a seed: ground height (what the terrain mesh shows),
+ * walk height (bridges included), water depth, and biome blend.
+ * @param {number} seed
+ */
+export function makeTerrain(seed) {
   const towns = [townOf(WITCH), townOf(HUNTER)];
+  /** fixed places that must stay dry whatever the seed's pools do */
+  const dry = [...waystones().map((w) => ({ x: w.x, z: w.z, r: 0 })), ...CAMPS.map((c) => ({ x: c.x, z: c.z, r: c.r }))];
+  /** Marsh pools: dark water where the noise dips, inside marsh country. */
+  function poolDepth(x, z, rp) {
+    const wa = rp.a.biome === 'marsh' ? 1 - 2 * rp.t : rp.b.biome === 'marsh' ? 2 * rp.t - 1 : 0;
+    if (wa <= 0) return 0;
+    const n = fbm(x * 0.042, z * 0.042, seed + 21, 2);
+    let d = Math.max(0, Math.min(1, (n - 0.55) / 0.07)) * Math.min(1, wa * 1.6);
+    if (d > 0) for (const s of dry) { const k = Math.hypot(x - s.x, z - s.z) - (s.r || 0); if (k < 10) d *= Math.max(0, (k - 4) / 6); }
+    return d;
+  }
+  /** 0 on dry ground, up to 1 mid-channel. Rivers and pools. */
+  function waterAt(x, z) {
+    if (Math.abs(x) > 1000) return 0;
+    let d = 0;
+    for (const R of RIVERS) {
+      if (Math.abs(z - R.z0) > R.amp + R.amp2 + R.w + 2) continue;
+      const dd = Math.abs(z - riverZ(R, x));
+      if (dd < R.w) d = Math.max(d, 1 - dd / R.w);
+    }
+    if (d < 1) d = Math.max(d, poolDepth(x, z, regionPair(x, z)));
+    return d;
+  }
   /** Ground height. Walls rise outside the outline. */
-  return function heightAt(x, z) {
+  function groundAt(x, z) {
+    // delves live far outside the valley on a flat floor
+    if (Math.abs(x) > 1000) return 0;
     const zi = zoneAt(z);
-    const hl = hinterlandAt(x, z) ? 1.45 : 1;
-    const rough = (zi === 2 ? 1.9 : zi === 1 || zi === 3 ? 1.1 : 0.75) * hl;
+    const rp = regionPair(x, z);
+    const A = BIOMES[rp.a.biome], B = BIOMES[rp.b.biome];
+    const rough = lerp(A.rough, B.rough, rp.t);
+    const hills = lerp(A.hills, B.hills, rp.t);
     let h = (fbm(x * 0.06, z * 0.06, seed, 3) - 0.5) * 2.2 * rough
-      + (fbm(x * 0.021 + 40, z * 0.021, seed + 5, 2) - 0.5) * 5.5 * rough; // long rolling hills
+      + (fbm(x * 0.016 + 40, z * 0.016, seed + 5, 2) - 0.5) * 6 * hills; // long rolling hills
+    // tors and crags: ridged noise makes knuckled hills and saddles
+    const ridgy = (rp.a.biome === 'tors' || rp.a.biome === 'crags' || rp.a.biome === 'ridge' ? 1 - 2 * rp.t : 0) + (rp.b.biome === 'tors' || rp.b.biome === 'crags' || rp.b.biome === 'ridge' ? 2 * rp.t - 1 : 0);
+    if (ridgy > 0) {
+      const rn = 1 - Math.abs(fbm(x * 0.035, z * 0.035, seed + 31, 3) * 2 - 1);
+      h += rn * rn * 7 * Math.min(1, ridgy * 1.5);
+    }
+    if (zi === 2) h += (vnoise(x * 0.25, z * 0.25, seed + 3) - 0.5) * 0.6; // broken ash
+    const flat = lerp(A.flat ?? 1, B.flat ?? 1, rp.t);
+    h *= flat;
+    // dry land never sinks below the water line (a soft floor, so hollows
+    // stay hollows); only rivers and pools, carved below, hold water
+    const floor = WATER_Y + 0.45;
+    if (h < floor + 0.6) h = floor + 0.6 * Math.exp((h - floor - 0.6) / 0.6);
     // flatten the road, the towns and the camps
     const dr = Math.abs(x - roadX(z));
-    if (dr < 4) h *= 0.35 + 0.65 * (dr / 4);
+    if (dr < 5) h *= 0.3 + 0.7 * smooth(0, 5, dr);
     for (const t of towns) {
       const tz = Math.abs(z - t.z), tx = Math.abs(x - t.x);
       if (tz < 30 && tx < 24) h *= 0.25;
-      else if (tz < 34 && tx < 28) h *= 0.25 + 0.75 * Math.max((tz - 30) / 4, (tx - 24) / 4, 0);
+      else if (tz < 36 && tx < 30) h *= 0.25 + 0.75 * Math.max((tz - 30) / 6, (tx - 24) / 6, 0);
     }
     for (const c of CAMPS) {
       const d = Math.hypot(x - c.x, z - c.z);
-      if (d < c.r + 4) h *= 0.3 + 0.7 * Math.max(0, (d - c.r) / 4);
+      if (d < c.r + 5) h *= 0.3 + 0.7 * Math.max(0, (d - c.r) / 5);
     }
     // warren pit
     const wd = Math.hypot(x - WARREN.x, z - WARREN.z);
     if (wd < WARREN.r + 2) h -= 1.4 * (1 - Math.max(0, wd - WARREN.r + 2) / 4);
+    // river channels with sloping banks
+    for (const R of RIVERS) {
+      if (Math.abs(z - R.z0) > R.amp + R.amp2 + R.w + 6) continue;
+      const dd = Math.abs(z - riverZ(R, x));
+      if (dd < R.w + 5) {
+        const k = 1 - smooth(R.w * 0.55, R.w + 5, dd);
+        h = lerp(h, WATER_Y - 0.9 - R.w * 0.08, k);
+      }
+    }
+    // marsh pools
+    const pd = poolDepth(x, z, rp);
+    if (pd > 0) h = lerp(h, WATER_Y - 0.7, Math.min(1, pd * 1.4));
+    else if (rp.a.biome === 'marsh' && rp.t < 0.25) h = Math.min(h, WATER_Y + 0.35 + Math.abs(h) * 0.2);
     // the walls of the valley
     const out = outside(x, z) + 3;
-    if (out > 0) h += Math.pow(out, 1.55) * 0.75 + vnoise(x * 0.3, z * 0.3, seed + 9) * out * 0.5;
+    if (out > 0) {
+      const wallK = rp.a.biome === 'crags' || rp.a.biome === 'tors' || rp.a.biome === 'ridge' ? 1.25 : rp.a.biome === 'marsh' ? 0.8 : 1;
+      h += (Math.pow(out, 1.55) * 0.75 + vnoise(x * 0.3, z * 0.3, seed + 9) * out * 0.5) * wallK;
+    }
     return h;
+  }
+  /** Where feet stand: the ground, or a bridge deck over a river. */
+  function heightAt(x, z) {
+    const g = groundAt(x, z);
+    for (const b of BRIDGES) {
+      if (Math.abs(z - b.z) < b.len / 2 + 0.5 && Math.abs(x - b.x) < 2.4) return Math.max(g, WATER_Y + DECK_Y + 0.25);
+    }
+    return g;
+  }
+  return { groundAt, heightAt, waterAt, poolDepth };
+}
+
+/** Back-compat: the plain height function. */
+export function makeHeight(seed) { return makeTerrain(seed).heightAt; }
+
+/**
+ * Wrap a height function with a tile cache (1 m samples, bilinear), so the
+ * renderer can ask for heights hundreds of times a frame cheaply.
+ * @param {(x:number,z:number)=>number} fn
+ */
+export function cachedHeight(fn) {
+  const T = 16, N = T + 1;
+  /** @type {Map<number, Float32Array>} */
+  const tiles = new Map();
+  const tile = (ti, tj) => {
+    const key = (ti + 4096) * 8192 + (tj + 4096);
+    let a = tiles.get(key);
+    if (a) return a;
+    a = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) a[j * N + i] = fn(ti * T + i, tj * T + j);
+    if (tiles.size > 3000) tiles.clear();
+    tiles.set(key, a);
+    return a;
+  };
+  return (x, z) => {
+    if (Math.abs(x) > 1000) return fn(x, z);
+    const ti = Math.floor(x / T), tj = Math.floor(z / T);
+    const a = tile(ti, tj);
+    const fx = x - ti * T, fz = z - tj * T;
+    const i = Math.min(T - 1, Math.floor(fx)), j = Math.min(T - 1, Math.floor(fz));
+    const u = fx - i, v = fz - j;
+    const h00 = a[j * N + i], h10 = a[j * N + i + 1], h01 = a[(j + 1) * N + i], h11 = a[(j + 1) * N + i + 1];
+    return h00 + (h10 - h00) * u + (h01 - h00) * v + (h00 - h10 - h01 + h11) * u * v;
   };
 }
 
@@ -132,13 +255,43 @@ export const PLOT_W = 6;
 export const PLOT_D = 6;
 
 const LANDMARK_KINDS = [
-  { k: 'tree', n: 16, r: 7, kind: 'Grove', zones: [0, 1, 3, 4], names: ['Hagmoss', 'Elderbark', 'Whispering', 'Oakheart', 'Gloaming', 'Rookwood', 'Thistledown', 'Mossback', 'Owlhollow', 'Greenmantle', 'Yewshade', 'Hazelmere'] },
-  { k: 'ruin', n: 7, r: 6, kind: 'Chapel', zones: [1, 2, 3], names: ['Saint Ivo’s', 'Ashen', 'Forgotten', 'Grey Abbot’s', 'Roofless', 'Bellless', 'Candlemass', 'Pilgrim’s', 'Last Vespers'] },
-  { k: 'bones', n: 11, r: 6, kind: 'Bone Field', zones: [1, 2, 3], names: ['Gnawed', 'Gorbfeast', 'Bleached', 'Picked', 'Rattling', 'Old Battle', 'Crow’s'] },
-  { k: 'crystal', n: 8, r: 5, kind: 'Glimmer', zones: [1, 2, 3], names: ['Moonseep', 'Starfall', 'Pale', 'Shardmouth', 'Witchlight', 'Cold', 'Singing'] },
-  { k: 'menhir', n: 8, r: 5, kind: 'Stones', zones: [0, 1, 2, 3, 4], names: ['Nine Maidens', 'Hob’s', 'Crooked', 'Merry', 'Weeping', 'Hollow', 'Sleeping Giant’s', 'Drover’s', 'Lantern'] },
-  { k: 'mushroom', n: 12, r: 5, kind: 'Fairy Ring', zones: [0, 1, 3, 4], names: ['Puckmoss', 'Dewcap', 'Moonmilk', 'Toadstool', 'Bramblefoot', 'Nettle'] },
+  { k: 'tree', n: 16, r: 7, kind: 'Grove', zones: [0, 1, 3, 4], names: ['Hagmoss', 'Elderbark', 'Whispering', 'Oakheart', 'Gloaming', 'Rookwood', 'Thistledown', 'Mossback', 'Owlhollow', 'Greenmantle', 'Yewshade', 'Hazelmere', 'Hollin', 'Mistletoe', 'Ladysmock', 'Barrowbeech'] },
+  { k: 'ruin', n: 7, r: 6, kind: 'Chapel', zones: [1, 2, 3], names: ['Saint Ivo’s', 'Ashen', 'Forgotten', 'Grey Abbot’s', 'Roofless', 'Bellless', 'Candlemass', 'Pilgrim’s', 'Last Vespers', 'Saint Mab’s', 'Drowned', 'Hollow Saint’s'] },
+  { k: 'bones', n: 11, r: 6, kind: 'Bone Field', zones: [1, 2, 3], names: ['Gnawed', 'Gorbfeast', 'Bleached', 'Picked', 'Rattling', 'Old Battle', 'Crow’s', 'Marrow', 'Knucklebone', 'Jawbone'] },
+  { k: 'crystal', n: 8, r: 5, kind: 'Glimmer', zones: [1, 2, 3], names: ['Moonseep', 'Starfall', 'Pale', 'Shardmouth', 'Witchlight', 'Cold', 'Singing', 'Frostvein', 'Lantern'] },
+  { k: 'menhir', n: 8, r: 5, kind: 'Stones', zones: [0, 1, 2, 3, 4], names: ['Nine Maidens', 'Hob’s', 'Crooked', 'Merry', 'Weeping', 'Hollow', 'Sleeping Giant’s', 'Drover’s', 'Lantern', 'Whistling', 'Fiddler’s', 'Kingstone'] },
+  { k: 'mushroom', n: 12, r: 5, kind: 'Fairy Ring', zones: [0, 1, 3, 4], names: ['Puckmoss', 'Dewcap', 'Moonmilk', 'Toadstool', 'Bramblefoot', 'Nettle', 'Hobnail', 'Brightcap', 'Pixie'] },
+  { k: 'gibbet', n: 3, r: 4, kind: 'Gibbet', zones: [2, 3], names: ['Black Tom’s', 'Creaking', 'Hangman’s', 'Old Meg’s', 'Three-Rope', 'Crowfeast'] },
+  { k: 'well', n: 1, r: 4, kind: 'Well', zones: [0, 1, 3, 4], names: ['Wishing', 'Dry', 'Witch’s', 'Moss', 'Bucketless', 'Old Shepherd’s'] },
 ];
+
+/** Props each biome scatters, by weight. */
+const BIOME_PROPS = {
+  meadow: [['tree', 0.24], ['bush', 0.18], ['flowers', 0.3], ['rock', 0.1], ['grass', 0.18]],
+  farmland: [['wheat', 0.32], ['hedge', 0.12], ['tree', 0.14], ['flowers', 0.1], ['fence', 0.08], ['haystack', 0.06], ['grass', 0.18]],
+  forest: [['tree', 0.52], ['bush', 0.16], ['mushroom', 0.08], ['deadtree', 0.05], ['fern', 0.12], ['rock', 0.07]],
+  pinewood: [['pine', 0.58], ['fern', 0.12], ['rock', 0.1], ['deadtree', 0.06], ['mushroom', 0.04], ['bush', 0.1]],
+  marsh: [['reeds', 0.42], ['deadtree', 0.16], ['bush', 0.1], ['mushroom', 0.08], ['lily', 0.1], ['rock', 0.04], ['grass', 0.1]],
+  tors: [['rock', 0.36], ['heather', 0.2], ['menhir', 0.04], ['bush', 0.12], ['tree', 0.08], ['grass', 0.2]],
+  heath: [['heather', 0.42], ['rock', 0.14], ['deadtree', 0.08], ['bush', 0.12], ['pine', 0.06], ['grass', 0.18]],
+  crags: [['rock', 0.44], ['pine', 0.18], ['heather', 0.12], ['deadtree', 0.08], ['bush', 0.06], ['grass', 0.12]],
+  ashen: [['deadtree', 0.3], ['rock', 0.22], ['ruin', 0.12], ['bones', 0.18], ['crystal', 0.06], ['ember', 0.12]],
+  ridge: [['rock', 0.4], ['deadtree', 0.2], ['bones', 0.14], ['crystal', 0.06], ['ember', 0.2]],
+  hollows: [['tree', 0.26], ['mushroom', 0.2], ['bigshroom', 0.08], ['rock', 0.12], ['bush', 0.14], ['crystal', 0.06], ['fern', 0.14]],
+  reach: [['heather', 0.3], ['pine', 0.18], ['rock', 0.18], ['deadtree', 0.1], ['bush', 0.12], ['grass', 0.12]],
+};
+/** How thickly a biome is dressed (relative). */
+const BIOME_DENSITY = { meadow: 0.8, farmland: 0.9, forest: 1.9, pinewood: 1.8, marsh: 1.1, tors: 0.9, heath: 0.9, crags: 0.9, ashen: 0.8, ridge: 0.8, hollows: 1.4, reach: 1.0 };
+
+/** Monsters that favour a biome, swapped in for a share of the band's spawns. */
+const BIOME_MONSTERS = {
+  forest: 'thornling', pinewood: 'thornling', hollows: 'thornling',
+  marsh: 'bog_wisp',
+  ridge: 'skeleton', ashen: 'skeleton',
+  crags: 'ashwolf', heath: 'ashwolf',
+};
+/** Weakest level each biome monster appears at. */
+const BIOME_MONSTER_MIN = { thornling: 4, bog_wisp: 7, skeleton: 14, ashwolf: 4 };
 
 /**
  * Points sampled uniformly over the valley's area, between |z| aMin and aMax
@@ -156,27 +309,36 @@ function samplePoint(rng, aMin, aMax, inset, side = 0) {
   return { x: (l + r) / 2, z };
 }
 
+/** Blocker cells for quick lookups (16 m). */
+const BCELL = 16;
+const bkey = (x, z) => (Math.floor(x / BCELL) + 256) * 4096 + (Math.floor(z / BCELL) + 2048);
+
 /** @param {number} seed */
 export function buildWorld(seed) {
   const rng = new RNG(seed);
-  const heightAt = makeHeight(seed);
+  const terrain = makeTerrain(seed);
+  const { groundAt, waterAt } = terrain;
+  const heightAt = terrain.heightAt;
   const towns = { witch: townOf(WITCH), hunter: townOf(HUNTER) };
   const ways = waystones();
 
   /** @type {{x:number,z:number,r:number}[]} */
   const keepOut = [];
-  for (const t of Object.values(towns)) keepOut.push({ x: t.x, z: t.z, r: 27 });
-  for (const s of SHRINES) keepOut.push({ x: s.x, z: s.z, r: 7 });
-  for (const b of BASTIONS) keepOut.push({ x: b.x, z: b.z, r: 7 });
-  for (const c of CAMPS) keepOut.push({ x: c.x, z: c.z, r: c.r + 2 });
-  for (const w of ways) keepOut.push({ x: w.x, z: w.z, r: 3 });
+  for (const t of Object.values(towns)) keepOut.push({ x: t.x, z: t.z, r: 34 });
+  for (const s of SHRINES) keepOut.push({ x: s.x, z: s.z, r: 8 });
+  for (const b of BASTIONS) keepOut.push({ x: b.x, z: b.z, r: 8 });
+  for (const c of CAMPS) keepOut.push({ x: c.x, z: c.z, r: c.r + 3 });
+  for (const w of ways) keepOut.push({ x: w.x, z: w.z, r: 3.5 });
+  for (const b of BRIDGES) keepOut.push({ x: b.x, z: b.z, r: b.len / 2 + 2 });
   keepOut.push({ x: WARREN.x, z: WARREN.z, r: WARREN.r + 1 });
   const blocked = (x, z, pad = 0) => {
     if (Math.abs(x - roadX(z)) < 2.6 + pad) return true;
     for (const k of keepOut) if (Math.abs(z - k.z) < k.r + pad && Math.hypot(x - k.x, z - k.z) < k.r + pad) return true;
     return false;
   };
+  const wet = (x, z) => waterAt(x, z) > 0.02;
   const H = VALLEY.half;
+  const HE = VALLEY.havenEdge, FE = VALLEY.frontierEdge;
 
   // ── lairs ─────────────────────────────────────────────────────────
   /** @type {{id:number,kind:string,name:string,x:number,z:number,r:number,lvl:number,faction:string,where:string}[]} */
@@ -192,30 +354,111 @@ export function buildWorld(seed) {
   };
   const placeLair = (f, where, kinds) => {
     const s = sideOf(f);
-    for (let t = 0; t < 400; t++) {
+    for (let t = 0; t < 600; t++) {
       let p;
-      if (where === 'haven') p = samplePoint(rng, VALLEY.havenEdge + 18, H - 20, 14, s);
-      else p = samplePoint(rng, VALLEY.frontierEdge + 16, VALLEY.havenEdge - 16, 14, s);
+      if (where === 'haven') p = samplePoint(rng, HE + 20, H - 30, 16, s);
+      else p = samplePoint(rng, FE + 20, HE - 20, 16, s);
       const z = p.z, x = p.x;
       const hl = hinterlandAt(x, z);
       if (where === 'hinterland' && hl !== f) continue;
       if (where === 'frontier' && hl) continue;
-      if (blocked(x, z, 12)) continue;
-      if (lairs.some((l) => Math.hypot(l.x - x, l.z - z) < 50)) continue;
+      if (blocked(x, z, 12) || wet(x, z)) continue;
+      if (lairs.some((l) => Math.hypot(l.x - x, l.z - z) < 60)) continue;
       const lvl = Math.max(3, Math.min(17, Math.round(levelAt(z)) + 2));
       const ok = kinds.filter((k) => (LAIR_KINDS[k].minLvl || 0) <= lvl);
       const kind = ok[lairs.filter((l) => l.faction === f).length % ok.length];
       const lair = { id: lairs.length, kind, name: lairName(kind), x: Math.round(x), z: Math.round(z), r: 8, lvl, faction: f, where };
       lairs.push(lair);
-      keepOut.push({ x: lair.x, z: lair.z, r: lair.r + 2 });
+      keepOut.push({ x: lair.x, z: lair.z, r: lair.r + 3 });
       return;
     }
   };
   for (const f of [WITCH, HUNTER]) {
-    for (let i = 0; i < 3; i++) placeLair(f, 'haven', ['nest', 'den']);
-    for (let i = 0; i < 4; i++) placeLair(f, 'hinterland', ['circle', 'barrow', 'den']);
-    for (let i = 0; i < 2; i++) placeLair(f, 'frontier', ['circle', 'nest', 'den']);
+    for (let i = 0; i < 4; i++) placeLair(f, 'haven', ['nest', 'den']);
+    for (let i = 0; i < 6; i++) placeLair(f, 'hinterland', ['circle', 'barrow', 'den']);
+    for (let i = 0; i < 4; i++) placeLair(f, 'frontier', ['circle', 'nest', 'den']);
   }
+
+  // ── delve sites: where caves, crypts and glades can open ─────────
+  /** @type {{id:number,x:number,z:number,side:number}[]} */
+  const delveSites = [];
+  const addSites = (n, aMin, aMax, side) => {
+    let placed = 0;
+    for (let t = 0; t < n * 60 && placed < n; t++) {
+      const p = samplePoint(rng, aMin, aMax, 12, side);
+      if (blocked(p.x, p.z, 10) || wet(p.x, p.z)) continue;
+      if (delveSites.some((d) => Math.hypot(d.x - p.x, d.z - p.z) < 45)) continue;
+      if (lairs.some((l) => Math.hypot(l.x - p.x, l.z - p.z) < 25)) continue;
+      delveSites.push({ id: delveSites.length, x: Math.round(p.x), z: Math.round(p.z), side });
+      keepOut.push({ x: p.x, z: p.z, r: 6 });
+      placed++;
+    }
+  };
+  for (const s of [-1, 1]) { addSites(5, HE - 120, HE + 60, s); addSites(8, FE + 15, HE - 100, s); }
+  addSites(6, 0, FE - 12, 0);
+
+  // ── rock blockers: outcrops and spires that shape the fights ─────
+  /** @type {{x:number,z:number,r:number,k:string,s:number,rot:number}[]} */
+  const blockers = [];
+  const BLOCK_RATE = { tors: 0.9, crags: 1.1, ridge: 1.2, ashen: 0.3, heath: 0.25, forest: 0.12, pinewood: 0.15, hollows: 0.25, reach: 0.4, meadow: 0.06, farmland: 0.03, marsh: 0.04 };
+  for (let i = 0; i < 2600 && blockers.length < 520; i++) {
+    const { x, z } = samplePoint(rng, -H + 30, H - 30, 9);
+    const rp = regionPair(x, z);
+    const rate = BLOCK_RATE[rp.a.biome] ?? 0.1;
+    if (!rng.chance(rate)) continue;
+    if (blocked(x, z, 6) || wet(x, z) || waterAt(x + 4, z) > 0 || waterAt(x - 4, z) > 0) continue;
+    if (lairs.some((l) => Math.hypot(l.x - x, l.z - z) < l.r + 6)) continue;
+    if (delveSites.some((d) => Math.hypot(d.x - x, d.z - z) < 10)) continue;
+    const big = rp.a.biome === 'crags' || rp.a.biome === 'ridge' || rp.a.biome === 'tors';
+    const r = big ? rng.range(1.6, 3.4) : rng.range(1.1, 2.0);
+    if (blockers.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + r + 3.2)) continue;
+    const k = rp.a.biome === 'ridge' || (rp.a.biome === 'crags' && rng.chance(0.45)) ? 'spire' : rp.a.biome === 'forest' || rp.a.biome === 'hollows' ? 'oak' : rp.a.biome === 'pinewood' ? 'bigpine' : 'outcrop';
+    blockers.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, r: Math.round(r * 10) / 10, k, s: rng.range(0.85, 1.25), rot: rng.range(0, 6.28) });
+    keepOut.push({ x, z, r: r + 1 });
+  }
+  /** @type {Map<number, any[]>} */
+  const bgrid = new Map();
+  // each rock goes in only the cells its circle (plus a body's width) touches
+  for (const b of blockers) {
+    const R = b.r + 1.5;
+    for (let cx = Math.floor((b.x - R) / BCELL); cx <= Math.floor((b.x + R) / BCELL); cx++) {
+      for (let cz = Math.floor((b.z - R) / BCELL); cz <= Math.floor((b.z + R) / BCELL); cz++) {
+        const k = (cx + 256) * 4096 + (cz + 2048);
+        let a = bgrid.get(k);
+        if (!a) bgrid.set(k, (a = []));
+        a.push(b);
+      }
+    }
+  }
+  /**
+   * Push a circle of radius r at (x, z) out of any blocker. With the step it
+   * just took (mx, mz), the push also slides it along the rock's face, so
+   * walking straight at a spire walks you around it instead of stopping you.
+   * Returns [x, z], or null when nothing was in the way.
+   */
+  const pushOut = (x, z, r = 0.5, mx = 0, mz = 0) => {
+    const a = bgrid.get(bkey(x, z));
+    if (!a) return null;
+    let moved = false;
+    for (const b of a) {
+      const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz), min = b.r + r;
+      if (d >= min) continue;
+      const nx = d < 0.001 ? 1 : dx / d, nz = d < 0.001 ? 0 : dz / d;
+      x = b.x + nx * min; z = b.z + nz * min;
+      const step = Math.hypot(mx, mz);
+      if (step > 1e-4) {
+        // tangent that agrees with the motion (ties break the same way every time)
+        let tx = -nz, tz = nx;
+        if (tx * mx + tz * mz < 0 || (Math.abs(tx * mx + tz * mz) < 1e-6 && hash2(Math.round(b.x), Math.round(b.z), 7) < 0.5)) { tx = -tx; tz = -tz; }
+        x += tx * step * 0.8; z += tz * step * 0.8;
+        // and stay on the outside of the curve
+        const ex = x - b.x, ez = z - b.z, e = Math.hypot(ex, ez) || 1;
+        if (e < min) { x = b.x + (ex / e) * min; z = b.z + (ez / e) * min; }
+      }
+      moved = true;
+    }
+    return moved ? [x, z] : null;
+  };
 
   // ── landmarks: named places worth walking to ─────────────────────
   /** @type {{id:number,x:number,z:number,name:string,k:string}[]} */
@@ -223,52 +466,81 @@ export function buildWorld(seed) {
   /** @type {{k:string,x:number,z:number,s:number,r:number}[]} */
   const props = [];
   const used = new Map();
-  for (let i = 0; i < 72; i++) {
+  for (let i = 0; i < 136; i++) {
     const def = LANDMARK_KINDS[i % LANDMARK_KINDS.length];
-    for (let tries = 0; tries < 40; tries++) {
-      const { x, z } = samplePoint(rng, -H + 24, H - 24, def.r + 6);
-      if (!def.zones.includes(zoneAt(z)) || blocked(x, z, def.r + 2)) continue;
-      if (landmarks.some((l) => Math.abs(l.z - z) < 34 && Math.hypot(l.x - x, l.z - z) < 34)) continue;
+    for (let tries = 0; tries < 50; tries++) {
+      const { x, z } = samplePoint(rng, -H + 30, H - 30, def.r + 6);
+      if (!def.zones.includes(zoneAt(z)) || blocked(x, z, def.r + 2) || wet(x, z)) continue;
+      if (landmarks.some((l) => Math.abs(l.z - z) < 36 && Math.hypot(l.x - x, l.z - z) < 36)) continue;
       const pool = def.names.filter((n) => !used.has(n + def.kind));
       const prefix = pool.length ? rng.pick(pool) : rng.pick(def.names);
       used.set(prefix + def.kind, 1);
       const name = def.kind === 'Glimmer' ? `${prefix} Glimmer` : def.kind === 'Stones' ? `${prefix} Stones` : `${prefix} ${def.kind}`;
       landmarks.push({ id: landmarks.length, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, name, k: def.k });
       keepOut.push({ x, z, r: def.r });
+      if (def.k === 'gibbet' || def.k === 'well') props.push({ k: def.k, x, z, s: 1, r: rng.range(0, 6.28) });
+      const kind = def.k === 'gibbet' ? 'bones' : def.k === 'well' ? 'flowers' : def.k;
       for (let j = 0; j < def.n; j++) {
         const a = rng.range(0, Math.PI * 2), d = def.k === 'mushroom' ? def.r * rng.range(0.8, 1) : rng.range(def.r * 0.3, def.r);
-        props.push({ k: def.k, x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, s: rng.range(0.9, 1.5), r: a });
+        props.push({ k: kind, x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, s: rng.range(0.9, 1.5), r: a });
       }
       break;
     }
   }
 
-  // ── decorative props ──────────────────────────────────────────────
-  const propAt = (x, z, edge) => {
-    const zi = zoneAt(z);
-    const hl = hinterlandAt(x, z);
-    const r = rng.next();
-    let k;
-    if (zi === 2) k = r < 0.35 ? 'deadtree' : r < 0.6 ? 'rock' : r < 0.75 ? 'ruin' : r < 0.9 ? 'bones' : 'crystal';
-    else if (hl) k = r < 0.38 ? (zi === 1 ? 'pine' : 'tree') : r < 0.5 ? 'mushroom' : r < 0.66 ? 'rock' : r < 0.8 ? 'bush' : r < 0.9 ? 'deadtree' : 'crystal';
-    else if (zi === 0 || zi === 4) k = r < 0.45 ? 'tree' : r < 0.62 ? 'bush' : r < 0.85 ? 'flowers' : 'rock';
-    else k = r < 0.5 ? (zi === 1 ? 'pine' : 'tree') : r < 0.62 ? 'deadtree' : r < 0.8 ? 'rock' : r < 0.92 ? 'bush' : 'mushroom';
-    props.push({ k, x, z, s: rng.range(0.75, 1.35) * (edge ? 1.25 : 1), r: rng.range(0, Math.PI * 2) });
+  // ── decorative props, dressed by biome ────────────────────────────
+  const pickProp = (biome) => {
+    const table = BIOME_PROPS[biome] || BIOME_PROPS.meadow;
+    let r = rng.next(), k = table[0][0];
+    for (const [name, w] of table) { if (r < w) { k = name; break; } r -= w; }
+    return k;
   };
-  // the open valley
-  for (let i = 0; i < 9000 && props.length < 6200; i++) {
+  // forests grow in clumps: a few seeds, each with a crowd around it
+  for (let i = 0; i < 32000 && props.length < 21000; i++) {
     const { x, z } = samplePoint(rng, -H + 2, H - 2, 2);
     if (blocked(x, z, 1)) continue;
-    propAt(x, z, false);
+    const rp = regionPair(x, z);
+    const biome = rp.t > 0.35 && rng.chance(rp.t) ? rp.b.biome : rp.a.biome;
+    const dens = BIOME_DENSITY[biome] ?? 1;
+    if (!rng.chance(Math.min(1, dens * 0.5))) continue;
+    const w = waterAt(x, z);
+    let k = pickProp(biome);
+    if (w > 0.05) { if (biome === 'marsh' && w < 0.7 && rng.chance(0.5)) k = rng.chance(0.6) ? 'reeds' : 'lily'; else continue; }
+    if ((k === 'reeds' || k === 'lily') && w <= 0.05 && biome !== 'marsh') k = 'grass';
+    props.push({ k, x, z, s: rng.range(0.75, 1.35), r: rng.range(0, Math.PI * 2) });
+    // clumps
+    if ((k === 'tree' || k === 'pine') && rng.chance(0.55)) {
+      for (let j = 0; j < 3; j++) {
+        const a = rng.range(0, 6.28), d = rng.range(1.8, 3.6);
+        const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+        if (!blocked(px, pz, 1) && !wet(px, pz)) props.push({ k, x: px, z: pz, s: rng.range(0.7, 1.2), r: rng.range(0, 6.28) });
+      }
+    }
+  }
+  // reeds along every river bank
+  for (const R of RIVERS) {
+    for (let x = -VALLEY.maxX; x < VALLEY.maxX; x += 1.3) {
+      const zc = riverZ(R, x);
+      if (outside(x, zc) > -1) continue;
+      for (const sgn of [-1, 1]) {
+        if (!rng.chance(0.55)) continue;
+        const z = zc + sgn * (R.w + rng.range(-0.6, 1.6));
+        if (blocked(x, z, 0.5)) continue;
+        props.push({ k: rng.chance(0.75) ? 'reeds' : 'bush', x: x + rng.range(-0.5, 0.5), z, s: rng.range(0.8, 1.3), r: rng.range(0, 6.28) });
+      }
+    }
   }
   // a thick fringe along the walls
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 4200; i++) {
     const z = rng.range(-H + 4, H - 4);
     const [l, r] = edges(z);
     const side = rng.chance(0.5) ? -1 : 1;
     const x = side < 0 ? l + rng.range(-5, 6) : r + rng.range(-6, 5);
-    if (blocked(x, z, 1)) continue;
-    propAt(x, z, true);
+    if (blocked(x, z, 1) || wet(x, z)) continue;
+    const biome = regionPair(x, z).a.biome;
+    let k = pickProp(biome);
+    if (k === 'grass' || k === 'flowers' || k === 'wheat' || k === 'fence' || k === 'lily' || k === 'reeds') k = biome === 'ashen' || biome === 'ridge' ? 'rock' : biome === 'pinewood' || biome === 'crags' ? 'pine' : 'tree';
+    props.push({ k, x, z, s: rng.range(0.75, 1.35) * 1.25, r: rng.range(0, Math.PI * 2) });
   }
   // a ring of standing stones around the warren, with an opening facing east
   for (let a = 0; a < 18; a++) {
@@ -287,19 +559,24 @@ export function buildWorld(seed) {
         const p = samplePoint(rng, zMin, zMax, 4, side);
         const x = p.x, z = p.z;
         if (only && only(x, z, side) === false) continue;
-        if (blocked(x, z, 1.5)) continue;
+        if (blocked(x, z, 1.5) || wet(x, z) || pushOut(x, z, 1.5)) continue;
         if (nodes.some((n) => Math.abs(n.z - z) < 6 && Math.hypot(n.x - x, n.z - z) < 6)) continue;
-        nodes.push({ id: nodes.length, k: rng.pick(kinds), x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+        // biomes lean their nodes: timber in the woods, ore in the crags, herbs in the fen
+        const b = regionPair(x, z).a.biome;
+        let k = rng.pick(kinds);
+        if ((b === 'forest' || b === 'pinewood') && rng.chance(0.35)) k = 'timber';
+        else if ((b === 'crags' || b === 'tors' || b === 'ridge') && rng.chance(0.35)) k = kinds.includes('moonshard') && rng.chance(0.3) ? 'moonshard' : 'ore';
+        else if ((b === 'marsh' || b === 'hollows') && rng.chance(0.35)) k = 'herb';
+        nodes.push({ id: nodes.length, k, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
         placed++;
       }
     }
   };
-  const HE = VALLEY.havenEdge, FE = VALLEY.frontierEdge;
-  addNodes(70, HE + 2, H - 6, ['timber', 'timber', 'stone', 'herb', 'herb', 'ore']);
-  addNodes(110, FE + 2, HE - 2, ['timber', 'stone', 'herb', 'ore', 'ore']);
+  addNodes(150, HE + 2, H - 8, ['timber', 'timber', 'stone', 'herb', 'herb', 'ore']);
+  addNodes(240, FE + 2, HE - 2, ['timber', 'stone', 'herb', 'ore', 'ore']);
   // hinterlands are rich: extra herbs, ore and a little moonshard
-  addNodes(26, FE + 8, HE - 8, ['herb', 'ore', 'moonshard', 'timber'], (x, z, side) => hinterlandAt(x, z) === (side < 0 ? WITCH : HUNTER));
-  addNodes(30, 4, FE - 2, ['ore', 'moonshard', 'moonshard', 'herb', 'stone']);
+  addNodes(58, FE + 8, HE - 8, ['herb', 'ore', 'moonshard', 'timber'], (x, z, side) => hinterlandAt(x, z) === (side < 0 ? WITCH : HUNTER));
+  addNodes(66, 4, FE - 2, ['ore', 'moonshard', 'moonshard', 'herb', 'stone']);
 
   // ── monster spawns ────────────────────────────────────────────────
   /** @type {{id:number,type:string,x:number,z:number,lvl:number,n:number}[]} */
@@ -311,8 +588,8 @@ export function buildWorld(seed) {
         const p = samplePoint(rng, zMin, zMax, 5, oneSide ? 0 : side);
         const x = p.x, z = p.z;
         if (only && !only(x, z)) continue;
-        if (blocked(x, z, 3)) continue;
-        if (spawns.some((s) => Math.abs(s.z - z) < 11 && Math.hypot(s.x - x, s.z - z) < 11)) continue;
+        if (blocked(x, z, 3) || pushOut(x, z, 2)) continue;
+        if (spawns.some((s) => Math.abs(s.z - z) < 12 && Math.hypot(s.x - x, s.z - z) < 12)) continue;
         const roll = rng.next();
         let acc = 0, pick = table[0];
         for (const row of table) {
@@ -321,48 +598,58 @@ export function buildWorld(seed) {
         }
         const bonus = hinterlandAt(x, z) ? 1 : 0;
         const lvl = Math.max(1, Math.min(25, Math.round(levelAt(z) + bonus + rng.range(-0.8, 0.8))));
-        spawns.push({ id: spawns.length, type: pick.t, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, lvl, n: rng.int(pick.n[0], pick.n[1]) });
+        let type = pick.t, n = rng.int(pick.n[0], pick.n[1]);
+        // the land's own creatures take a share of the spawns
+        const fav = BIOME_MONSTERS[regionPair(x, z).a.biome];
+        if (fav && lvl >= (BIOME_MONSTER_MIN[fav] || 1) && rng.chance(0.35)) { type = fav; n = fav === 'skeleton' ? rng.int(2, 3) : rng.int(1, 2); }
+        spawns.push({ id: spawns.length, type, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, lvl, n });
         placed++;
       }
     }
   };
   // haven: soft country behind the towns, sharper toward the frontier
-  addSpawns(20, 332, H - 6, [{ t: 'gorblet', w: 1, n: [1, 2] }]);
-  addSpawns(30, HE + 3, 332, [
+  addSpawns(44, 498, H - 8, [{ t: 'gorblet', w: 1, n: [1, 2] }]);
+  addSpawns(66, HE + 3, 498, [
     { t: 'gorblet', w: 0.4, n: [1, 2] },
     { t: 'gorb', w: 0.3, n: [1, 1] },
     { t: 'ashwolf', w: 0.3, n: [1, 2] },
   ]);
   // frontier, back half
-  addSpawns(46, 160, HE - 3, [
+  addSpawns(100, 240, HE - 3, [
     { t: 'gorb', w: 0.45, n: [1, 2] },
     { t: 'ashwolf', w: 0.35, n: [2, 3] },
     { t: 'gorb_shaman', w: 0.2, n: [1, 1] },
   ]);
   // frontier, front half: brutes start showing up
-  addSpawns(42, FE + 3, 160, [
+  addSpawns(92, FE + 3, 240, [
     { t: 'gorb', w: 0.32, n: [1, 2] },
     { t: 'ashwolf', w: 0.25, n: [2, 3] },
     { t: 'gorb_shaman', w: 0.25, n: [1, 1] },
     { t: 'gorb_brute', w: 0.18, n: [1, 1] },
   ]);
   // contested middle, one pass across the whole band
-  addSpawns(40, -FE + 4, FE - 4, [
+  addSpawns(86, -FE + 4, FE - 4, [
     { t: 'gorb_brute', w: 0.28, n: [1, 1] },
     { t: 'barrow_wight', w: 0.27, n: [1, 2] },
     { t: 'gorb', w: 0.25, n: [2, 3] },
     { t: 'gorb_shaman', w: 0.2, n: [1, 2] },
   ], true);
 
-  // named regions for the map
-  const regions = LOBES.map((L) => {
-    const x = centerX(L.z) + L.side * (coreHalf(L.z) + L.w * 0.55);
-    return { name: L.name, x: Math.round(x), z: L.z, faction: L.faction || null };
-  });
+  // named regions for the map and the area banner
+  const regions = [
+    ...REGIONS.map((r) => ({ id: r.id, name: r.name, x: Math.round(r.x), z: Math.round(r.z), faction: null, biome: r.biome, side: r.side })),
+    ...HINTERLANDS.map((L) => {
+      const x = centerX(L.z) + L.side * (coreHalf(L.z) + L.w * 0.55);
+      const R = HINTER_REGIONS[/** @type {'witch'|'hunter'} */ (L.faction)];
+      return { id: R.id, name: R.name, x: Math.round(x), z: L.z, faction: L.faction || null, biome: R.biome, side: L.faction };
+    }),
+  ];
 
   return {
     seed,
     heightAt,
+    groundAt,
+    waterAt,
     props,
     nodes,
     spawns,
@@ -375,5 +662,12 @@ export function buildWorld(seed) {
     camps: CAMPS,
     ways,
     regions,
+    rivers: RIVERS,
+    bridges: BRIDGES,
+    blockers,
+    pushOut,
+    delveSites,
   };
 }
+
+void hash2;

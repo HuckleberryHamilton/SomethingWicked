@@ -1,4 +1,4 @@
-# Design: SomethingWicked (as built, prototype 0.2)
+# Design: Something Wicked (as built, prototype 0.3)
 
 ## Pillars
 
@@ -6,21 +6,21 @@
 2. **The story is the score.** There is no rank #1. Each heir gets an auto-written epitaph and the season names honors. "Died atop a pile of 16" is the trophy.
 3. **Danger is geography.** Five bands, mirrored. You can level a long way without seeing an enemy player, and you always know what a death would cost where you stand.
 4. **One thumb.** Portrait, everything touchable in the bottom third, autobattle doing the busywork so the skill is positioning, timing and knowing when to leave.
-5. **Micro.** About 100 players per shard, a ~160 KB client, seasons measured in hours rather than years.
+5. **Micro.** About 100 players per shard, a ~230 KB client (gzipped), seasons measured in hours rather than years.
 6. **Room to grow without a knife at your back.** Half of the valley is warded ground: havens and hinterlands, with lairs, errands and places to find. PvP is a choice you walk toward.
 
 ## The valley
 
-The valley runs from the Witch haven (south) to the Hunter haven (north), 840 m long. Your camera always looks toward the enemy, so "up the screen" is "toward danger" for both factions.
+The valley runs from the Witch haven (south) to the Hunter haven (north), 1260 m long. Your camera always looks toward the enemy, so "up the screen" is "toward danger" for both factions.
 
-Its outline is an **asymmetric pill** (`shared/shape.js`): rounded ends, a meandering spine, a narrow contested waist (about 135 m) and wide havens (about 180 m). Side lobes break the symmetry; the two big ones are the **Hinterlands**: *The Hagmoss Hollows* off the Witch frontier (west) and *The Gallow Reach* off the Hunter frontier (east). Smaller bulges (*Candlewick Meadow*, *Tallow Downs*, *The Ashfold*, *Gorbmouth*) give each band its own shape. The walkable area is about 150,000 m², four times the 0.1 corridor.
+Its outline is an **asymmetric pill** (`shared/shape.js`): rounded ends, a meandering spine, a narrow contested waist (about 200 m) and wide havens (about 270 m). Side lobes break the symmetry; the two big ones are the **Hinterlands**: *The Hagmoss Hollows* off the Witch frontier (west) and *The Gallow Reach* off the Hunter frontier (east). Smaller bulges (*Candlewick Meadow*, *Tallow Downs*, *The Ashfold*, *Gorbmouth*, *Mirefen Cove*, *Ironcrag Cove*) give each band its own shape. The walkable area is about 350,000 m², 2.3 times 0.2's valley.
 
 | Band (relative to you) | Monster level | PvP | If you die here |
 |---|---|---|---|
-| Your Haven (150 m deep) | 1-6 | No | **Sheltered.** Knocked out, wake at the hearth, nothing lost. |
+| Your Haven (225 m deep) | 1-6 | No | **Sheltered.** Knocked out, wake at the hearth, nothing lost. |
 | Your Hinterland | 8-16 | No (warded: enemies cannot enter) | **Fallen, not slain.** Bag drops; heir wakes wounded. |
-| Your Frontier (195 m) | 7-15 | Yes (enemies trespass) | **Fallen, not slain.** Bag drops as a lootable cache; heir wakes wounded (-20% health, 60 s). |
-| Contested (150 m) | 16-25 | Yes | **Death is final.** The heir's ledger closes; the next heir is raised. |
+| Your Frontier (293 m) | 7-15 | Yes (enemies trespass) | **Fallen, not slain.** Bag drops as a lootable cache; heir wakes wounded (-20% health, 60 s). |
+| Contested (224 m) | 16-25 | Yes | **Death is final.** The heir's ledger closes; the next heir is raised. |
 | Enemy Frontier | 7-15 | Yes, and their Bastion shoots you | **Death is final.** |
 | Enemy Haven / Hinterland | - | - | **Warded.** You cannot enter; you slide along the ward line. |
 
@@ -29,7 +29,40 @@ Its outline is an **asymmetric pill** (`shared/shape.js`): rounded ends, a meand
 - **Banking:** walking into your own Haven, or into your hinterland **camp**, deposits everything you carry (except draughts) into the House stash. What you carry outside is what you can lose.
 - Monsters nobody is near sleep (they skip their AI and quietly reset), so the big valley costs little.
 
-Key places: two towns (16 home plots each, a hearth, a workbench, a memorial obelisk, a notice board), a camp in each hinterland, six waystones per side, a Bastion for each faction at the edge of its frontier, three Shrines spread across the contested waist, the Gorb Warren (raid boss arena) in Gorbmouth, 18 lairs and about 65 named landmarks (groves, chapels, bone fields, glimmers, standing stones, fairy rings).
+Key places: two towns (16 home plots each, a hearth, a workbench, a memorial obelisk, a notice board), a camp in each hinterland, eight waystones per side, a Bastion for each faction at the edge of its frontier, three Shrines spread across the contested waist, the Gorb Warren (raid boss arena) in Gorbmouth, 28 lairs, about a dozen open delves, and about 120 named landmarks (groves, chapels, bone fields, glimmers, standing stones, fairy rings, gibbets, wells).
+
+### Regions, rivers and rocks
+Every stretch of ground belongs to a named region (`shared/regions.js`), each with a biome that sets its ground, props, terrain and the creatures that like it: *Hollowmere*, *Thistle Copse*, *Willowbrook*, *Bramblewood* (thick forest, thornlings), *the Mirefen* and *Rook's Fen* (marsh pools, reeds, bog wisps), *Crookback Tors* (knuckled hills and outcrops), *the Ashen Waste*, *Gallows Ridge* (black spires, restless bones) and *the Emberfield*, *Gibbet Moor* and *Harrow Down* (heather), *Ironcrag Heights* (crags, wolves), *Blackpine Wood*, *Gallowford*, *Millbrook*, *Harrow Orchard*. Borders wander; the air takes the region's tint; walking into a new one slides its name in on the left.
+
+- **Rivers** (the Mire, the Gallowrun and two brooks) cross the valley wall to wall. Anyone can wade, slowly (deeper water is slower); the road crosses each on a plank bridge. Marsh pools wade the same way.
+- **Rock outcrops, spires and great trees** block movement. Walking into one slides you round it, so they make cover and chokepoints without trapping anyone. Tors, crags and the ridge are thick with them; meadows hardly have any.
+- **The road** winds: long lazy meanders and a few tight bends, never more than half-way to the walls.
+
+### Delves
+Caves, crypts, hidden glades and old mines open at delve sites around the valley: about a dozen at once, spread over the havens, frontiers, hinterlands and the contested middle. Each lasts 10-20 minutes, then collapses (anyone inside scrambles out at its mouth), and another opens elsewhere. The feed and chat announce both.
+
+- Walk to the mouth and press **Enter**. Your party shares one instance; a new party gets its own. An instance is a layout built from a seed (`shared/delves.js`): rooms carved from rock, joined by passages (a spanning tree plus one loop), the entrance nearest the bottom and the keeper's hall farthest away. Server and clients build the same walls from a handful of numbers.
+- Every room holds monsters of the kind (wolves and gorbs in caves, bones and wights in crypts, thornlings in glades, gorbs and brutes in mines). The keeper (Ashwolf Matriarch, Barrow King, the Thornmother, Broodkeeper) waits with two guards.
+- The keeper's fall opens the chest: gold, the kind's materials, a guaranteed piece of gear (Fine or better, 35% Rare), half a level of XP and 2 renown. A portal appears in the hall; the one you came in by works all along.
+- Below ground, the rules of the band above hold: a delve in your frontier costs your bag, one in the contested middle costs the heir. No PvP below. An heir saved below wakes at the delve's mouth.
+- Players and monsters find their way through the passages (breadth-first over the tiles; straight lines when the way is clear).
+
+### AP and callings
+Every ability spends **AP** (cost grows with cooldown, 20-45). AP refills over time (faster out of a fight), with every blow you land, and by 25 from a draught. Abilities you cannot afford dim on the arc.
+
+At level 3 every heir chooses a **calling**, open to witches and hunters alike. It brings a passive, two abilities for the arc (the House remembers the slot for the next heir on that path), and boons of its own. It can be changed at home or in camp, for gold.
+
+| Calling | Gift | Abilities (level 3, 8) |
+|---|---|---|
+| **Dark Healer** (buffs and medicine) | Heals and shields 25% stronger; a draught also mends kin within 6 m | Blood Mend (burst + mend over time, party), Dark Covenant (party +20% damage, +15% attack speed, 8 s) |
+| **Warlock** (damage and destruction) | Abilities 12% harder, blasts 15% wider | Doombolt (a slow bolt that bursts), Rain of Cinders (burning ground, 5 s) |
+| **Siren** (illusion and coercion) | Foes that strike you may be beguiled (they forget to fight for 1.2 s) | Mirror Self (illusions draw the foe's eye, then shatter and beguile), Siren's Call (charm a creature to fight for you; a player is beguiled) |
+| **Druid** (the wild at your side) | Wild beasts ignore you until struck; your creatures stay 30% longer | Call the Pack (two spirit wolves), Wild Bear (a guardian that taunts) |
+
+Creatures on a player's side follow them, fight what they fight, are hostile only to the other side where PvP is legal, never hurt kin, and credit their kills to their owner.
+
+### Chat
+Say (everyone within the interest radius, either side), Kin (your whole faction) and Party. Lines are cleaned in the sim (no control or invisible formatting characters, 140 characters) and rate-limited (four at once, one more every 2.5 s, no repeats). A few lines fade in bottom-left; the bubble opens the log. Bot Houses chatter in character, now and then.
 
 ### Camps
 A camp sits in the heart of each hinterland: tents, a fire, a notice board and a waystone. It banks your bag, heals you at haven speed, lets you craft and equip from the stash, and no monster follows you in.

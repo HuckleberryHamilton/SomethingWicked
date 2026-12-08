@@ -4,9 +4,10 @@
 // per device, so a returning player never sees it twice. Tap a hint to skip it.
 import { store } from '../store.js';
 import { hinterlandAt } from '../../shared/shape.js';
+import { AFFINITIES, affinityKeys } from '../../shared/data/progression.js';
 
 /**
- * @typedef {{ id: string, text: string, min?: number, show: (s:any, inv:any, t:Tutorial)=>boolean, done: (s:any, inv:any, t:Tutorial)=>boolean }} Step
+ * @typedef {{ id: string, text: string|((t:Tutorial)=>string), min?: number, show: (s:any, inv:any, t:Tutorial)=>boolean, done: (s:any, inv:any, t:Tutorial)=>boolean }} Step
  */
 
 /** @type {Step[]} */
@@ -35,6 +36,16 @@ const STEPS = [
     show: (s, _i, t) => s.me.rel === 1 && hinterlandAt(s.me.x, s.me.z) === t.faction, done: (s, _i, t) => s.me.rel !== 1 || hinterlandAt(s.me.x, s.me.z) !== t.faction },
   { id: 'contested', text: 'Contested ground. Death here is permanent, so the next heir takes the name. Retreat any time.',
     show: (s) => s.me.rel >= 2, done: (s) => s.me.rel < 2 },
+  { id: 'ap', text: 'Abilities spend AP (the right-hand vial). It refills over time and with every blow you land.',
+    show: (s) => s.me.ap < 40 && s.me.tgt != null, done: (s) => s.me.ap >= 90 },
+  { id: 'calling', text: (t) => `Level 3: choose a calling. ${affinityKeys(t.faction).map((k) => AFFINITIES[k].name).join(', ')}: each adds two abilities and a gift.`,
+    show: (s) => !!s.me.affOffer, done: (s) => !s.me.affOffer },
+  { id: 'delve', text: 'A delve! It opens for a while, then collapses. Go in with the button: rooms of monsters, a keeper, a chest, a portal home.',
+    show: (s) => s.me.dv >= 0, done: (s) => !!s.me.dl || s.me.dv < 0 },
+  { id: 'river', text: 'Wading slows you down. The road crosses every river on a bridge.',
+    show: (s) => !!s.me.wd, done: (s) => !s.me.wd },
+  { id: 'chat', text: 'Tap the bubble bottom-left to talk: Say reaches those near you, Kin your whole side.',
+    show: (_s, _i, t) => t.seen.has('chat-in'), done: (_s, _i, t) => t.seen.has('chat-open') },
 ];
 
 export class Tutorial {
@@ -83,7 +94,7 @@ export class Tutorial {
     const next = STEPS.find((st) => !this.finished.has(st.id) && st.show(s, inv, this));
     if (!next) return;
     this.cur = next;
-    this.el.textContent = next.text;
+    this.el.textContent = typeof next.text === 'function' ? next.text(this) : next.text;
     this.el.hidden = false;
   }
 }

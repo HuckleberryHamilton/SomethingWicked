@@ -79,7 +79,7 @@ export function drawCard(rec) {
   g.fillStyle = P.acc;
   g.font = `700 34px ${serif}`;
   const where = rec.zone != null && rec.status === 'slain' ? ` · ${ZONES[rec.zone].name}` : '';
-  g.fillText(`SomethingWicked${where}`, W / 2, H - 92);
+  g.fillText(`Something Wicked${where}`, W / 2, H - 92);
   return c;
 }
 

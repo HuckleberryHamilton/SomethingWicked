@@ -7,7 +7,9 @@ import { Geo, hex, mix } from './geo.js';
 import * as M from './models.js';
 import { zoneAt } from '../../shared/zones.js';
 import { modelOf, scaleOf } from '../../shared/data/monsters.js';
-import { townOf } from '../../shared/world.js';
+import { townOf, cachedHeight } from '../../shared/world.js';
+import { regionPair, BIOMES } from '../../shared/regions.js';
+import { DELVE_KINDS, DELVE_KIND_LIST, genLayout } from '../../shared/delves.js';
 import { F } from '../../shared/protocol.js';
 
 const CHUNK = 24;
@@ -27,7 +29,7 @@ const FLASH = [1, 1, 1, 0.55];
 const SHADOW_R = 46;
 const SUN = (() => { const v = [-0.45, 0.82, 0.35]; const l = Math.hypot(...v); return new Float32Array(v.map((x) => x / l)); })();
 const FAC_COL = { witch: hex('#a77dff'), hunter: hex('#ff9a4a'), none: hex('#d8d8e0') };
-const PROJ_COL = { hex: hex('#c08cff'), bolt: hex('#e8edf2'), silver: hex('#dfe9ff'), spit: hex('#9cd35a'), drain: hex('#8ff4ff'), bastion: hex('#ffd27a'), leech: hex('#7dffb0'), stake: hex('#fff4d0') };
+const PROJ_COL = { doom: hex('#ff6a2a'), hex: hex('#c08cff'), bolt: hex('#e8edf2'), silver: hex('#dfe9ff'), spit: hex('#9cd35a'), drain: hex('#8ff4ff'), bastion: hex('#ffd27a'), leech: hex('#7dffb0'), stake: hex('#fff4d0') };
 /** Gatherable nodes glint in their resource's colour so they read apart from scenery. */
 export const NODE_GLINT = { timber: [1, 0.78, 0.42], stone: [0.82, 0.9, 1], herb: [0.55, 1, 0.5], ore: [1, 0.58, 0.32], moonshard: [0.62, 0.86, 1] };
 /** Ambient motes by band: pollen at home, embers in the contested middle. */
@@ -55,15 +57,19 @@ export class Scene {
   /** @param {HTMLCanvasElement} canvas @param {any} world */
   constructor(canvas, world) {
     this.r = new Renderer(canvas);
+    // heights are asked for hundreds of times a frame: cache them in tiles
+    world.heightAt = cachedHeight(world.heightAt);
     this.world = world;
-    /** @type {Map<string, {mesh:any, cx:number, cz:number, bx:number, by:number, bz:number, br:number}>} */
+    /** @type {Map<string, {mesh:any, wmesh:any, cx:number, cz:number, bx:number, by:number, bz:number, br:number}>} */
     this.chunks = new Map();
     /** @type {string[]} */
     this.chunkQueue = [];
     this.chunkAt = { x: 1e9, z: 1e9 };
     /** props bucketed by chunk, so a chunk build only touches its own */
     this.propBins = new Map();
-    for (const p of world.props) {
+    // rock blockers are props too; their size is their collision radius
+    const blk = (world.blockers || []).map((b) => ({ k: b.k, x: b.x, z: b.z, s: b.r * b.s, r: b.rot }));
+    for (const p of [...world.props, ...blk]) {
       const k = Math.floor(p.x / CHUNK) + ',' + Math.floor(p.z / CHUNK);
       let a = this.propBins.get(k);
       if (!a) this.propBins.set(k, (a = []));
@@ -84,7 +90,14 @@ export class Scene {
     this.zoom = 1;
     this.yaw = 0.5;
     this.yawTarget = 0.5;
-    this.env = { fog: [...ENV[0].fog], sky: [...ENV[0].sky], sun: [...ENV[0].sun] };
+    this.env = { fog: [...ENV[0].fog], sky: [...ENV[0].sky], sun: [...ENV[0].sun], ground: [0.3, 0.35, 0.25] };
+    this.waterDeep = [0.06, 0.16, 0.2];
+    this.waterShallow = [0.25, 0.42, 0.42];
+    /** @type {any[]} open delves out in the valley */
+    this.delves = [];
+    /** @type {any} the delve we are inside, if any */
+    this.delve = null;
+    this.simTime = 0;
     this.raid = false;
     /** 0 = full day, 1 = deep night (eased) */
     this.night = 0;
@@ -122,11 +135,12 @@ export class Scene {
 
   buildMeshes() {
     const R = this.r, m = this.meshes;
-    const up = (g) => R.mesh(g.data());
+    const up = (g) => R.mesh(g.smooth(0, g.count, 0.8).data());
     m.witch = up(M.witchBody());
     m.hunter = up(M.hunterBody());
     for (const k of ['wand', 'staff', 'sickle', 'crossbow', 'saber']) m['w_' + k] = up(M.weapon(k));
-    for (const k of ['gorblet', 'gorb', 'gorb_shaman', 'gorb_brute', 'ashwolf', 'barrow_wight', 'gorb_mother']) m[k] = up(M.monster(k));
+    for (const k of ['gorblet', 'gorb', 'gorb_shaman', 'gorb_brute', 'ashwolf', 'barrow_wight', 'gorb_mother', 'thornling', 'bog_wisp', 'skeleton', 'bear']) m[k] = up(M.monster(k));
+    for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
     for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard']) m['n_' + k] = up(M.node(k));
     for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame']) m[k] = up(M.simple(k));
   }
@@ -160,7 +174,7 @@ export class Scene {
     this.chunkQueue = want.map((w) => w.k);
     const drop = R + CHUNK * 2;
     for (const [k, c] of this.chunks) {
-      if (Math.hypot(c.cx - x, c.cz - z) > drop) { this.r.free(c.mesh); this.chunks.delete(k); }
+      if (Math.hypot(c.cx - x, c.cz - z) > drop) { this.r.free(c.mesh); this.r.free(c.wmesh); this.chunks.delete(k); }
     }
   }
 
@@ -171,16 +185,17 @@ export class Scene {
       if (this.chunks.has(k)) continue;
       const [i, j] = k.split(',').map(Number);
       const x0 = i * CHUNK, z0 = j * CHUNK;
-      const g = M.buildChunk(this.world, x0, z0, x0 + CHUNK, z0 + CHUNK, this.propBins.get(k) || [], this.extras);
-      const data = g.data();
+      const built = M.buildChunk(this.world, x0, z0, x0 + CHUNK, z0 + CHUNK, this.propBins.get(k) || [], this.extras);
+      const data = built.g.data();
+      const wmesh = built.water ? this.r.mesh(built.water.data()) : null;
       // a bounding sphere for culling (props can overhang the chunk)
       let ax = 1e9, ay = 1e9, az = 1e9, bx = -1e9, by = -1e9, bz = -1e9;
-      for (let i = 0; i < data.length; i += 9) {
+      for (let i = 0; i < data.length; i += 10) {
         const x = data[i], y = data[i + 1], z = data[i + 2];
         if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y; if (z < az) az = z; if (z > bz) bz = z;
       }
       if (ax > bx) { ax = bx = x0; ay = by = 0; az = bz = z0; }
-      this.chunks.set(k, { mesh: this.r.mesh(data), cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2, bx: (ax + bx) / 2, by: (ay + by) / 2, bz: (az + bz) / 2, br: Math.hypot(bx - ax, by - ay, bz - az) / 2 });
+      this.chunks.set(k, { mesh: this.r.mesh(data), wmesh, cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2, bx: (ax + bx) / 2, by: (ay + by) / 2, bz: (az + bz) / 2, br: Math.hypot(bx - ax, by - ay, bz - az) / 2 });
       this.shadowDirty = true;
     }
   }
@@ -244,8 +259,28 @@ export class Scene {
       }
     }
     this.nodesDown = new Set(snap.nodes || []);
+    if (snap.dvs) this.delves = snap.dvs.map((d) => ({ id: d[0], x: d[1], z: d[2], kind: DELVE_KIND_LIST[d[3]], lvl: d[4], closes: d[5], name: d[6] }));
+    this.setDelve(snap.me.dl);
+    this.simTime = snap.time;
     this.objState = snap.obj;
     if (snap.obj) this.raid = snap.obj.se.raid;
+  }
+
+  /** Build (or drop) the inside of the delve we are in. */
+  setDelve(dl) {
+    if (dl && this.delve && this.delve.id === dl.id) { this.delve.info = dl; return; }
+    if (this.delve) { this.r.free(this.delve.mesh); this.delve = null; }
+    if (!dl) return;
+    const K = DELVE_KINDS[dl.kind];
+    const layout = genLayout(dl.seed, dl.kind);
+    const g = M.delveMesh(layout, dl.kind, K, dl.ox, dl.oz);
+    this.delve = {
+      id: dl.id, info: dl, kind: dl.kind, K, layout, mesh: this.r.mesh(g.data()),
+      torches: layout.torches.map((t) => ({ x: dl.ox + t.x, z: dl.oz + t.z })),
+      portals: [{ x: dl.ox + layout.start.x, z: dl.oz + layout.start.z, hall: false }, { x: dl.ox + layout.hall.x, z: dl.oz + layout.hall.z, hall: true }],
+      fog: hex(K.look.fog), light: K.look.light,
+    };
+    this.shadowDirty = true;
   }
 
   /** Cosmetic reactions to sim events. */
@@ -309,6 +344,24 @@ export class Scene {
       case 'chest': this.burst(ev.x, y + 0.8, ev.z, 90, [1, 0.85, 0.35], 8, 1.6, 1.2, -4); this.burst(ev.x, y + 1, ev.z, 30, [1, 0.95, 0.7], 4, 2, 1.5, -3, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 6, t0: T, life: 1.2, col: hex('#ffe27a') }); this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 1.6, t0: T, life: 1.6, col: hex('#ffe27a') }); break;
       case 'waystone': this.burst(ev.x, y + 3, ev.z, 40, [0.7, 0.85, 1], 4, 1.4, 0.6, -2); break;
       case 'enrage': this.burst(ev.x, y + 1, ev.z, 30, [1, 0.3, 0.2], 6, 0.8, 0.8); break;
+      case 'mend': this.burst(ev.x, y + 1, ev.z, 26, [1, 0.35, 0.45], 3, 1.1, 0.6, -2); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.2, t0: T, life: 0.7, col: hex('#ff6f8a') }); break;
+      case 'covenant': this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.9, t0: T, life: 1.1, col: hex('#c04a6a') }); this.burst(ev.x, y + 0.6, ev.z, 20, [0.8, 0.2, 0.35], 3, 1.0, 0.5, -3, true); break;
+      case 'doom': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.55, col: hex('#ff6a2a') }); this.burst(ev.x, y + 0.6, ev.z, 50, [1, 0.45, 0.15], 9, 0.8, ev.r * 0.7); this.burst(ev.x, y + 0.8, ev.z, 20, [0.3, 0.1, 0.3], 5, 1.0, ev.r * 0.5); this.shake = Math.max(this.shake, 0.25); break;
+      case 'purify': this.burst(ev.x, y + 1, ev.z, 26, [1, 0.9, 0.55], 3, 1.1, 0.6, -2); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.2, t0: T, life: 0.7, col: hex('#ffe08a') }); break;
+      case 'sanctify': this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.9, t0: T, life: 1.1, col: hex('#e8c35a') }); this.burst(ev.x, y + 0.6, ev.z, 20, [1, 0.85, 0.45], 3, 1.0, 0.5, -3, true); break;
+      case 'challenge': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.7, col: hex('#d9dde8') }); break;
+      case 'judgement': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: hex('#fff2c0') }); this.burst(ev.x, y + 0.3, ev.z, 30, [1, 0.95, 0.7], 6, 0.6, ev.r); break;
+      case 'writ': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.8, col: hex('#ff7a5c') }); this.burst(ev.x, y + 0.3, ev.z, 24, [0.75, 0.75, 0.82], 4, 0.7, ev.r); break;
+      case 'reveal': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.9, col: hex('#ff7a5c') }); this.burst(ev.x, y + 1.6, ev.z, 20, [1, 0.5, 0.35], 4, 0.9, 1, -1, true); break;
+      case 'mirror': this.burst(ev.x, y + 1, ev.z, 30, [0.55, 0.85, 1], 4, 0.8, 0.9, -1, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 0.6, col: hex('#7fd8ff') }); break;
+      case 'shatter': this.burst(ev.x, y + 1, ev.z, 36, [0.7, 0.9, 1], 6, 0.6, 0.5, 2, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3.2, t0: T, life: 0.5, col: hex('#b8ecff') }); break;
+      case 'charm': this.burst(ev.x, y + 1.6, ev.z, 24, [0.5, 1, 0.75], 3, 1.0, 0.5, -2, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 1.6, t0: T, life: 0.8, col: hex('#7fffc0') }); break;
+      case 'charmend': this.burst(ev.x, y + 1.4, ev.z, 14, [0.9, 0.5, 0.6], 3, 0.6, 0.4); break;
+      case 'beguile': this.burst(ev.x, y + 1.9, ev.z, 10, [1, 0.7, 1], 2, 0.9, 0.3, -1, true); break;
+      case 'fade': this.burst(ev.x, y + 0.8, ev.z, 18, [0.6, 0.85, 1], 2.5, 0.8, 0.5, -2); break;
+      case 'pack': case 'bear': this.burst(ev.x, y + 0.5, ev.z, 30, [0.55, 1, 0.6], 4, 1.0, 1.2, -2, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.6, t0: T, life: 0.7, col: hex('#8fe07a') }); break;
+      case 'affinity': this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 1.2, t0: T, life: 1.6, col: hex('#e8c35a') }); this.burst(ev.x, y + 0.5, ev.z, 50, [1, 0.85, 0.5], 5, 1.4, 1, -4, true); break;
+      case 'portal': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 1.4, col: hex('#9fd0ff') }); this.burst(ev.x, y + 0.6, ev.z, 60, [0.6, 0.8, 1], 5, 1.5, 1.6, -3, true); break;
     }
     void v;
   }
@@ -425,7 +478,7 @@ export class Scene {
   pick(sx, sy, radiusPx = 38) {
     let best = null, bd = radiusPx;
     for (const v of this.views.values()) {
-      if (v.gone || v.kind === 'j' || v.kind === 't') continue;
+      if (v.gone || v.kind === 'j' || v.kind === 't' || v.kind === 'z') continue;
       if (v.id === this.selfId) continue;
       const h = v.kind === 'm' ? (0.8 + (v.extra === 'gorb_mother' ? 2 : modelOf(v.extra) === 'gorb_brute' ? 0.8 : 0)) * scaleOf(v.extra) : 0.9;
       const p = this.project(v.x, this.world.heightAt(v.x, v.z) + h, v.z);
@@ -498,8 +551,19 @@ export class Scene {
     const zi = zoneAt(this.camT.z);
     let tgt = this.raid && zi >= 1 && zi <= 3 ? { fog: mix(ENV[zi].fog, RAID.fog, 0.6), sky: mix(ENV[zi].sky, RAID.sky, 0.5), sun: mix(ENV[zi].sun, RAID.sun, 0.5) } : ENV[zi];
     if (night > 0.01) tgt = { fog: mix(tgt.fog, NIGHT.fog, 0.8 * night), sky: mix(tgt.sky, NIGHT.sky, 0.75 * night), sun: mix(tgt.sun, NIGHT.sun, 0.85 * night).map((v) => v * (1 - 0.45 * night)) };
-    const k = Math.min(1, dt * 1.5);
+    // below ground: the dark, a cold or warm cast by kind, and only torches
+    if (this.delve) tgt = { fog: this.delve.fog, sky: mix(this.delve.fog, [0.35, 0.33, 0.42], 0.6), sun: mix([0.12, 0.12, 0.16], this.delve.light, 0.25) };
+    // each region leans the air its own way: mist in the fen, ash in the waste
+    const rp = regionPair(this.camT.x, this.camT.z);
+    const bf = BIOMES[rp.a.biome].fog;
+    if (bf && night < 0.9 && !this.delve) tgt = { ...tgt, fog: mix(tgt.fog, hex(bf), 0.4 * (1 - rp.t) * (1 - night)) };
+    const ground = this.delve ? mix(this.delve.fog, hex(this.delve.K.look.floor), 0.5) : mix(tgt.fog, hex(BIOMES[rp.a.biome].ground), 0.55).map((v) => v * (0.75 - 0.35 * night));
+    const k = this.delve ? Math.min(1, dt * 4) : Math.min(1, dt * 1.5);
     for (const key of ['fog', 'sky', 'sun']) for (let i = 0; i < 3; i++) this.env[key][i] += (tgt[key][i] - this.env[key][i]) * k;
+    for (let i = 0; i < 3; i++) this.env.ground[i] += (ground[i] - this.env.ground[i]) * k;
+    const marsh = rp.a.biome === 'marsh' ? 1 : 0;
+    this.waterDeep = mix(mix([0.06, 0.16, 0.2], [0.1, 0.12, 0.06], marsh), this.env.fog, 0.15).map((v) => v * (1 - 0.5 * night));
+    this.waterShallow = mix(mix([0.25, 0.42, 0.42], [0.32, 0.34, 0.2], marsh), this.env.fog, 0.2).map((v) => v * (1 - 0.5 * night));
 
     const R = this.r;
     R.drawCalls = 0;
@@ -513,7 +577,8 @@ export class Scene {
     const sx0 = this.camT.x + fx * 8, sz0 = this.camT.z + fz * 8;
     this.frameN++;
     const redrawShadow = this.shadowDirty || this.shadowEvery <= 1 || this.frameN % this.shadowEvery === 0;
-    if (this.shadows && !redrawShadow && this.r.shadow) {
+    if (this.delve) R.noShadow();
+    else if (this.shadows && !redrawShadow && this.r.shadow) {
       // reuse last frame's shadow map: the sun box only moves in 1/8 m steps
       this.r.shadowOn = true;
     } else if (this.shadows) {
@@ -539,19 +604,23 @@ export class Scene {
     // ── lights: the four that matter most near the camera ──
     this.pickLights(night);
 
-    R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, sunCol: this.env.sun, sun: SUN, fogR: [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc });
-    for (const c of this.chunks.values()) {
+    R.time = this.time;
+    R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, ground: this.env.ground, sunCol: this.env.sun, sun: SUN, fogR: this.delve ? [this.camDist * 0.7, this.camDist * 1.7] : [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc, expo: 1.0 - 0.08 * night });
+    const waters = [];
+    if (this.delve) R.draw(this.delve.mesh, m);
+    else for (const c of this.chunks.values()) {
       if (Math.hypot(c.cx - this.camT.x, c.cz - this.camT.z) > VR + CHUNK) continue;
       if (!this.inView(c.bx, c.by, c.bz, c.br)) continue;
       R.draw(c.mesh, m);
+      if (c.wmesh) waters.push(c.wmesh);
     }
     for (const h of this.homes.values()) {
-      if (!this.near(h.x, h.z, 75) || !this.inView(h.x, H(h.x, h.z) + 2, h.z, 7)) continue;
+      if (this.delve || !this.near(h.x, h.z, 75) || !this.inView(h.x, H(h.x, h.z) + 2, h.z, 7)) continue;
       R.draw(h.mesh, m);
     }
     // resource nodes, each with a glint so it reads apart from scenery
     this.glints.length = 0;
-    for (const n of this.nearNodes()) {
+    for (const n of this.delve ? [] : this.nearNodes()) {
       if (this.nodesDown.has(n.id)) continue;
       const ny = H(n.x, n.z);
       if (!this.inView(n.x, ny + 0.5, n.z, 1.5)) continue;
@@ -567,9 +636,12 @@ export class Scene {
         this.particles.push({ x: n.x + Math.cos(a) * rr, y: ny + 0.2 + Math.random() * 0.5, z: n.z + Math.sin(a) * rr, vx: 0, vy: 0.5 + Math.random() * 0.5, vz: 0, life: 1.3, t: 1.3, col: c, size: 0.45 + Math.random() * 0.25, g: 0, star: true });
       }
     }
-    if (!this.lite) this.ambient(dt, night);
-    this.drawObjectives(m);
+    if (!this.lite) this.ambient(dt, this.delve ? 0 : night);
+    if (this.delve) this.drawDelve(m, dt);
+    else this.drawObjectives(m);
     this.drawEntities(m, now);
+    // water after the bodies, so anyone wading is half under it
+    R.drawWater(waters, this.waterDeep, this.waterShallow);
     this.drawTransparent(m, now, dt);
     this.drawParticles(dt);
     this.buildSomeChunks(this.chunks.size < 6 ? 30 : 5);
@@ -577,6 +649,14 @@ export class Scene {
 
   /** Drifting motes around the camera: pollen by day, fireflies by night, embers in the middle. */
   ambient(dt, night) {
+    if (this.delve) {
+      // dust hanging in the lamplight
+      if (Math.random() < dt * 4 && this.particles.length < 1700) {
+        const x = this.camT.x + (Math.random() - 0.5) * 26, z = this.camT.z + (Math.random() - 0.3) * 26;
+        this.particles.push({ x, y: 0.3 + Math.random() * 2, z, vx: (Math.random() - 0.5) * 0.2, vy: 0.05, vz: (Math.random() - 0.5) * 0.2, life: 5, t: 5, col: this.delve.light, size: 0.14, g: 0, a: 0.5, tw: Math.random() * 6 });
+      }
+      return;
+    }
     const zi = zoneAt(this.camT.z);
     const rate = (night > 0.3 ? 9 : 5) * dt;
     const n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
@@ -599,7 +679,20 @@ export class Scene {
       if (gain <= 0.01 || !this.near(x, z, 60)) return;
       cands.push({ x, y: H(x, z) + y, z, r, c: col.map((v) => v * gain), d: Math.hypot(x - this.camT.x, z - this.camT.z) - r });
     };
+    if (this.delve) {
+      // below: every torch, your own lantern, and the portals
+      const D = this.delve;
+      for (const t of D.torches) add(t.x, t.z, 1.6, 9, D.light, 1.25 * (0.85 + 0.15 * Math.sin(T * 11 + t.x)));
+      const self = this.selfId != null ? this.views.get(this.selfId) : null;
+      if (self) add(self.x, self.z, 2.2, 10, [1, 0.85, 0.6], 0.9);
+      for (const p of D.portals) if (!p.hall || D.info.cleared) add(p.x, p.z, 1.2, 8, [0.6, 0.75, 1], 1.1);
+      cands.sort((a, b) => a.d - b.d);
+      this.pl.fill(0); this.pc.fill(0);
+      for (let i = 0; i < 4 && i < cands.length; i++) { const L = cands[i]; this.pl.set([L.x, L.y, L.z, L.r], i * 4); this.pc.set(L.c, i * 3); }
+      return;
+    }
     for (const f of ['witch', 'hunter']) { const t = this.world.towns[f]; add(t.hearth.x, t.hearth.z, 1.2, 10 + 8 * night, FIRE, (0.35 + 1.1 * night) * flick); }
+    for (const d of this.delves) add(d.x, d.z, 1.4, 7, d.kind === 'glade' ? [0.5, 1, 0.75] : [0.75, 0.6, 1], 0.2 + 0.7 * night);
     for (const c of this.world.camps) add(c.x, c.z, 1.1, 9 + 7 * night, FIRE, (0.3 + 1.0 * night) * flick);
     const self = this.selfId != null ? this.views.get(this.selfId) : null;
     if (self) add(self.x, self.z, 2.2, 11, [1, 0.82, 0.55], 0.85 * night);
@@ -618,9 +711,41 @@ export class Scene {
     }
   }
 
+  /** Below ground: torch flames, portal swirls, dust in the lamplight. */
+  drawDelve(m, dt) {
+    const D = this.delve, R = this.r, T = this.time;
+    for (const t of D.torches) {
+      if (!this.near(t.x, t.z, 40)) continue;
+      trs(m, t.x, 1.55, t.z, T * 2, 0.32, 0.32 + Math.sin(T * 13 + t.x) * 0.05, 0.32);
+      R.draw(this.meshes.flame, m, null, 1, 0.25);
+      if (Math.random() < 0.25) this.burst(t.x, 1.8, t.z, 1, D.light, 0.8, 0.8, 0.1, -1.5);
+    }
+    for (const p of D.portals) {
+      const on = !p.hall || D.info.cleared;
+      if (!on || !this.near(p.x, p.z, 40)) continue;
+      trs(m, p.x, 1.0 + Math.sin(T * 2) * 0.1, p.z, T * 1.5, 0.7, 1.3, 0.7);
+      R.draw(this.meshes.shrineCrystal, m, [0.55, 0.75, 1, 0.6], 1, 0.3);
+      if (Math.random() < dt * 30) {
+        const a = Math.random() * 6.28, r = 1.6;
+        this.particles.push({ x: p.x + Math.cos(a) * r, y: 0.2, z: p.z + Math.sin(a) * r, vx: -Math.cos(a) * 0.9, vy: 1.2, vz: -Math.sin(a) * 0.9, life: 1.2, t: 1.2, col: [0.6, 0.8, 1], size: 0.35, g: 0, star: Math.random() < 0.3 });
+      }
+    }
+  }
+
   drawObjectives(m) {
     const R = this.r, H = this.world.heightAt, T = this.time;
     const o = this.objState;
+    // delve mouths: a dark way down, a soft glow to find it by
+    for (const d of this.delves) {
+      if (!this.near(d.x, d.z, 70)) continue;
+      const y = H(d.x, d.z);
+      if (!this.inView(d.x, y + 1.5, d.z, 4)) continue;
+      trs(m, d.x, y, d.z, this.faction === 'hunter' ? Math.PI : 0, 1);
+      R.draw(this.meshes['dm_' + d.kind], m);
+      const col = d.kind === 'glade' ? [0.5, 1, 0.75] : d.kind === 'crypt' ? [0.6, 0.75, 1] : [1, 0.7, 0.45];
+      if (Math.random() < 0.3) this.burst(d.x + (Math.random() - 0.5) * 2, y + 0.4, d.z + 0.6, 1, col, 0.6, 1.4, 0.4, -1, Math.random() < 0.4);
+      this.glints.push(d.x, y + 3.6 + Math.sin(T * 2 + d.id) * 0.15, d.z, col[0], col[1], col[2], 0.85, -(1.1 + 0.3 * Math.sin(T * 4 + d.id)));
+    }
     this.world.shrines.forEach((s, i) => {
       if (!this.near(s.x, s.z, 60)) return;
       const st = o?.sh?.[i];
@@ -712,8 +837,11 @@ export class Scene {
         const s = goneA * scaleOf(v.extra);
         trs(m, v.x, y - (1 - goneA) * 0.6, v.z, v.rot, s, s * (2 - squash), s, wind ? -0.15 : 0);
         const elite = scaleOf(v.extra) > 1;
-        const tint = flash || (v.flags & F.ENRAGED ? [1, 0.2, 0.15, 0.25] : v.flags & F.ROOTED ? [0.3, 0.8, 0.3, 0.3] : elite ? [0.9, 0.55, 0.15, 0.16] : null);
+        const ally = v.flags & F.ALLY;
+        const spirit = v.extra === 'spirit_wolf' || v.extra === 'illusion_w' || v.extra === 'illusion_h';
+        const tint = flash || (spirit ? [0.55, 0.85, 1, 0.42 + 0.08 * Math.sin(T * 6 + v.id)] : ally ? [0.4, 1, 0.75, 0.22] : v.flags & F.BEGUILED ? [1, 0.6, 1, 0.3] : v.flags & F.ENRAGED ? [1, 0.2, 0.15, 0.25] : v.flags & F.ROOTED ? [0.3, 0.8, 0.3, 0.3] : elite && !ally ? [0.9, 0.55, 0.15, 0.16] : null);
         R.draw(this.meshes[modelOf(v.extra)] || this.meshes.gorb, m, tint);
+        if (!shadowPass && spirit && Math.random() < 0.2) this.burst(v.x, y + 0.6, v.z, 1, [0.6, 0.85, 1], 0.6, 0.7, 0.4, -1, true);
         if (!shadowPass && elite && Math.random() < 0.15) this.burst(v.x, y + 1.6 * scaleOf(v.extra), v.z, 1, [1, 0.6, 0.2], 1, 1, 1, -1);
         if (!shadowPass && boss && Math.random() < 0.2) this.burst(v.x, y + 4, v.z, 1, [0.5, 0.9, 0.3], 1, 1.4, 2.5, -1);
       } else if (v.kind === 'c') {
@@ -731,9 +859,19 @@ export class Scene {
   drawTransparent(m, now, dt) {
     const R = this.r, H = this.world.heightAt, T = this.time;
     R.transparent(false);
+    // burning ground
+    for (const v of this.views.values()) {
+      if (v.kind !== 'z' || !this.near(v.x, v.z, 50)) continue;
+      const r = v.hp || 3;
+      trs(m, v.x, H(v.x, v.z) + 0.1, v.z, 0, r);
+      R.draw(this.meshes.disc, m, [1, 0.35, 0.1, 1], 0.2 + 0.08 * Math.sin(T * 9 + v.id), 0);
+      trs(m, v.x, H(v.x, v.z) + 0.12, v.z, T * 0.7, r);
+      R.draw(this.meshes.ring, m, [1, 0.5, 0.15, 1], 0.6, 0);
+      if (Math.random() < 0.8) { const a = Math.random() * 6.28, d = Math.random() * r; this.particles.push({ x: v.x + Math.cos(a) * d, y: H(v.x, v.z) + 3 + Math.random(), z: v.z + Math.sin(a) * d, vx: 0, vy: -5, vz: 0, life: 0.6, t: 0.6, col: [1, 0.55, 0.2], size: 0.32, g: 3 }); }
+    }
     // blob shadows
     for (const v of this.views.values()) {
-      if (!this.near(v.x, v.z, 40) || v.kind === 'j') continue;
+      if (!this.near(v.x, v.z, 40) || v.kind === 'j' || v.kind === 'z') continue;
       const base = modelOf(v.extra);
       const s = v.kind === 'm' ? (base === 'gorb_mother' ? 3 : base === 'gorb_brute' ? 1.3 : base === 'gorblet' ? 0.5 : 0.8) * scaleOf(v.extra) : 0.5;
       trs(m, v.x, H(v.x, v.z) + 0.04, v.z, 0, s);
@@ -821,8 +959,9 @@ export class Scene {
         trs(m, v.x, y, v.z, Math.atan2(v.tx - v.fx, v.tz - v.fz), 1.2);
         R.draw(this.meshes.bolt, m, [col[0], col[1], col[2], 0.5], 1, 0);
       } else {
-        trs(m, v.x, y, v.z, 0, 0.22);
+        trs(m, v.x, y, v.z, this.time * 4, v.extra === 'doom' ? 0.42 + 0.06 * Math.sin(this.time * 20) : 0.22);
         R.draw(this.meshes.orb, m, [col[0], col[1], col[2], 1], 0.9, 0);
+        if (v.extra === 'doom') { trs(m, v.x, y, v.z, 0, 0.62); R.draw(this.meshes.orb, m, [0.25, 0.05, 0.2, 1], 0.5, 0); }
       }
       if (Math.random() < 0.7) this.particles.push({ x: v.x, y, z: v.z, vx: 0, vy: 0.3, vz: 0, life: 0.35, t: 0.35, col, size: 0.35, g: 0 });
     }

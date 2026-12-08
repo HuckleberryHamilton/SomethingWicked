@@ -3,21 +3,23 @@
 // JSON for the prototype; the shapes are compact arrays so a later move to a
 // binary encoding only touches encode/decode.
 import { INTEREST_RADIUS, SIGHT_RANGE } from './constants.js';
-import { xpToNext, DODGE } from './data/progression.js';
+import { xpToNext, DODGE, apCost, AFFINITY_LVL } from './data/progression.js';
 import { loadoutOf } from './sim/combat.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
+import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 
-/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts. */
-export const PROTOCOL = 3;
+/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names. */
+export const PROTOCOL = 5;
 
 /** Client → server message types. */
-export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping' };
+export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping', CHAT: 'chat' };
 /** Server → client message types. */
 export const S = { WELCOME: 'welcome', SNAP: 'snap', TOWN: 'town', REPLY: 'reply', ERROR: 'err', PONG: 'pong' };
 
 export const F = {
   MOVING: 1, ROOTED: 4, SHIELD: 8, DEAD: 16, DASH: 32, GATHER: 64, RECALL: 128,
   PARTY: 256, TARGETED: 512, ENRAGED: 1024, WINDUP: 2048, LINGER: 4096, WOUNDED: 8192, MARKED: 16384,
+  ALLY: 32768, MINE: 65536, BEGUILED: 131072, EMPOWERED: 262144, WADING: 524288,
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -39,6 +41,10 @@ function flagsOf(e, viewer, now) {
   if (e.linger > 0) f |= F.LINGER;
   if (e.wounded > 0) f |= F.WOUNDED;
   if (e.markUntil > now) f |= F.MARKED;
+  if (e.ally) { f |= F.ALLY; if (e.ally.ownerId === viewer.id) f |= F.MINE; }
+  if (e.beguileT > 0 || e.beguiled > now) f |= F.BEGUILED;
+  if (e.empowerUntil > now) f |= F.EMPOWERED;
+  if (e.wading) f |= F.WADING;
   return f;
 }
 
@@ -47,7 +53,7 @@ function flagsOf(e, viewer, now) {
  * has, so names and houses are sent once.
  */
 export function newSession() {
-  return { known: new Set(), lastInv: -1, snapN: 0 };
+  return { known: new Set(), lastInv: -1, snapN: 0, dvVer: -1 };
 }
 
 /**
@@ -59,7 +65,15 @@ export function buildSnapshot(sim, p, session, events) {
   const ents = [];
   const meta = {};
   const R = INTEREST_RADIUS;
-  for (const e of sim.ents.values()) {
+  // the spatial grid already knows who is near (players and waking monsters);
+  // the short-lived things have small sets of their own
+  const cand = sim.grid.query(p.x, p.z, R * 1.42 + 8, []);
+  if (p.dead) cand.push(p);
+  for (const set of [sim.projs, sim.traps, sim.caches, sim.zones]) for (const e of set) cand.push(e);
+  const seen = new Set();
+  for (const e of cand) {
+    if (seen.has(e) || !sim.ents.has(e.id)) continue;
+    seen.add(e);
     if (Math.abs(e.x - p.x) > R || Math.abs(e.z - p.z) > R) continue;
     if (e.t === 'p') {
       if (e.dead && e !== p) continue;
@@ -69,12 +83,14 @@ export function buildSnapshot(sim, p, session, events) {
         meta[e.id] = { n: e.name, h: e.house.name, f: e.faction, bot: e.bot };
       }
     } else if (e.t === 'm') {
-      ents.push([e.id, 'm', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.type]);
+      ents.push([e.id, 'm', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.type, e.ally ? e.ally.faction : '']);
     } else if (e.t === 'proj') {
       ents.push([e.id, 'j', r2(e.x), r2(e.z), 0, 0, 0, 0, e.kind]);
     } else if (e.t === 'trap') {
       if (e.faction !== p.faction) continue; // enemy traps are hidden
       ents.push([e.id, 't', r2(e.x), r2(e.z), 0, 0, e.arm > 0 ? 0 : 1, 0, '']);
+    } else if (e.t === 'zone') {
+      ents.push([e.id, 'z', r2(e.x), r2(e.z), 0, r1(e.r), 0, 0, e.k]);
     } else if (e.t === 'cache') {
       ents.push([e.id, 'c', r2(e.x), r2(e.z), 0, 0, 0, 0, e.from]);
     }
@@ -94,12 +110,15 @@ export function buildSnapshot(sim, p, session, events) {
     me: {
       hp: Math.max(0, Math.round(p.hp)), mh: p.maxHp, sh: Math.round(p.shield), l: p.level, xp: Math.round(p.xp), need: xpToNext(p.level),
       cds: p.cds.map(r1), cdm: ab.map((a) => r1(a.cd / (1 + 0.12 * (p.boons.focus || 0)))), ab: ab.map((a) => a.key),
+      ap: Math.floor(p.ap), mx: p.maxAp, apc: ab.map(apCost), aff: p.affinity || null, affOffer: !p.affinity && p.level >= AFFINITY_LVL && !p.bot,
+      bg: r1(Math.max(0, p.beguileT || 0)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), wd: !!p.wading,
       dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, gat: r2(p.gatherT), rec: r1(p.recallT),
       rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,
       wnd: Math.round(Math.max(0, p.wounded)), idle: p.idle, dead: p.dead, inv: p.invite ? { n: p.invite.name } : null,
       party: !!p.partyId, lead: p.partyId ? sim.parties.get(p.partyId)?.leader === p.id : false,
       x: r2(p.x), z: r2(p.z), gold: p.bag.gold, ic: p.iframes > 0,
-      camp: !!p.atCamp, way: sim.wayAt(p)?.id ?? -1, lair: lairAt(sim, p.x, p.z)?.id ?? -1, tr: !!p.travelTo,
+      camp: !!p.atCamp, way: p.inst ? -1 : sim.wayAt(p)?.id ?? -1, lair: p.inst ? -1 : lairAt(sim, p.x, p.z)?.id ?? -1, tr: !!p.travelTo,
+      dl: delveMine(sim, p), dv: delveAt(sim, p)?.id ?? -1,
     },
     ents,
     meta,
@@ -110,9 +129,11 @@ export function buildSnapshot(sim, p, session, events) {
       lr: lairsNear(sim, p),
       se: { n: s.n, name: s.name, left: Math.max(0, Math.round(s.len - (sim.time - s.start))), raid: s.raid, rl: s.raid ? Math.round(s.raidEnd - sim.time) : Math.round(s.nextRaid - sim.time), sc: s.score },
     },
-    nodes: sim.nodes.filter((n) => !n.ready).map((n) => n.id),
+    nodes: [...sim.nodesDown].map((n) => n.id),
     ev: events,
   };
+  // open delves: only when the list changed since this client last heard it
+  if (session.dvVer !== sim.delveVer) { session.dvVer = sim.delveVer; snap.dvs = delveList(sim); }
   if (p.invDirty || session.snapN % 20 === 1) {
     p.invDirty = false;
     snap.inv = invData(sim, p);

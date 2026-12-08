@@ -1,10 +1,10 @@
-# SomethingWicked
+# Something Wicked - Which way comes
 
 A micro roguelite crafter MMO for phones. Two factions, one valley, and every character is one life in a longer lineage.
 
 You found a House as a **Witch** (Manakind) or a **Hunter** (the Helsings), build up a hovel in your town, and send heirs out into a five-band valley shaped like a lopsided pill. Danger rises toward the narrow middle from both sides. Off each side's frontier lies a warded **Hinterland** only that side can enter, full of lairs, errands and named places to find. When an heir dies for good, the next of the line takes up the name: *Aric VII* falls, *Aric VIII* begins. The ledger remembers how each of them lived and died.
 
-> Prototype 0.2: the valley is about four times bigger (840 m long, up to about 240 m wide), with hinterlands, 18 lairs (solo/party micro-raids), errands, waystones, camps, 65 named places, day and night, and sun shadows. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is next.
+> Prototype 0.3: a valley half again as big (1260 m long, up to about 600 m across), split into named regions (Bramblewood, the Mirefen, Crookback Tors, the Ashen Waste, Gibbet Moor, Ironcrag Heights and more), with rivers you wade, bridges, rock outcrops and spires that shape the fights, and a winding road. **Delves** (caves, crypts, hidden glades, old mines) open for 10-20 minutes and then collapse somewhere else; each party gets its own procedurally built instance. Heirs choose a **calling** at level 3 (witches: Dark Healer, Warlock, Siren, Druid; hunters: Purifier, Templar, Inquisitor, Tracker), abilities spend **AP**, the HUD has liquid health and AP vials, and there is chat. See docs/ROADMAP.md for what is next.
 
 ## Play it
 
@@ -12,6 +12,7 @@ You found a House as a **Witch** (Manakind) or a **Hunter** (the Helsings), buil
 npm run dev            # http://localhost:8080 : shard server + client, bots fill the valley
 ```
 
+- **Player name:** the first screen asks for one. On a shard server the same name brings back your House on any device (no password yet). Offline, each name has its own save in that browser; use Settings > *Download my save* and *Load a save file* to move it.
 - **Offline / single device:** open the client with no server (any static host, or `?offline`). The full authoritative simulation runs in the page with bot Houses, and your House saves to the device.
 - **Multiplayer:** run the server. The client finds it at `/api/info` and connects over WebSocket; nothing else changes.
 - **Phones:** open the address on your phone on the same network. On iPhone use *Share, Add to Home Screen* for true full screen (Safari has no Fullscreen API); on Android the full-screen button works directly.
@@ -66,8 +67,8 @@ docs/          DESIGN.md, ARCHITECTURE.md, ROADMAP.md
 ## Deploy
 
 ```bash
-docker build -t witch-hunter .
-docker run -p 8080:8080 -v wh-data:/data witch-hunter
+docker build -t something-wicked .
+docker run -p 8080:8080 -v wicked-data:/data something-wicked
 ```
 
 Environment: `PORT`, `HOST`, `DATA_DIR`, `BOTS` (backfill target), `MAX_PLAYERS` (100), `SEASON_MINUTES` (720), `FIRST_RAID_MINUTES`, `RAID_EVERY_MINUTES` (45), `RAID_MINUTES` (10), `SEED`, `ALLOWED_ORIGINS`. Put it behind a TLS proxy (Caddy, nginx, a platform load balancer) so the page is served over HTTPS and the socket over WSS. One process is one shard; run more processes for more valleys.
@@ -78,4 +79,4 @@ Health check: `GET /healthz` (tick timing, entity count, store kind).
 
 Pushing to `main` runs CI and `.github/workflows/pages.yml`, which deploys the offline build to GitHub Pages (enable it once under Settings > Pages > Source: GitHub Actions). The page lives at `https://<your-user>.github.io/<repo>/`; the exact link is on the repo's Settings > Pages screen and on each "pages" run in the Actions tab. Use `npm run dev` for the real multiplayer server.
 
-Saves from 0.1 carry over: the House, stash, perks and current heir are kept, and the heir wakes at the hearth of the new, bigger valley.
+Saves from 0.1 and 0.2 carry over: the House, stash, perks and current heir are kept, and the heir wakes at the hearth of the new, bigger valley. Clients from 0.2 are told to reload (protocol 4).

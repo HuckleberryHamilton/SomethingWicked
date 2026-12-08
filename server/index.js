@@ -4,6 +4,7 @@
 //   PORT=8080 HOST=0.0.0.0 DATA_DIR=./data BOTS=20 MAX_PLAYERS=100
 //   SEASON_MINUTES=720 RAID_EVERY_MINUTES=45 RAID_MINUTES=10 SEED=20261204
 //   ALLOWED_ORIGINS=https://play.example.com   (comma list; empty = any)
+//   TRUST_PROXY=1   (believe X-Forwarded-For; only behind your own proxy)
 //   STATIC=dist   (serve the built bundle instead of the source tree)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -32,6 +33,7 @@ const cfg = {
     raidLength: num(env.RAID_MINUTES, 10) * 60,
   },
   origins: env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : null,
+  trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
   static: env.STATIC === 'dist' || process.argv.includes('--dist') ? 'dist' : 'src',
 };
 
@@ -70,8 +72,11 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.startsWith('/healthz')) {
-    res.writeHead(200, { ...base, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, store: store.kind, tick: shard.sim.tickN, humans: shard.humans.length, entities: shard.sim.ents.size, ...shard.stats }));
+    // unhealthy when the tick loop has stalled, so an orchestrator restarts us
+    const stale = Date.now() - shard.stats.lastTickAt;
+    const ok = stale < 2000;
+    res.writeHead(ok ? 200 : 503, { ...base, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok, staleMs: stale, store: store.kind, tick: shard.sim.tickN, humans: shard.humans.length, entities: shard.sim.ents.size, ...shard.stats }));
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, base); res.end(); return; }
@@ -92,7 +97,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-attachWs(server, '/ws', (conn) => shard.onConn(conn), { origins: cfg.origins });
+attachWs(server, '/ws', (conn) => shard.onConn(conn), { origins: cfg.origins, trustProxy: cfg.trustProxy });
 
 server.listen(cfg.port, cfg.host, () => {
   log('info', 'listening', { url: `http://localhost:${cfg.port}`, store: store.kind, bots: cfg.bots, static: cfg.static, seasonMinutes: cfg.season.length / 60 });

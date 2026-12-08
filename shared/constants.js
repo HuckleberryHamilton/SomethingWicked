@@ -2,9 +2,9 @@
 // Shared constants. Everything here is used by both the authoritative server
 // simulation and the browser client, so keep it free of DOM / Node APIs.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 /** Layout generation of the valley. Saved positions from another generation are dropped. */
-export const WORLD_GEN = 2;
+export const WORLD_GEN = 3;
 
 export const TICK_HZ = 20;
 export const DT = 1 / TICK_HZ;
@@ -35,7 +35,7 @@ export const BAG_SLOTS = 16;
  * The valley runs along Z. Witch haven sits at negative Z, Hunter haven at
  * positive Z. Five bands, mirrored around the contested middle:
  *
- *   z: -420 ── -270 ──────── -75 ─────── 75 ──────── 270 ── 420
+ *   z: -630 ── -405 ──────── -112 ────── 112 ─────── 405 ── 630
  *      Witch     Witch         Contested     Hunter      Hunter
  *      Haven     Frontier                    Frontier    Haven
  *
@@ -45,11 +45,11 @@ export const BAG_SLOTS = 16;
  * faction can enter.
  */
 export const VALLEY = {
-  half: 420,
-  havenEdge: 270,
-  frontierEdge: 75,
+  half: 630,
+  havenEdge: 405,
+  frontierEdge: 112,
   /** Widest |x| the outline ever reaches (map framing, chunk bounds). */
-  maxX: 205,
+  maxX: 308,
 };
 
 export const ZONES = [
@@ -67,7 +67,7 @@ export const RULINGS = {
   slain: { name: 'Death is final', text: 'This heir dies. The line passes to the next of your House.' },
 };
 
-export const TOWN_Z = 372;
+export const TOWN_Z = 558;
 
 export const SEASON_DEFAULTS = {
   /** Seconds. Local prototype seasons are short so the whole loop is visible. */

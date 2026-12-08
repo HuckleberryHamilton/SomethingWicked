@@ -7,34 +7,34 @@ import { buildWorld } from '../shared/world.js';
 import { VALLEY } from '../shared/constants.js';
 
 test('five bands, mirrored around the middle', () => {
-  assert.equal(zoneAt(-380), 0);
-  assert.equal(zoneAt(-150), 1);
+  assert.equal(zoneAt(-570), 0);
+  assert.equal(zoneAt(-225), 1);
   assert.equal(zoneAt(0), 2);
-  assert.equal(zoneAt(150), 3);
-  assert.equal(zoneAt(380), 4);
-  assert.equal(relZone('witch', -380), 0);
-  assert.equal(relZone('hunter', 380), 0);
-  assert.equal(relZone('hunter', -150), 3);
+  assert.equal(zoneAt(225), 3);
+  assert.equal(zoneAt(570), 4);
+  assert.equal(relZone('witch', -570), 0);
+  assert.equal(relZone('hunter', 570), 0);
+  assert.equal(relZone('hunter', -225), 3);
 });
 
 test('death is softest at home and final from the middle on', () => {
-  assert.equal(deathRuling('witch', -330), 'safe');
-  assert.equal(deathRuling('witch', -150), 'fallen');
+  assert.equal(deathRuling('witch', -495), 'safe');
+  assert.equal(deathRuling('witch', -225), 'fallen');
   assert.equal(deathRuling('witch', 0), 'slain');
-  assert.equal(deathRuling('witch', 150), 'slain');
-  assert.equal(deathRuling('hunter', 150), 'fallen');
-  assert.equal(deathRuling('hunter', -150), 'slain');
+  assert.equal(deathRuling('witch', 225), 'slain');
+  assert.equal(deathRuling('hunter', 225), 'fallen');
+  assert.equal(deathRuling('hunter', -225), 'slain');
 });
 
 test('danger grows toward the middle from either side', () => {
   let prev = 0;
-  for (let a = 418; a >= 0; a -= 2) {
+  for (let a = VALLEY.half - 2; a >= 0; a -= 2) {
     const l = levelAt(a);
     assert.ok(l >= prev - 1e-9, `level should not drop moving inward at |z|=${a}`);
     assert.equal(levelAt(-a), l, 'symmetric');
     prev = l;
   }
-  assert.ok(levelAt(400) <= 2 && levelAt(372) <= 3 && levelAt(0) >= 24);
+  assert.ok(levelAt(600) <= 2 && levelAt(558) <= 3 && levelAt(0) >= 24);
   assert.ok(levelAt(VALLEY.havenEdge) <= 6.01 && levelAt(VALLEY.havenEdge - 1) >= 7);
   for (const L of [1, 5, 10, 14, 20, 25]) assert.ok(Math.abs(levelAt(depthForLevel(L)) - L) < 0.6);
 });

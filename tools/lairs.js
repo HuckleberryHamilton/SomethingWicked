@@ -43,7 +43,8 @@ function trial(kind, L, seed) {
   const sim = new Sim({ seed: 20261204, bots: 0, rngSeed: seed });
   for (const m of [...sim.monsters]) sim.despawnMonster(m);
   const lair = sim.lairs[0];
-  Object.assign(lair, { kind, lvl: L + 1, x: -6, z: -150 });
+  // a real lair site: placed clear of rocks and water by the world builder
+  Object.assign(lair, { kind, lvl: L + 1 });
   const ps = [];
   for (let i = 0; i < PARTY; i++) {
     const h = sim.createHouse({ name: 'T' + i, given: 'A' + i, faction: 'witch', human: true });

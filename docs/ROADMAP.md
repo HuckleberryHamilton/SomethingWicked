@@ -1,6 +1,29 @@
 # Roadmap
 
-Prototype 0.1 established every system end to end. 0.2 made the valley four times bigger and filled it. This is what was done and what is light, roughly in priority order.
+Prototype 0.1 established every system end to end. 0.2 made the valley four times bigger and filled it. 0.3 gave it places, delves, callings and a new face. This is what was done and what is light, roughly in priority order.
+
+## Done in 0.3: regions, delves, callings
+
+- **Half again as big:** 1260 m long, about 1.5x as wide, 2.3x the area. 8 waystones a side, 28 lairs, ~120 named places, two new coves.
+- **Regions** (`shared/regions.js`): twenty named places with biomes that shape the ground, props, terrain, nodes and monsters; area banners; tinted air.
+- **Rivers and bridges, rocks and spires, a winding road.** Wading slows; blockers slide you round them.
+- **Delves:** caves, crypts, hidden glades and old mines that open for 10-20 minutes and collapse; seeded layouts, per-party instances, keepers, chests, portals, pathfinding below.
+- **AP and callings:** abilities cost AP; Dark Healer, Warlock, Siren and Druid, each with a passive, two abilities and boons; creatures on a player's side.
+- **New monsters:** Thornling, Bog Wisp, Restless Bones, the Thornmother; spirit wolves, the Wild Bear, illusions.
+- **Chat** with Say / Kin / Party, cleaned and rate-limited in the sim; bot chatter.
+- **HUD:** liquid HP / AP vials, level ring, effect chips, target frame, a left rail for coach hints, banners and celebrations; side-docked menus and drawer modals on wide screens. Branding: Something Wicked.
+- **Visuals:** smooth shading within a crease angle, per-vertex terrain colour, wind sway, water, rim light and a tone curve, torch-lit delves.
+- **Hardening:** tick errors no longer stop the shard and `/healthz` fails when ticks stall; absent Houses unload and free their plots; per-IP founding limit; `TRUST_PROXY`; errand rerolls and stale explore payouts closed.
+- **Speed:** chunk builds 2.4x faster (prefab stamping, typed buffers), sim ticks a third faster (awake lists, idle throttling, entity sets, grid snapshots).
+
+## Next, from 0.3
+
+- **Bots below ground.** Bots do not enter delves yet; they should, at their level, in parties.
+- **Delve balance.** Measure clear rates and times the way `npm run lairs` does for lairs (a `tools/delves.js`), then tune room counts, keeper stats and the chest.
+- **Calling balance.** Watch AP costs against regen in real fights; Siren charm and Druid pets in PvP need live testing.
+- **Chat safety.** Per-player mute and a report button before any public test; consider a word filter on Kin.
+- **Errand kinds** for delves ("clear a crypt") and for regions ("bring reeds from the Mirefen").
+- **Lockfile.** Still none: run `npm install` once and commit `package-lock.json` so CI can use `npm ci`.
 
 ## Done in 0.2: the big valley
 

@@ -121,7 +121,8 @@ export function think(sim, p) {
   if (p.target != null && t - p.inCombat < 3 && rng.chance(0.35)) {
     const ab = loadoutOf(p);
     const hurt = p.hp / p.maxHp < 0.6;
-    const ready = [0, 1, 2].filter((i) => p.cds[i] <= 0 && (ab[i].kind !== 'heal' && ab[i].kind !== 'shield' ? true : hurt) && ab[i].kind !== 'blink');
+    const healing = (k) => k === 'heal' || k === 'shield' || k === 'mend';
+    const ready = [0, 1, 2].filter((i) => p.cds[i] <= 0 && (healing(ab[i].kind) ? hurt : true) && ab[i].kind !== 'blink');
     if (ready.length) cast(sim, p, rng.pick(ready));
   }
 

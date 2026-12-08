@@ -2,13 +2,15 @@
 // Stats, targeting, autobattle, damage, abilities, projectiles and traps.
 import { DT, SIGHT_RANGE } from '../constants.js';
 import { gearStats, ITEMS } from '../data/items.js';
-import { ABILITIES, ABILITY_BY_KEY, DODGE, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout } from '../data/progression.js';
+import { ABILITY_BY_KEY, AFFINITIES, DODGE, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout, abilityPool, apCost, AP_MAX } from '../data/progression.js';
+import { MONSTERS } from '../data/monsters.js';
+import { isWarded } from '../zones.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** The three abilities in an heir's arc right now. */
 export function loadoutOf(p) {
-  return effectiveLoadout(p.faction, p.house.loadout, p.level);
+  return effectiveLoadout(p.faction, p.house.loadout, p.level, p.affinity || null);
 }
 
 /**
@@ -19,7 +21,7 @@ export function loadoutOf(p) {
  */
 export function setLoadout(sim, p, slot, key) {
   const ab = ABILITY_BY_KEY[key];
-  if (!(slot >= 0 && slot < 3) || !ab || !ABILITIES[p.faction].includes(ab)) return { ok: false, msg: 'Not an ability your kind knows' };
+  if (!(slot >= 0 && slot < 3) || !ab || !abilityPool(p.faction, p.affinity).includes(ab)) return { ok: false, msg: 'Not an ability your kind knows' };
   if ((ab.lvl || 1) > p.level) return { ok: false, msg: `${ab.name} comes at level ${ab.lvl}` };
   const cur = loadoutOf(p).map((a) => a.key);
   if (cur[slot] === key) return { ok: true };
@@ -60,6 +62,7 @@ export function recalc(sim, p) {
   }
   hp *= 1 + 0.12 * (b.vigor || 0);
   hp *= 1 + 0.06 * (perks.hardy || 0);
+  if (p.affinity === 'templar') hp *= 1.15;
   if (p.wounded > 0) hp *= 0.8;
   power *= 1 + 0.1 * (b.fury || 0);
   crit += 0.06 * (b.keen || 0) + 0.03 * (perks.keen_eye || 0);
@@ -74,12 +77,50 @@ export function recalc(sim, p) {
   p.range = range;
   p.atkInterval = interval / (1 + 0.12 * (b.haste || 0));
   p.speed = MOVE_SPEED * (1 + 0.07 * (b.swift || 0));
+  p.maxAp = AP_MAX + 20 * (b.wellspring || 0);
+  p.ap = Math.min(p.maxAp, p.ap ?? p.maxAp);
   p.invDirty = true;
+}
+
+/** AP comes back over time, faster out of a fight, and with every blow you land. */
+export function tickAp(sim, p) {
+  if (p.ap >= p.maxAp) return;
+  const calm = sim.time - p.inCombat > 4;
+  const rate = (calm ? 9 : 4) * (1 + 0.25 * (p.boons.wellspring || 0));
+  p.ap = Math.min(p.maxAp, p.ap + rate * DT);
+}
+
+/** Is this creature fighting on some player's side (a summon, an illusion, a charmed beast)? */
+export const allied = (m) => m && m.t === 'm' && !!m.ally && m.ally.until > 0;
+
+/** May an allied creature hurt `e`? Wild monsters yes; enemy players and their creatures only where PvP is legal. */
+export function allyHostile(sim, m, e) {
+  if (!e || e.dead || e === m) return false;
+  const A = m.ally;
+  if (e.t === 'm') {
+    if (e.ally) return e.ally.faction !== A.faction && !m.inst && !isWarded(e.x, e.z) && !isWarded(m.x, m.z);
+    return !e.owners || e.owners.has(A.houseId);
+  }
+  if (e.t === 'p') return e.faction !== A.faction && !e.inst && !m.inst && !isWarded(e.x, e.z) && !isWarded(m.x, m.z);
+  return false;
+}
+
+/** Stop a foe fighting for a moment (siren magic). */
+export function beguile(sim, e, secs) {
+  if (!e || e.dead || e.boss || (e.t !== 'm' && e.t !== 'p')) return;
+  if (e.t === 'm') { e.atkCd = Math.max(e.atkCd, secs); e.wind = 0; e.beguiled = sim.time + secs; }
+  else if (e.t === 'p') {
+    if (e.affinity === 'inquisitor') return;
+    e.beguileT = Math.max(e.beguileT || 0, secs);
+  }
+  sim.emit({ e: 'fx', k: 'beguile', id: e.id, x: e.x, z: e.z });
 }
 
 /** Is `e` something `p` may hurt? */
 export function hostile(sim, p, e) {
   if (!e || e.dead) return false;
+  // creatures fighting for a player are foes only to the other side, where PvP is legal
+  if (e.t === 'm' && e.ally) return e.ally.faction !== p.faction && sim.canPvp(p, e);
   // lair monsters belong to the party that roused the lair
   if (e.t === 'm') return !e.owners || e.owners.has(p.houseId);
   if (e.t === 'p') return e.faction !== p.faction && sim.canPvp(p, e);
@@ -99,6 +140,7 @@ function pickTarget(sim, p) {
     if (e === p || e.dead) continue;
     let score;
     if (e.t === 'm') {
+      if (e.ally) continue; // never auto-target someone's creature
       if (e.owners && !e.owners.has(p.houseId)) continue;
       score = dist(p, e) - (e.target === p.id ? 3 : 0);
     } else if (e.t === 'p') {
@@ -141,11 +183,12 @@ export function autobattle(sim, p) {
 
 /** Swing or fire if the target is in reach. Works while kiting. */
 export function autoAttack(sim, p) {
-  if (p.target == null || p.atkCd > 0 || p.dashT > 0 || p.recallT > 0 || p.gatherT > 0) return;
+  if (p.target == null || p.atkCd > 0 || p.dashT > 0 || p.recallT > 0 || p.gatherT > 0 || p.beguileT > 0) return;
   const tgt = sim.getEnt(p.target);
   if (!tgt || !hostile(sim, p, tgt)) return;
   if (dist(p, tgt) > p.range + (tgt.r || 0.5)) return;
-  p.atkCd = p.atkInterval;
+  p.atkCd = p.atkInterval / (p.empowerUntil > sim.time ? 1 + (p.empowerHaste || 0) : 1);
+  p.ap = Math.min(p.maxAp, p.ap + 2.5);
   p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
   p.inCombat = sim.time;
   const base = p.power * (p.kind === 'melee' ? 1.15 : 1) * sim.rng.range(0.9, 1.1);
@@ -166,6 +209,9 @@ export function outgoing(sim, p, tgt, amt, isAbility = false) {
   const g = p.house.perks.grudge;
   if (g && tgt.t === 'p' && p.house.grudge && tgt.houseId === p.house.grudge) amt *= 1 + 0.1 * g;
   if (isAbility) amt *= 1 + 0.06 * (p.house.perks.affinity || 0);
+  if (isAbility && p.affinity === 'warlock') amt *= 1.12;
+  if (p.affinity === 'inquisitor' && tgt.t === 'm' && MONSTERS[tgt.type]?.decoy) amt *= 2;
+  if (p.empowerUntil > sim.time) amt *= 1 + (p.empowerDmg || 0);
   const crit = sim.rng.chance(p.crit);
   if (crit) amt *= 1.75;
   return { amt, crit };
@@ -181,22 +227,33 @@ export function fire(sim, owner, tgt, amt, kind, extra = {}) {
     ...extra,
   };
   sim.ents.set(pr.id, pr);
+  sim.projs.add(pr);
   return pr;
 }
 
 export function tickProjectiles(sim) {
-  for (const pr of sim.ents.values()) {
-    if (pr.t !== 'proj') continue;
+  for (const pr of sim.projs) {
+    if (!sim.ents.has(pr.id)) { sim.projs.delete(pr); continue; }
     pr.ttl -= DT;
     const tgt = sim.getEnt(pr.tgtId);
-    if (pr.ttl <= 0 || !tgt || tgt.dead) { sim.ents.delete(pr.id); continue; }
+    if (pr.ttl <= 0 || !tgt || tgt.dead) { sim.ents.delete(pr.id); sim.projs.delete(pr); continue; }
     const dx = tgt.x - pr.x, dz = tgt.z - pr.z, d = Math.hypot(dx, dz);
     const step = pr.spd * DT;
     if (d <= step + (tgt.r || 0.5) * 0.6) {
       sim.ents.delete(pr.id);
+      sim.projs.delete(pr);
       const owner = pr.owner;
       if (pr.fromPlayer) {
         if (!hostile(sim, owner, tgt)) continue;
+        if (pr.aoe) {
+          // a doombolt bursts where it lands
+          for (const e of foesIn(sim, owner, tgt.x, tgt.z, pr.aoe)) {
+            const o = outgoing(sim, owner, e, pr.raw, true);
+            damage(sim, owner, e, o.amt, { crit: o.crit });
+          }
+          sim.emit({ e: 'fx', k: 'doom', x: tgt.x, z: tgt.z, r: pr.aoe });
+          continue;
+        }
         const o = outgoing(sim, owner, tgt, pr.raw, !!pr.ability);
         const done = damage(sim, owner, tgt, o.amt, { crit: o.crit });
         if (pr.leech && done > 0) heal(sim, owner, done * pr.leech);
@@ -259,7 +316,15 @@ export function damage(sim, src, tgt, amt, o = {}) {
     if (tgt.iframes > 0 && !o.dot) { sim.emit({ e: 'miss', id: tgt.id, x: tgt.x, z: tgt.z }); return 0; }
     if (src && src.t === 'p' && !sim.canPvp(src, tgt)) return 0;
   }
-  if (tgt.t === 'm' && src && src.t === 'm') return 0;
+  if (src && src.t === 'm') {
+    // creatures on a player's side fight wild ones (and the other side's);
+    // wild monsters never hurt each other
+    if (src.ally) { if (!allyHostile(sim, src, tgt)) return 0; }
+    else if (tgt.t === 'm' && !tgt.ally) return 0;
+  }
+  if (src && src.t === 'p' && tgt.t === 'm' && tgt.ally && !hostile(sim, src, tgt)) return 0;
+  // a creature's deeds are credited to whoever called it
+  const owner = src && src.ally ? sim.ents.get(src.ally.ownerId) : null;
 
   // marked / cursed foes take more from everyone
   if (tgt.markUntil > t && tgt.markAmp) amt *= 1 + tgt.markAmp;
@@ -269,6 +334,7 @@ export function damage(sim, src, tgt, amt, o = {}) {
   }
   if (tgt.t === 'p') {
     amt *= 1 - 0.08 * (tgt.boons.stonehide || 0);
+    if (tgt.affinity === 'templar') amt *= 0.9;
     if (tgt.linger > 0) amt *= 0.5;
   }
   amt = Math.max(1, amt);
@@ -287,15 +353,18 @@ export function damage(sim, src, tgt, amt, o = {}) {
 
   if (src && !src.dead) {
     src.inCombat = t;
-    if (tgt.t === 'p' && src.t === 'p') {
-      tgt.aggressors[src.id] = t;
-      const prev = tgt.dmgLog[src.id];
-      tgt.dmgLog[src.id] = { amt: (prev && t - prev.t < 20 ? prev.amt : 0) + amt + absorbed, t };
+    const cred = owner && owner.t === 'p' && !owner.dead ? owner : src;
+    if (tgt.t === 'p' && cred.t === 'p') {
+      tgt.aggressors[cred.id] = t;
+      const prev = tgt.dmgLog[cred.id];
+      tgt.dmgLog[cred.id] = { amt: (prev && t - prev.t < 20 ? prev.amt : 0) + amt + absorbed, t };
     }
     if (tgt.t === 'm') {
-      tgt.threat[src.id] = (tgt.threat[src.id] || 0) + amt;
-      if (tgt.target == null && src.t === 'p') tgt.target = src.id;
+      tgt.threat[cred.id] = (tgt.threat[cred.id] || 0) + amt;
+      if (tgt.target == null && (src.t === 'p' || src.ally)) tgt.target = src.id;
     }
+    // siren: whoever strikes her may forget to strike again
+    if (tgt.t === 'p' && tgt.affinity === 'siren' && !o.dot && !o.thorns && sim.rng.chance(0.12)) beguile(sim, src, 1.2);
     if (src.t === 'p') {
       if (src.boons.leech) heal(sim, src, (amt + absorbed) * 0.04 * src.boons.leech);
       if (src.boons.blight && !o.dot) addDot(tgt, (amt + absorbed) * 0.25 * src.boons.blight, 3, src);
@@ -307,7 +376,7 @@ export function damage(sim, src, tgt, amt, o = {}) {
   }
 
   sim.emit({ e: 'hit', id: tgt.id, amt: Math.round(amt + absorbed), crit: !!o.crit, dot: !!o.dot, x: tgt.x, z: tgt.z, pl: tgt.t === 'p' });
-  if (tgt.hp <= 0) sim.kill(tgt, src);
+  if (tgt.hp <= 0) sim.kill(tgt, owner && !owner.dead ? owner : src);
   return amt;
 }
 
@@ -322,18 +391,30 @@ export function cast(sim, p, idx) {
   if (p.dead || p.recallT > 0) return;
   const ab = loadoutOf(p)[idx];
   if (!ab || p.cds[idx] > 0) return;
+  if (p.beguileT > 0) { sim.toast(p, 'Beguiled! You cannot gather your will', 'warn'); return; }
+  const cost = apCost(ab);
+  if ((p.ap ?? 0) < cost) { if (sim.time - (p.apWarn || -9) > 1.5) { p.apWarn = sim.time; sim.toast(p, `Not enough AP for ${ab.name}`, 'warn'); } return; }
   const b = p.boons;
   const cdMul = 1 / (1 + 0.12 * (b.focus || 0));
-  const aff = 1 + 0.06 * (p.house.perks.affinity || 0);
+  const aff = (1 + 0.06 * (p.house.perks.affinity || 0)) * (AFFINITIES[p.affinity]?.role === 'support' && (ab.kind === 'heal' || ab.kind === 'shield' || ab.kind === 'mend') ? 1.25 : 1);
+  const wide = p.affinity === 'warlock' ? 1.15 : 1;
+  const longer = AFFINITIES[p.affinity]?.role === 'wild' ? 1.3 : 1;
+  /** the target an aimed ability goes for: yours, or the nearest foe in range */
+  const aim = (range) => {
+    let tgt = p.target != null ? sim.getEnt(p.target) : null;
+    if (!tgt || !hostile(sim, p, tgt) || dist(p, tgt) > range + (tgt.r || 0)) tgt = foesIn(sim, p, p.x, p.z, range).sort((a, c) => dist(p, a) - dist(p, c))[0];
+    return tgt || null;
+  };
   let ok = false;
   switch (ab.kind) {
     case 'aoe_target': {
+      void aim;
       let tgt = p.target != null ? sim.getEnt(p.target) : null;
       if (!tgt || !hostile(sim, p, tgt) || dist(p, tgt) > ab.range + (tgt.r || 0)) {
         tgt = foesIn(sim, p, p.x, p.z, ab.range).sort((a, c) => dist(p, a) - dist(p, c))[0];
       }
       if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
-      const r = ab.r * (1 + 0.3 * (b.hexweaver || 0));
+      const r = ab.r * (1 + 0.3 * (b.hexweaver || 0)) * wide;
       for (const e of foesIn(sim, p, tgt.x, tgt.z, r)) {
         const o = outgoing(sim, p, e, p.power * ab.mult, true);
         damage(sim, p, e, o.amt, { crit: o.crit });
@@ -344,13 +425,13 @@ export function cast(sim, p, idx) {
       break;
     }
     case 'aoe_self': {
-      const r = ab.r * (1 + 0.3 * (b.hexweaver || 0));
+      const r = ab.r * (1 + 0.3 * (b.hexweaver || 0)) * wide;
       for (const e of foesIn(sim, p, p.x, p.z, r)) {
-        const o = outgoing(sim, p, e, p.power * ab.mult, true);
+        const o = outgoing(sim, p, e, p.power * ab.mult * (ab.key === 'judgement' ? 1 + 0.25 * (b.crusader || 0) : 1), true);
         damage(sim, p, e, o.amt, { crit: o.crit });
         if (e.t !== 'b') e.rootT = Math.max(e.rootT || 0, ab.root);
       }
-      sim.emit({ e: 'fx', k: 'bramble', x: p.x, z: p.z, r });
+      sim.emit({ e: 'fx', k: ab.fx || 'bramble', x: p.x, z: p.z, r });
       ok = true;
       break;
     }
@@ -376,10 +457,11 @@ export function cast(sim, p, idx) {
       break;
     }
     case 'trap': {
-      const mine = [...sim.ents.values()].filter((e) => e.t === 'trap' && e.owner === p);
-      if (mine.length >= 2) sim.ents.delete(mine[0].id);
+      const mine = [...sim.traps].filter((e) => e.owner === p && sim.ents.has(e.id));
+      if (mine.length >= 2) { sim.ents.delete(mine[0].id); sim.traps.delete(mine[0]); }
       const tr = { id: sim.id(), t: 'trap', x: p.x, z: p.z, owner: p, faction: p.faction, ttl: ab.ttl, arm: 0.6, mult: ab.mult * (1 + 0.4 * (b.trapper || 0)), root: ab.root + (b.trapper ? 1 : 0) };
       sim.ents.set(tr.id, tr);
+      sim.traps.add(tr);
       ok = true;
       break;
     }
@@ -447,8 +529,136 @@ export function cast(sim, p, idx) {
       ok = true;
       break;
     }
+    // ── affinity abilities ──
+    case 'mend': {
+      const k = aff * (1 + 0.3 * (b.sanguine || b.grace || 0));
+      for (const m of sim.partyMembers(p)) {
+        if (m.dead || dist(m, p) > ab.r) continue;
+        heal(sim, m, m.maxHp * ab.frac * k);
+        m.hot = { rate: (m.maxHp * ab.hot * k) / ab.dur, t: ab.dur };
+        if (ab.cleanse) { m.dots = []; m.rootT = 0; m.beguileT = 0; }
+        sim.emit({ e: 'fx', k: ab.fx || 'mend', id: m.id, x: m.x, z: m.z });
+      }
+      ok = true;
+      break;
+    }
+    case 'buff': {
+      const dur = ab.dur + 4 * (b.devotion || b.zeal || 0);
+      for (const m of sim.partyMembers(p)) {
+        if (m.dead || dist(m, p) > ab.r) continue;
+        m.empowerUntil = sim.time + dur; m.empowerDmg = ab.dmg; m.empowerHaste = ab.haste;
+        sim.emit({ e: 'fx', k: ab.fx || 'covenant', id: m.id, x: m.x, z: m.z });
+      }
+      ok = true;
+      break;
+    }
+    case 'taunt': {
+      for (const e of sim.near(p.x, p.z, ab.r)) {
+        if (e.t !== 'm' || e.dead || e.boss || e.ally || !hostile(sim, p, e) || dist(e, p) > ab.r) continue;
+        e.target = p.id; e.leash = false;
+        e.threat[p.id] = (e.threat[p.id] || 0) + p.power;
+      }
+      p.shield = Math.max(p.shield, p.maxHp * ab.frac * (1 + 0.4 * (b.bulwark || 0)) * aff);
+      p.shieldT = ab.dur;
+      sim.emit({ e: 'fx', k: 'shield', id: p.id, x: p.x, z: p.z });
+      sim.emit({ e: 'fx', k: 'challenge', x: p.x, z: p.z, r: ab.r });
+      ok = true;
+      break;
+    }
+    case 'bind': {
+      const tgt = aim(ab.range);
+      if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
+      const r = ab.r;
+      for (const e of foesIn(sim, p, tgt.x, tgt.z, r)) {
+        const o = outgoing(sim, p, e, p.power * ab.mult, true);
+        damage(sim, p, e, o.amt, { crit: o.crit });
+        if (e.t !== 'b') e.rootT = Math.max(e.rootT || 0, ab.root + (b.chains || 0));
+      }
+      sim.emit({ e: 'fx', k: 'writ', x: tgt.x, z: tgt.z, r });
+      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      ok = true;
+      break;
+    }
+    case 'reveal': {
+      const foes = foesIn(sim, p, p.x, p.z, ab.r).filter((e) => e.t !== 'b');
+      if (!foes.length) { sim.toast(p, 'No foe to reveal', 'warn'); return; }
+      const dur = ab.dur + 3 * (b.truesight || 0);
+      for (const e of foes) {
+        if (e.t === 'm' && MONSTERS[e.type]?.decoy) { damage(sim, p, e, e.hp + (e.shield || 0), { raw: true }); continue; }
+        const prior = e.markUntil > sim.time ? e.markAmp || 0 : 0;
+        e.markUntil = sim.time + dur;
+        e.markAmp = Math.max(prior, ab.amp * aff);
+      }
+      sim.emit({ e: 'fx', k: 'reveal', x: p.x, z: p.z, r: ab.r });
+      ok = true;
+      break;
+    }
+    case 'bomb': {
+      const tgt = aim(ab.range);
+      if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
+      fire(sim, p, tgt, p.power * ab.mult, 'doom', { ability: true, spd: 12, aoe: ab.r * wide * (1 + 0.3 * (b.hellfire || 0)) });
+      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      ok = true;
+      break;
+    }
+    case 'zone': {
+      const tgt = aim(ab.range);
+      if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
+      const z = { id: sim.id(), t: 'zone', k: 'cinders', x: tgt.x, z: tgt.z, r: ab.r * wide, owner: p, until: sim.time + ab.dur + 2 * (b.pyre || 0), next: sim.time + 0.3, mult: ab.mult, inst: p.inst || null };
+      sim.ents.set(z.id, z);
+      sim.zones.add(z);
+      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      ok = true;
+      break;
+    }
+    case 'decoy': {
+      const n = ab.n + (b.echo || 0);
+      const made = [];
+      for (let i = 0; i < n; i++) {
+        const a = p.rot + (i - (n - 1) / 2) * 1.4 + Math.PI / 2;
+        const d = summon(sim, p, p.faction === 'witch' ? 'illusion_w' : 'illusion_h', p.x + Math.cos(a) * 2, p.z + Math.sin(a) * 2, ab.dur);
+        d.maxHp = d.hp = Math.round(p.maxHp * ab.hp);
+        made.push(d);
+      }
+      // foes who had eyes on you look at your reflections instead
+      for (const e of sim.near(p.x, p.z, ab.r)) {
+        if (e.t !== 'm' || e.dead || e.ally || e.boss) continue;
+        if (e.target === p.id || dist(e, p) < 6) e.target = made[e.id % made.length].id;
+      }
+      sim.emit({ e: 'fx', k: 'mirror', id: p.id, x: p.x, z: p.z });
+      ok = true;
+      break;
+    }
+    case 'charm': {
+      const tgt = aim(ab.range);
+      if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
+      const dur = ab.dur + 3 * (b.thrall || 0);
+      if (tgt.t === 'p') beguile(sim, tgt, 1.5);
+      else if (tgt.t === 'm' && !tgt.boss && !tgt.keeper) {
+        const secs = tgt.elite ? dur / 2 : dur;
+        tgt.ally = { ownerId: p.id, houseId: p.houseId, faction: p.faction, until: sim.time + secs, charm: true };
+        tgt.faction = p.faction;
+        tgt.target = null; tgt.threat = {}; tgt.leash = false;
+        sim.emit({ e: 'fx', k: 'charm', id: tgt.id, x: tgt.x, z: tgt.z });
+      } else { sim.toast(p, 'It will not listen', 'warn'); return; }
+      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      ok = true;
+      break;
+    }
+    case 'summon': {
+      const n = ab.n + (ab.pet === 'spirit_wolf' ? b.packleader || 0 : ab.pet === 'hound' ? b.kennelmaster || 0 : 0);
+      for (let i = 0; i < n; i++) {
+        const a = p.rot + Math.PI + (i - (n - 1) / 2) * 0.9;
+        const m = summon(sim, p, ab.pet, p.x + Math.sin(a) * 1.8, p.z + Math.cos(a) * 1.8, ab.dur * longer);
+        if (ab.taunt) for (const e of sim.near(m.x, m.z, ab.taunt)) if (e.t === 'm' && !e.ally && !e.boss && !e.dead && (!e.owners || e.owners.has(p.houseId))) e.target = m.id;
+      }
+      sim.emit({ e: 'fx', k: ab.pet === 'bear' ? 'bear' : 'pack', id: p.id, x: p.x, z: p.z });
+      ok = true;
+      break;
+    }
   }
   if (ok) {
+    p.ap -= cost;
     p.cds[idx] = ab.cd * cdMul;
     p.inCombat = sim.time;
     sim.emit({ e: 'cast', id: p.id, k: ab.key, x: p.x, z: p.z });
@@ -456,11 +666,11 @@ export function cast(sim, p, idx) {
 }
 
 export function tickTraps(sim) {
-  for (const tr of sim.ents.values()) {
-    if (tr.t !== 'trap') continue;
+  for (const tr of sim.traps) {
+    if (!sim.ents.has(tr.id)) { sim.traps.delete(tr); continue; }
     tr.ttl -= DT;
     tr.arm -= DT;
-    if (tr.ttl <= 0 || tr.owner.dead) { sim.ents.delete(tr.id); continue; }
+    if (tr.ttl <= 0 || tr.owner.dead) { sim.ents.delete(tr.id); sim.traps.delete(tr); continue; }
     if (tr.arm > 0) continue;
     for (const e of sim.near(tr.x, tr.z, 1.5)) {
       if (!hostile(sim, tr.owner, e)) continue;
@@ -469,6 +679,7 @@ export function tickTraps(sim) {
       e.rootT = Math.max(e.rootT || 0, tr.root);
       sim.emit({ e: 'fx', k: 'trap', x: tr.x, z: tr.z });
       sim.ents.delete(tr.id);
+      sim.traps.delete(tr);
       break;
     }
   }
@@ -493,4 +704,40 @@ export function dodge(sim, p) {
   p.recallT = 0;
   p.moveTo = null;
   sim.emit({ e: 'fx', k: 'dodge', id: p.id, x: p.x, z: p.z });
+}
+
+
+/**
+ * Call a creature to a player's side: it follows them, fights what they
+ * fight, and fades when its time is up.
+ */
+export function summon(sim, p, type, x, z, dur) {
+  const m = sim.spawnMonster({ type, x, z, lvl: p.level, n: 1 }, p.level, { spread: 0 });
+  const d = MONSTERS[type];
+  m.ally = { ownerId: p.id, houseId: p.houseId, faction: p.faction, until: sim.time + dur, charm: false };
+  m.faction = p.faction;
+  m.summoned = true;
+  m.inst = p.inst || null;
+  m.r = d.r;
+  const ursine = 1 + 0.3 * (p.boons.ursine || p.boons.fangs || 0);
+  if (type === 'spirit_wolf' || type === 'hound') { m.maxHp = m.hp = Math.round(p.maxHp * 0.35); m.dmg = p.power * 0.42 * ursine; }
+  else if (type === 'bear' || type === 'mastiff') { m.maxHp = m.hp = Math.round(p.maxHp * 0.95); m.dmg = p.power * 0.75 * ursine; m.armor = p.armor * 1.5; }
+  m.home = { x: m.x, z: m.z };
+  return m;
+}
+
+/** Burning ground (Rain of Cinders): hurts foes standing in it twice a second. */
+export function tickZones(sim) {
+  if (!sim.zones.size) return;
+  const t = sim.time;
+  for (const z of [...sim.zones]) {
+    const owner = z.owner;
+    if (t >= z.until || !owner || owner.dead) { sim.zones.delete(z); sim.ents.delete(z.id); continue; }
+    if (t < z.next) continue;
+    z.next = t + 0.5;
+    for (const e of foesIn(sim, owner, z.x, z.z, z.r)) {
+      const o = outgoing(sim, owner, e, owner.power * z.mult, true);
+      damage(sim, owner, e, o.amt, { crit: o.crit, dot: true });
+    }
+  }
 }

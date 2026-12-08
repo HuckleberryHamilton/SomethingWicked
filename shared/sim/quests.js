@@ -128,19 +128,41 @@ export function onLevel(sim, p) {
   p.invDirty = true;
 }
 
+/** Boards stand at home and in camp: new offers are only posted there. */
+export const atBoard = (p) => p.rel === 0 || !!p.atCamp;
+
 export function take(sim, p, id) {
   const Q = (p.quests ||= blank());
   const i = Q.offers.findIndex((q) => q.id === id);
   if (i < 0) return { ok: false, msg: 'That errand is gone' };
   if (Q.active.length >= MAX_ACTIVE) return { ok: false, msg: `You can carry ${MAX_ACTIVE} errands at once` };
-  const [q] = Q.offers.splice(i, 1);
+  const q = Q.offers[i];
+  // a place found while the offer sat on the board is no errand at all
+  if (q.k === 'explore' && (p.ledger.seen || []).includes(q.lm)) {
+    Q.offers.splice(i, 1);
+    p.invDirty = true;
+    return { ok: false, msg: 'You have already found that place' };
+  }
+  Q.offers.splice(i, 1);
   Q.active.push(q);
-  if (q.k === 'explore' && (p.ledger.seen || []).includes(q.lm)) q.have = 1;
-  const o = makeOffer(sim, p, new Set([...Q.active, ...Q.offers].map((x) => x.key)));
-  if (o) Q.offers.push(o);
+  // the board only posts a fresh offer where a board stands, so taking and
+  // dropping out in the field cannot reroll errands
+  if (atBoard(p)) {
+    const o = makeOffer(sim, p, new Set([...Q.active, ...Q.offers].map((x) => x.key)));
+    if (o) Q.offers.push(o);
+  }
   p.invDirty = true;
   checkDone(sim, p);
   return { ok: true, msg: `Errand taken: ${q.title}` };
+}
+
+/** A place was found: offers to go and find it are struck off the board. */
+export function onFound(sim, p, lm) {
+  const Q = p.quests;
+  if (!Q) return;
+  const before = Q.offers.length;
+  Q.offers = Q.offers.filter((q) => !(q.k === 'explore' && q.lm === lm.id));
+  if (Q.offers.length !== before) p.invDirty = true;
 }
 
 export function drop(sim, p, id) {

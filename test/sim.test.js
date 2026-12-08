@@ -63,7 +63,7 @@ test('contested deaths close the chapter and pass the name', () => {
 test('PvP is impossible inside a haven', () => {
   const sim = quiet();
   const a = heir(sim), b = heir(sim, 'hunter', 'Bram');
-  a.z = -330; b.z = -330;
+  a.z = -495; b.z = -495;
   assert.equal(sim.canPvp(a, b), false);
   a.x = 0; b.x = 0; a.z = 0; b.z = 0;
   assert.equal(sim.canPvp(a, b), true);

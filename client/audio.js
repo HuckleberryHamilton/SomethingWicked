@@ -67,5 +67,19 @@ export function sfx(name) {
     case 'ui': tone(660, 0.05, 'sine', 0.035); break;
     case 'raid': [196, 233, 196, 175].forEach((f, i) => tone(f, 0.4, 'sawtooth', 0.05, 0, i * 0.25)); break;
     case 'shrine': tone(392, 0.3, 'triangle', 0.06, 0); tone(587, 0.4, 'triangle', 0.05, 0, 0.12); break;
+    case 'gurgle': gurgle(); break;
+    case 'chat': tone(740, 0.06, 'sine', 0.025, 120); break;
+    case 'portal': tone(330, 0.5, 'sine', 0.05, 330); tone(495, 0.6, 'sine', 0.04, 495, 0.1); break;
+    case 'summon': tone(220, 0.25, 'triangle', 0.05, 220); noise(0.2, 0.03, 600); break;
+  }
+}
+
+/** A potion going down: a run of low bubbly blips, each sliding up. */
+function gurgle() {
+  if (!ctx) return;
+  const n = 5 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) {
+    const f = 150 + Math.random() * 120;
+    tone(f, 0.07 + Math.random() * 0.05, 'sine', 0.05 + Math.random() * 0.03, 160 + Math.random() * 220, i * (0.045 + Math.random() * 0.03));
   }
 }

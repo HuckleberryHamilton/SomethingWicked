@@ -3,9 +3,10 @@
 // the whole art set costs a few kilobytes instead of megabytes of assets.
 import { Geo, hex, shade, mix } from './geo.js';
 import { VALLEY } from '../../shared/constants.js';
-import { roadX } from '../../shared/world.js';
+import { roadX, WATER_Y, DECK_Y } from '../../shared/world.js';
 import { edges, outside, hinterlandAt, HINTERLANDS, wardX } from '../../shared/shape.js';
-import { fbm, hash2 } from '../../shared/rng.js';
+import { fbm, hash2, vnoise } from '../../shared/rng.js';
+import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
 
 export const C = {
   witchRobe: hex('#4b3672'), witchRobe2: hex('#6a4c9c'), witchHat: hex('#221a2e'), witchBand: hex('#3fc0ad'),
@@ -19,6 +20,10 @@ export const C = {
   wood: hex('#7a5638'), plank: hex('#9a7048'), thatch: hex('#b48d4e'), slate: hex('#463e57'), wall: hex('#cbb99a'), wallW: hex('#5d5266'),
   fire: hex('#ffb347'), gold: hex('#e6c25a'), herb: hex('#5fae4e'), flowerV: hex('#b07ce0'), flowerY: hex('#f2d35c'), flowerR: hex('#e0605a'),
   ore: hex('#4b4542'), rust: hex('#d07a3a'), white: [1, 1, 1], black: [0.05, 0.05, 0.06],
+  grass: hex('#6aa84f'), grass2: hex('#8dbd5c'), wheat: hex('#d8b45a'), wheat2: hex('#b8913e'), hedge: hex('#3f6f35'),
+  heather: hex('#8a5a8a'), heather2: hex('#a7739a'), reed: hex('#8a9a52'), cattail: hex('#5a3a22'), lily: hex('#4f8a46'), lilyF: hex('#f0a8c8'),
+  fern: hex('#4f8f45'), shroom: hex('#c0503a'), shroomS: hex('#f2e6c8'), glowcap: hex('#7fe8d0'), ember2: hex('#ffb347'),
+  spire: hex('#4a4552'), spire2: hex('#5e5868'), crag: hex('#8a7f70'),
 };
 
 // ── characters ───────────────────────────────────────────────────────
@@ -172,6 +177,46 @@ export function monster(type) {
       g.box(-0.42, 1.15, 0.12, 0.1, 0.55, 0.1, C.wight, 0.4);
       g.box(0.42, 1.15, 0.12, 0.1, 0.55, 0.1, C.wight, -0.4);
       break;
+    case 'bear': {
+      const fur = hex('#6a4a32'), dark = hex('#3e2a1c');
+      g.ball(0, 1.05, -0.15, 1.0, fur, { sy: 0.82, jitter: 0.1 });
+      g.ball(0, 1.25, 0.55, 0.75, shade(fur, 1.05), { sy: 0.9, jitter: 0.1 });
+      g.ball(0, 1.45, 1.15, 0.48, fur, { detail: 1 });
+      g.box(0, 1.35, 1.58, 0.32, 0.26, 0.36, hex('#a07a58'));
+      g.ball(0, 1.42, 1.78, 0.07, C.black, { detail: 0 });
+      g.ball(-0.32, 1.85, 1.05, 0.14, dark, { detail: 0 }); g.ball(0.32, 1.85, 1.05, 0.14, dark, { detail: 0 });
+      g.box(-0.16, 1.55, 1.52, 0.07, 0.06, 0.03, C.black); g.box(0.16, 1.55, 1.52, 0.07, 0.06, 0.03, C.black);
+      for (const [x, z] of [[-0.5, 0.65], [0.5, 0.65], [-0.5, -0.65], [0.5, -0.65]]) g.cyl(x, 0, z, 0.24, 0.26, 0.75, 7, dark);
+      break;
+    }
+    case 'thornling':
+      // a walking briar: knotted trunk, thorn crown, two glowing knots for eyes
+      g.cyl(0, 0, 0, 0.42, 0.26, 0.9, 6, C.bark, { bottom: true });
+      g.ball(0, 1.05, 0, 0.42, shade(C.leaf, 0.75), { detail: 1, jitter: 0.35 });
+      for (let i = 0; i < 7; i++) { const a = i * 0.9; g.cyl(Math.cos(a) * 0.3, 1.0 + (i % 3) * 0.12, Math.sin(a) * 0.3, 0.06, 0, 0.45, 3, C.bone, { tipX: Math.cos(a) * 0.35, tipZ: Math.sin(a) * 0.35 }); }
+      g.box(-0.42, 0.65, 0.12, 0.12, 0.7, 0.12, C.bark, 0.5); g.box(0.42, 0.65, 0.12, 0.12, 0.7, 0.12, C.bark, -0.5);
+      g.ball(-0.12, 1.08, 0.36, 0.07, C.flowerY, { detail: 0 }); g.ball(0.12, 1.08, 0.36, 0.07, C.flowerY, { detail: 0 });
+      for (const x of [-0.18, 0.18]) g.cyl(x, 0, 0.1, 0.1, 0.03, 0.3, 4, C.bark, { tipZ: 0.25 });
+      break;
+    case 'bog_wisp':
+      // a hanging lantern-ghost: pale body that thins to nothing, a cold flame inside
+      g.cyl(0, 0.35, 0, 0.12, 0.42, 0.9, 8, mix(C.wight, C.herb, 0.4), { top: false });
+      g.ball(0, 1.35, 0, 0.42, mix(C.wight, C.glow, 0.3), { detail: 1 });
+      g.ball(0, 1.32, 0.1, 0.2, C.glowcap, { detail: 0 });
+      g.box(-0.12, 1.42, 0.36, 0.08, 0.1, 0.03, C.black); g.box(0.12, 1.42, 0.36, 0.08, 0.1, 0.03, C.black);
+      g.box(-0.4, 1.0, 0.1, 0.08, 0.45, 0.08, C.wight, 0.6); g.box(0.4, 1.0, 0.1, 0.08, 0.45, 0.08, C.wight, -0.6);
+      break;
+    case 'skeleton':
+      g.box(-0.12, 0.38, 0, 0.08, 0.76, 0.08, C.bone); g.box(0.12, 0.38, 0, 0.08, 0.76, 0.08, C.bone);
+      g.box(0, 0.8, 0, 0.36, 0.12, 0.18, C.bone);
+      for (let i = 0; i < 4; i++) g.box(0, 0.95 + i * 0.12, 0.02, 0.4 - i * 0.04, 0.05, 0.24, C.bone);
+      g.box(0, 1.15, -0.06, 0.06, 0.6, 0.06, shade(C.bone, 0.85));
+      g.ball(0, 1.6, 0, 0.2, C.bone, { detail: 1 });
+      g.box(-0.07, 1.62, 0.17, 0.07, 0.07, 0.03, C.black); g.box(0.07, 1.62, 0.17, 0.07, 0.07, 0.03, C.black);
+      g.box(-0.3, 1.1, 0.06, 0.07, 0.55, 0.07, C.bone, 0.3); g.box(0.3, 1.1, 0.06, 0.07, 0.55, 0.07, C.bone, -0.3);
+      g.box(0.38, 1.0, 0.35, 0.05, 0.05, 0.75, C.rust); // a rusted blade
+      g.box(-0.4, 1.0, 0.2, 0.06, 0.5, 0.38, C.ore); // a dented shield
+      break;
     case 'gorb_mother':
       g.ball(0, 2.6, 0, 2.6, shade(C.gorb, 0.65), { sy: 0.9, jitter: 0.16, flatBottom: true });
       g.ball(0, 2.1, 1.3, 1.5, C.gorbBelly, { sy: 0.8, jitter: 0.1 });
@@ -197,16 +242,20 @@ export function prop(g, k, x, y, z, s, r, zi) {
     case 'tree': {
       const leaf = zi === 4 || zi === 3 ? mix(C.leaf2, C.autumn, 0.55 + 0.3 * Math.sin(x * 3)) : zi === 0 ? mix(C.leaf, C.flowerV, 0.08) : C.leaf;
       g.at(x, y, z, ry, s).cyl(0, 0, 0, 0.18, 0.12, 1.4, 5, C.bark);
-      g.ball(0, 1.9, 0, 0.9, leaf, { detail: 0, jitter: 0.25 });
+      g.wind(0.8, 1.1);
+      g.ball(0, 1.9, 0, 0.9, leaf, { detail: 1, jitter: 0.22 });
       g.ball(0.45, 1.55, 0.2, 0.6, shade(leaf, 1.12), { detail: 0, jitter: 0.25 });
       g.ball(-0.35, 2.35, -0.1, 0.55, shade(leaf, 0.92), { detail: 0, jitter: 0.25 });
+      g.wind(0);
       break;
     }
     case 'pine':
       g.at(x, y, z, ry, s).cyl(0, 0, 0, 0.15, 0.1, 0.8, 5, C.bark);
+      g.wind(0.5, 0.8);
       g.cyl(0, 0.6, 0, 0.95, 0, 1.4, 7, C.pine);
       g.cyl(0, 1.3, 0, 0.75, 0, 1.2, 7, shade(C.pine, 1.12));
       g.cyl(0, 1.95, 0, 0.5, 0, 1.0, 7, shade(C.pine, 1.25));
+      g.wind(0);
       break;
     case 'deadtree':
       g.at(x, y, z, ry, s).cyl(0, 0, 0, 0.18, 0.08, 2.2, 5, C.dead, { tipX: 0.2 });
@@ -218,17 +267,162 @@ export function prop(g, k, x, y, z, s, r, zi) {
       g.at(x, y - 0.1, z, ry, s).ball(0, 0.3, 0, 0.6, zi === 2 ? C.rock2 : C.rock, { detail: 0, jitter: 0.45, sy: 0.65 });
       break;
     case 'bush':
-      g.at(x, y, z, ry, s).ball(0, 0.35, 0, 0.45, shade(C.leaf, 0.9), { detail: 0, jitter: 0.3 });
+      g.at(x, y, z, ry, s).wind(0.35, 0);
+      g.ball(0, 0.35, 0, 0.45, shade(C.leaf, 0.9), { detail: 1, jitter: 0.3 });
       g.ball(0.35, 0.3, 0.1, 0.32, C.leaf2, { detail: 0, jitter: 0.3 });
+      g.wind(0);
       break;
     case 'flowers': {
       const col = zi === 0 ? C.flowerV : zi === 4 ? C.flowerY : C.flowerR;
-      g.at(x, y, z, ry, s);
+      g.at(x, y, z, ry, s).wind(1.2, 0);
       for (let i = 0; i < 5; i++) {
         const a = i * 1.3, rr = 0.25 + (i % 2) * 0.2;
         g.box(Math.cos(a) * rr, 0.12, Math.sin(a) * rr, 0.03, 0.24, 0.03, C.leaf);
         g.box(Math.cos(a) * rr, 0.26, Math.sin(a) * rr, 0.12, 0.08, 0.12, col);
       }
+      g.wind(0);
+      break;
+    }
+    case 'grass': {
+      // a tuft of blades: thin tris that lean and sway
+      g.at(x, y - 0.02, z, ry, s).wind(1.6, 0);
+      const col = zi === 2 ? mix(C.dead, C.grass, 0.3) : zi === 3 || zi === 4 ? mix(C.grass, C.wheat, 0.25) : C.grass;
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05 + (i % 2) * 0.4, h = 0.32 + (i % 3) * 0.12, lx = Math.cos(a) * 0.14, lz = Math.sin(a) * 0.14;
+        const tx = Math.cos(a) * 0.3, tz = Math.sin(a) * 0.3;
+        g.tri([lx - 0.05, 0, lz], [lx + 0.05, 0, lz], [tx, h, tz], i % 2 ? col : shade(C.grass2, 0.95));
+        g.tri([lx + 0.05, 0, lz], [lx - 0.05, 0, lz], [tx, h, tz], shade(col, 0.8));
+      }
+      g.wind(0);
+      break;
+    }
+    case 'wheat':
+      g.at(x, y, z, ry, s).wind(1.3, 0);
+      for (let i = 0; i < 9; i++) {
+        const lx = ((i % 3) - 1) * 0.28 + Math.sin(i * 7.1) * 0.06, lz = (Math.floor(i / 3) - 1) * 0.28;
+        const h = 0.75 + Math.sin(i * 3.3) * 0.12;
+        g.cyl(lx, 0, lz, 0.025, 0.02, h, 3, C.wheat2, { top: false });
+        g.cyl(lx, h - 0.05, lz, 0.06, 0.02, 0.24, 4, C.wheat);
+      }
+      g.wind(0);
+      break;
+    case 'hedge':
+      g.at(x, y, z, ry, s).wind(0.2, 0);
+      g.ball(-0.55, 0.45, 0, 0.55, C.hedge, { detail: 1, jitter: 0.2, sy: 0.85 });
+      g.ball(0.05, 0.5, 0, 0.6, shade(C.hedge, 1.1), { detail: 1, jitter: 0.2, sy: 0.85 });
+      g.ball(0.62, 0.42, 0, 0.5, shade(C.hedge, 0.92), { detail: 1, jitter: 0.2, sy: 0.85 });
+      g.wind(0);
+      break;
+    case 'fence':
+      g.at(x, y, z, ry, s);
+      for (const fx of [-0.9, 0, 0.9]) g.box(fx, 0.35, 0, 0.09, 0.7, 0.09, C.wood);
+      g.box(0, 0.5, 0, 1.9, 0.06, 0.05, C.plank); g.box(0, 0.28, 0, 1.9, 0.06, 0.05, C.plank);
+      break;
+    case 'haystack':
+      g.at(x, y, z, ry, s);
+      g.ball(0, 0.45, 0, 0.75, C.wheat, { detail: 1, sy: 0.75, jitter: 0.08, flatBottom: true });
+      g.cyl(0, 0.85, 0, 0.35, 0, 0.4, 7, C.wheat2);
+      break;
+    case 'fern':
+      g.at(x, y, z, ry, s).wind(1.1, 0);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * 6.283, c = Math.cos(a), sn = Math.sin(a);
+        g.tri([c * 0.05 - sn * 0.06, 0.02, sn * 0.05 + c * 0.06], [c * 0.05 + sn * 0.06, 0.02, sn * 0.05 - c * 0.06], [c * 0.62, 0.42, sn * 0.62], i % 2 ? C.fern : shade(C.fern, 1.15));
+        g.tri([c * 0.05 + sn * 0.06, 0.02, sn * 0.05 - c * 0.06], [c * 0.05 - sn * 0.06, 0.02, sn * 0.05 + c * 0.06], [c * 0.62, 0.42, sn * 0.62], shade(C.fern, 0.8));
+      }
+      g.wind(0);
+      break;
+    case 'reeds':
+      g.at(x, y - 0.1, z, ry, s).wind(1.5, 0);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4, rr = 0.08 + (i % 3) * 0.12, h = 1.0 + (i % 4) * 0.25;
+        g.cyl(Math.cos(a) * rr, 0, Math.sin(a) * rr, 0.035, 0.015, h, 3, i % 2 ? C.reed : shade(C.reed, 0.85), { top: false });
+        if (i % 3 === 0) g.cyl(Math.cos(a) * rr, h - 0.32, Math.sin(a) * rr, 0.05, 0.05, 0.22, 4, C.cattail);
+      }
+      g.wind(0);
+      break;
+    case 'lily':
+      // y is the water line (stamped there); the prefab is built at 0
+      g.at(x, y, z, ry, s);
+      g.cyl(0, 0, 0, 0.42, 0.42, 0.02, 8, C.lily, { top: true });
+      g.cyl(0.45, 0, 0.25, 0.3, 0.3, 0.02, 7, shade(C.lily, 1.12), { top: true });
+      if (hash2(Math.floor(x * 7), Math.floor(z * 7), 5) > 0.5) g.ball(0.05, 0.08, 0.05, 0.1, C.lilyF, { detail: 0, sy: 0.7 });
+      break;
+    case 'heather':
+      g.at(x, y, z, ry, s).wind(0.4, 0);
+      g.ball(0, 0.22, 0, 0.42, C.heather, { detail: 1, jitter: 0.35, sy: 0.55 });
+      g.ball(0.38, 0.18, 0.12, 0.3, C.heather2, { detail: 0, jitter: 0.35, sy: 0.55 });
+      g.ball(-0.3, 0.16, -0.18, 0.28, shade(C.heather, 0.85), { detail: 0, jitter: 0.35, sy: 0.55 });
+      g.wind(0);
+      break;
+    case 'ember':
+      g.at(x, y - 0.05, z, ry, s);
+      g.ball(0, 0.08, 0, 0.35, C.rock2, { detail: 0, jitter: 0.5, sy: 0.4 });
+      g.box(0.05, 0.13, 0, 0.5, 0.04, 0.06, C.ember2, 0.6, 0);
+      g.box(-0.1, 0.13, 0.1, 0.32, 0.04, 0.05, C.ember, -0.5, 0);
+      break;
+    case 'bigshroom':
+      g.at(x, y, z, ry, s);
+      g.cyl(0, 0, 0, 0.22, 0.17, 1.6, 7, C.shroomS);
+      g.ball(0, 1.75, 0, 1.05, hash2(Math.floor(x), Math.floor(z), 3) > 0.5 ? C.glowcap : C.shroom, { detail: 1, sy: 0.45 });
+      for (let i = 0; i < 5; i++) g.ball(Math.cos(i * 1.3) * 0.6, 1.95, Math.sin(i * 1.3) * 0.6, 0.1, C.shroomS, { detail: 0 });
+      break;
+    case 'gibbet':
+      g.at(x, y, z, ry, s);
+      g.box(0, 1.7, 0, 0.2, 3.4, 0.2, C.dead);
+      g.box(0.6, 3.3, 0, 1.4, 0.16, 0.16, C.dead);
+      g.box(1.1, 2.75, 0, 0.03, 0.9, 0.03, C.ore);
+      g.cyl(1.1, 1.75, 0, 0.32, 0.32, 1.0, 6, C.ore, { top: false });
+      g.box(1.1, 2.3, 0, 0.5, 0.05, 0.05, C.ore);
+      break;
+    case 'well':
+      g.at(x, y, z, ry, s);
+      g.cyl(0, 0, 0, 0.9, 0.9, 0.75, 10, C.stone, { top: false });
+      g.cyl(0, 0.7, 0, 0.7, 0.7, 0.03, 10, C.black, { top: true });
+      g.box(-0.8, 1.2, 0, 0.1, 1.5, 0.1, C.wood); g.box(0.8, 1.2, 0, 0.1, 1.5, 0.1, C.wood);
+      g.roof(0, 1.85, 0, 1.9, 1.2, 0.6, C.slate, 0, 0.08);
+      break;
+    // ── blockers: s carries the collision radius ──
+    case 'outcrop': {
+      const r = s;
+      g.at(x, y - 0.3, z, ry, 1);
+      const col = zi === 2 ? C.rock2 : C.crag;
+      g.ball(0, r * 0.55, 0, r * 0.95, col, { detail: 1, jitter: 0.35, sy: 0.8 });
+      g.ball(r * 0.55, r * 0.3, r * 0.3, r * 0.6, shade(col, 1.1), { detail: 0, jitter: 0.4 });
+      g.ball(-r * 0.5, r * 0.25, -r * 0.35, r * 0.55, shade(col, 0.88), { detail: 0, jitter: 0.4 });
+      g.ball(r * 0.1, r * 1.15, -r * 0.1, r * 0.45, shade(col, 1.05), { detail: 0, jitter: 0.45 });
+      break;
+    }
+    case 'spire': {
+      const r = s;
+      g.at(x, y - 0.4, z, ry, 1);
+      g.cyl(0, 0, 0, r * 0.95, r * 0.3, r * 3.6, 6, C.spire, { tipX: r * 0.25, tipZ: -r * 0.1 });
+      g.cyl(r * 0.6, 0, r * 0.4, r * 0.55, r * 0.08, r * 2.2, 5, C.spire2, { tipX: r * 0.2 });
+      g.cyl(-r * 0.55, 0, -r * 0.3, r * 0.5, r * 0.05, r * 1.6, 5, shade(C.spire, 1.15), { tipX: -r * 0.15 });
+      g.ball(0, 0.1, 0, r * 1.05, C.rock2, { detail: 0, jitter: 0.4, sy: 0.35 });
+      break;
+    }
+    case 'oak': {
+      const r = s;
+      const leaf = zi === 3 || zi === 4 ? mix(C.leaf2, C.autumn, 0.5) : zi === 1 && hinterlandAt(x, z) ? mix(C.leaf, C.glowcap, 0.15) : shade(C.leaf, 0.9);
+      g.at(x, y - 0.2, z, ry, 1);
+      g.cyl(0, 0, 0, r * 0.85, r * 0.5, 2.6, 8, shade(C.bark, 0.85), { bottom: false });
+      for (let i = 0; i < 5; i++) { const a = i * 1.26; g.cyl(Math.cos(a) * r * 0.6, 0, Math.sin(a) * r * 0.6, r * 0.35, 0.05, 0.7, 4, shade(C.bark, 0.75), { tipX: Math.cos(a) * r * 0.5, tipZ: Math.sin(a) * r * 0.5 }); }
+      g.wind(0.45, 3.0);
+      g.ball(0, 4.2, 0, 2.6, leaf, { detail: 1, jitter: 0.2, sy: 0.75 });
+      g.ball(1.6, 3.6, 0.6, 1.6, shade(leaf, 1.1), { detail: 1, jitter: 0.25 });
+      g.ball(-1.5, 3.8, -0.4, 1.5, shade(leaf, 0.9), { detail: 1, jitter: 0.25 });
+      g.ball(0.2, 5.2, -0.8, 1.4, shade(leaf, 1.05), { detail: 0, jitter: 0.25 });
+      g.wind(0);
+      break;
+    }
+    case 'bigpine': {
+      const r = s;
+      g.at(x, y - 0.2, z, ry, 1);
+      g.cyl(0, 0, 0, r * 0.6, r * 0.35, 2.0, 7, C.bark);
+      g.wind(0.35, 1.5);
+      for (let i = 0; i < 4; i++) g.cyl(0, 1.4 + i * 1.5, 0, 2.3 - i * 0.45, 0, 2.4, 8, shade(C.pine, 0.9 + i * 0.1));
+      g.wind(0);
       break;
     }
     case 'mushroom':
@@ -360,56 +554,153 @@ const ZC = [hex('#5c9a4f'), hex('#6e8043'), hex('#6c6673'), hex('#9a8449'), hex(
 /** Hinterland ground: mossy hollows for witches, heather reach for hunters. */
 const HL = { witch: hex('#4d7c5a'), hunter: hex('#9a7a52') };
 const ROAD = hex('#8d7656'), ROAD_C = hex('#57505c'), CLIFF = hex('#7c736a'), CLIFF_TOP = hex('#9b9287'), PLOT = hex('#9a8c6c');
+const MUD = hex('#5a4a36'), SAND = hex('#a8946a');
+/** Biome palettes, parsed once. */
+const BPAL = Object.fromEntries(Object.entries(BIOMES).map(([k, b]) => [k, [hex(b.ground), hex(b.ground2)]]));
 
-function groundColor(x, z, h, seed) {
+/**
+ * Ground colour at a point: the biome's two tones mixed by noise, blended
+ * across region borders, then the road, mud banks, cliffs and embers.
+ */
+export function groundColor(x, z, h, seed, rp = regionPair(x, z)) {
   const a = Math.abs(z);
-  const s = z < 0 ? 0 : 4;
-  const fr = z < 0 ? 1 : 3;
-  let c;
-  const blend = (A, B, t) => mix(A, B, Math.max(0, Math.min(1, t)));
-  if (a >= VALLEY.havenEdge) c = blend(ZC[s], ZC[fr], (VALLEY.havenEdge + 8 - a) / 16);
-  else if (a >= VALLEY.frontierEdge) c = blend(blend(ZC[fr], ZC[s], (a - (VALLEY.havenEdge - 8)) / 16), ZC[2], (VALLEY.frontierEdge + 8 - a) / 16);
-  else c = blend(ZC[2], ZC[fr], (a - (VALLEY.frontierEdge - 8)) / 16);
-  const hl = hinterlandAt(x, z);
-  if (hl) c = mix(c, HL[hl], 0.55);
-  const n = fbm(x * 0.15, z * 0.15, seed + 5, 2);
-  c = shade(c, 0.86 + n * 0.28);
+  const n = fbm(x * 0.09, z * 0.09, seed + 5, 2);
+  const n2 = vnoise(x * 0.5, z * 0.5, seed + 11);
+  const pa = BPAL[rp.a.biome], pb = BPAL[rp.b.biome];
+  const ca = mix(pa[0], pa[1], Math.min(1, Math.max(0, n * 1.6 - 0.3)));
+  const cb = mix(pb[0], pb[1], Math.min(1, Math.max(0, n * 1.6 - 0.3)));
+  let c = mix(ca, cb, rp.t);
+  c = shade(c, 0.9 + n2 * 0.18);
+  // sunlit hilltops a touch warmer, hollows a touch cooler
+  if (h > 1.5) c = mix(c, shade(c, 1.12), Math.min(1, (h - 1.5) / 5) * 0.5);
   const dr = Math.abs(x - roadX(z));
-  if (dr < 2.2) c = mix(c, a < VALLEY.frontierEdge ? ROAD_C : ROAD, Math.min(1, (2.2 - dr) / 1.2) * 0.85);
+  if (dr < 2.6) c = mix(c, a < VALLEY.frontierEdge ? ROAD_C : ROAD, Math.min(1, (2.6 - dr) / 1.3) * 0.88);
+  // wet banks: mud by the water's edge, pale sand in the shallows
+  if (h < WATER_Y + 0.6) c = mix(c, h < WATER_Y ? SAND : MUD, Math.min(1, (WATER_Y + 0.6 - h) / 0.6) * 0.75);
   const out = outside(x, z);
   if (out > -2) c = mix(c, mix(CLIFF, CLIFF_TOP, Math.min(1, h / 8)), Math.min(1, (out + 2) / 3));
-  if (a < VALLEY.frontierEdge && hash2(Math.floor(x * 0.7), Math.floor(z * 0.7), seed) > 0.988) c = mix(c, C.ember, 0.38);
   return c;
+}
+
+/** Props whose shape depends on where they stand (their size is their collision radius). */
+const BUILT_IN_PLACE = new Set(['outcrop', 'spire', 'oak', 'bigpine']);
+/** @type {Map<string, Geo>} */
+const PREFABS = new Map();
+/** A prop kind built once at the origin (per band and variant), smoothed, ready to stamp. */
+function prefab(k, zi, variant) {
+  const key = k + '|' + zi + '|' + variant;
+  let pf = PREFABS.get(key);
+  if (pf) return pf;
+  pf = new Geo();
+  pf.seed = 31 + variant * 977 + k.length * 13 + zi * 7;
+  // the x offset only feeds colour variety (autumn leaves, cap colours)
+  prop(pf, k, variant * 0.37, 0, variant * 0.61, 1, 0, zi);
+  pf.smooth(0, pf.count, 0.8);
+  PREFABS.set(key, pf);
+  return pf;
 }
 
 /** Terrain beyond this far outside the outline is never drawn (it is hidden by the walls). */
 export const WALL_DEPTH = 15;
 
+const jit = (px, pz) => [px + (hash2(px, pz, 3) - 0.5) * 0.5, pz + (hash2(pz, px, 4) - 0.5) * 0.5];
+
 /**
- * Static chunk mesh: terrain + props + structures in [x0, x1) × [z0, z1).
+ * Static chunk meshes in [x0, x1) × [z0, z1): terrain + props + structures,
+ * and a separate water sheet. Terrain normals come from the height field
+ * itself, so neighbouring chunks meet without a lighting seam.
  * @param {any} world @param {any[]} props props already bucketed into this chunk
+ * @returns {{g: Geo, water: Geo|null}}
  */
 export function buildChunk(world, x0, z0, x1, z1, props, extras) {
   const g = new Geo();
   g.seed = Math.abs(z0 * 31 + x0 * 17 + 7) || 3;
+  const G = world.groundAt || world.heightAt;
   const H = world.heightAt;
   const step = 2;
-  for (let z = z0; z < z1; z += step) {
-    for (let x = x0; x < x1; x += step) {
-      if (outside(x + 1, z + 1) > WALL_DEPTH) continue;
-      const j = (px, pz) => [px + (hash2(px, pz, 3) - 0.5) * 0.5, pz + (hash2(pz, px, 4) - 0.5) * 0.5];
-      const [ax, az] = j(x, z), [bx, bz] = j(x + step, z), [cx, cz] = j(x + step, z + step), [dx, dz] = j(x, z + step);
-      const A = [ax, H(ax, az), az], B = [bx, H(bx, bz), bz], Cc = [cx, H(cx, cz), cz], D = [dx, H(dx, dz), dz];
-      const c1 = groundColor((ax + bx + cx) / 3, (az + bz + cz) / 3, (A[1] + B[1] + Cc[1]) / 3, world.seed);
-      const c2 = groundColor((ax + cx + dx) / 3, (az + cz + dz) / 3, (A[1] + Cc[1] + D[1]) / 3, world.seed);
-      g.tri(A, Cc, B, c1);
-      g.tri(A, D, Cc, shade(c2, 0.97));
+  const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step);
+  const W = nx + 1;
+  /** per-vertex position, normal, colour; shared by the six triangles around it */
+  const P = new Array(W * (nz + 1)), N = new Array(W * (nz + 1)), Cc = new Array(W * (nz + 1)), skip = new Uint8Array(W * (nz + 1));
+  // heights on the grid with a one-cell border, so each vertex's normal comes
+  // from its neighbours' heights (the same numbers either side of a chunk
+  // edge, so no seam), at one height sample per vertex
+  const BW = nx + 3;
+  const hg = new Float32Array(BW * (nz + 3));
+  for (let j = -1; j <= nz + 1; j++) {
+    for (let i = -1; i <= nx + 1; i++) {
+      const px = x0 + i * step, pz = z0 + j * step;
+      if (outside(px, pz) > WALL_DEPTH + 6) { hg[(j + 1) * BW + i + 1] = NaN; continue; }
+      const [ax, az] = jit(px, pz);
+      hg[(j + 1) * BW + i + 1] = G(ax, az);
+    }
+  }
+  const hAt = (i, j) => hg[(j + 1) * BW + i + 1];
+  for (let j = 0; j <= nz; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const px = x0 + i * step, pz = z0 + j * step;
+      const k = j * W + i;
+      const h = hAt(i, j);
+      if (outside(px, pz) > WALL_DEPTH + 3 || Number.isNaN(h)) { skip[k] = 1; continue; }
+      const [ax, az] = jit(px, pz);
+      P[k] = [ax, h, az];
+      let hl = hAt(i - 1, j), hr = hAt(i + 1, j), hd = hAt(i, j - 1), hu = hAt(i, j + 1);
+      if (Number.isNaN(hl)) hl = h; if (Number.isNaN(hr)) hr = h; if (Number.isNaN(hd)) hd = h; if (Number.isNaN(hu)) hu = h;
+      const hx = hr - hl, hz = hu - hd;
+      const l = Math.hypot(hx, 2 * step, hz);
+      N[k] = [-hx / l, (2 * step) / l, -hz / l];
+      Cc[k] = groundColor(ax, az, h, world.seed);
+    }
+  }
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const a = j * W + i, b = a + 1, c = a + W + 1, d = a + W;
+      if (skip[a] || skip[b] || skip[c] || skip[d]) continue;
+      if (outside(x0 + i * step + 1, z0 + j * step + 1) > WALL_DEPTH) continue;
+      g.triN(P[a], P[c], P[b], Cc[a], Cc[c], Cc[b], N[a], N[c], N[b]);
+      g.triN(P[a], P[d], P[c], Cc[a], Cc[d], Cc[c], N[a], N[d], N[c]);
     }
   }
   const zi = (z) => (z < -VALLEY.havenEdge ? 0 : z < -VALLEY.frontierEdge ? 1 : z <= VALLEY.frontierEdge ? 2 : z <= VALLEY.havenEdge ? 3 : 4);
-  for (const p of props) prop(g, p.k, p.x, H(p.x, p.z), p.z, p.s, p.r, zi(p.z));
+  // scenery is stamped from prefabs (built and smoothed once); rocks big
+  // enough to block your way, and the structures, are built in place
+  for (const p of props) {
+    const y = H(p.x, p.z);
+    if (BUILT_IN_PLACE.has(p.k)) continue;
+    const variant = (Math.floor(p.x * 7.3) ^ Math.floor(p.z * 5.1)) & 3;
+    g.stamp(prefab(p.k, zi(p.z), variant % 3), p.x, p.k === 'lily' ? WATER_Y + 0.03 : y, p.z, p.s, p.r);
+  }
+  const placed = g.count;
+  for (const p of props) if (BUILT_IN_PLACE.has(p.k)) prop(g, p.k, p.x, H(p.x, p.z), p.z, p.s, p.r, zi(p.z));
   if (extras) extras(g, H, x0, z0, x1, z1);
-  return g;
+  // rounded things read round; boxes and cut stone keep their edges
+  g.smooth(placed, g.count, 0.8);
+
+  // ── water: one sheet at the water line wherever the ground dips below it ──
+  let water = null;
+  if (world.waterAt) {
+    const wg = new Geo();
+    const wy = WATER_Y;
+    const ws = 2;
+    const depthAt = (x, z) => Math.max(0, Math.min(1, (wy - G(x, z)) / 1.1));
+    const riverAt = (x, z) => { for (const R of RIVERS) if (Math.abs(z - riverZ(R, x)) < R.w + 3) return 1; return 0; };
+    for (let z = z0; z < z1; z += ws) {
+      for (let x = x0; x < x1; x += ws) {
+        const h0 = G(x, z), h1 = G(x + ws, z), h2 = G(x + ws, z + ws), h3 = G(x, z + ws);
+        if (Math.min(h0, h1, h2, h3) > wy + 0.02) continue;
+        if (!(world.waterAt(x, z) > 0 || world.waterAt(x + ws, z + ws) > 0 || world.waterAt(x + ws, z) > 0 || world.waterAt(x, z + ws) > 0)) continue;
+        if (outside(x + 1, z + 1) > 2) continue;
+        const flow = riverAt(x + 1, z + 1);
+        const murk = flow ? 0 : 1;
+        const col = (px, pz) => [depthAt(px, pz), flow, murk];
+        const A = [x, wy, z], B = [x + ws, wy, z], Cq = [x + ws, wy, z + ws], D = [x, wy, z + ws];
+        wg.triW(A, Cq, B, col(x, z), col(x + ws, z + ws), col(x + ws, z));
+        wg.triW(A, D, Cq, col(x, z), col(x, z + ws), col(x + ws, z + ws));
+      }
+    }
+    if (wg.count) water = wg;
+  }
+  return { g, water };
 }
 
 /** Does this chunk hold any walkable ground (or wall worth drawing)? */
@@ -456,6 +747,27 @@ function camp(g, f, x, y, z) {
   g.box(-5.8, 0.8, -1.2, 0.1, 1.6, 0.1, C.wood); g.box(-4.6, 0.8, -1.2, 0.1, 1.6, 0.1, C.wood);
   g.box(-5.2, 1.4, -1.2, 1.5, 0.9, 0.08, C.plank);
   g.box(-5.4, 1.45, -1.13, 0.4, 0.5, 0.01, C.wall); g.box(-4.95, 1.35, -1.13, 0.35, 0.45, 0.01, C.bone);
+  g.at();
+}
+
+/** A plank bridge carrying the road over a river: deck, rails, piles. */
+function bridge(g, br) {
+  const y = WATER_Y + DECK_Y;
+  const L = br.len + 1.5;
+  g.at(br.x, y, br.z, -br.rot);
+  // deck planks laid across the road
+  for (let i = 0; i < Math.ceil(L / 0.55); i++) {
+    const z = -L / 2 + i * 0.55 + 0.27;
+    g.box(0, 0, z, 4.2, 0.16, 0.5, shade(C.plank, 0.9 + ((i * 37) % 7) * 0.03), 0, 0.02);
+  }
+  // stringers and rails
+  for (const sx of [-2.05, 2.05]) {
+    g.box(sx, -0.22, 0, 0.22, 0.3, L, shade(C.wood, 0.8), 0, 0.02);
+    g.box(sx, 0.75, 0, 0.12, 0.1, L, C.wood, 0, 0.02);
+    for (let i = 0; i <= Math.floor(L / 1.6); i++) g.box(sx, 0.38, -L / 2 + i * 1.6 + 0.1, 0.14, 0.75, 0.14, shade(C.wood, 0.85), 0, 0.02);
+  }
+  // piles down into the water
+  for (const sz of [-L / 4, L / 4]) for (const sx of [-1.9, 1.9]) g.cyl(sx, -2.0, sz, 0.16, 0.16, 2.0, 6, shade(C.bark, 0.8), { top: false });
   g.at();
 }
 
@@ -576,6 +888,7 @@ export function staticStructures(world) {
       }
     }
     for (const c of world.camps) if (inBox(c.x, c.z)) camp(g, c.faction, c.x, H(c.x, c.z), c.z);
+    for (const br of world.bridges || []) if (inBox(br.x, br.z)) bridge(g, br);
     for (const w of world.ways) {
       if (!inBox(w.x, w.z)) continue;
       g.at(w.x, H(w.x, w.z), w.z, 0);
@@ -653,4 +966,139 @@ export function simple(kind) {
       break;
   }
   return g;
+}
+
+
+// ── delves ───────────────────────────────────────────────────────────
+/**
+ * The inside of a delve, built once when you walk in: floor tiles, walls
+ * (low enough that the camera sees over them), dressing for the kind, the
+ * torch sconces and the portal stones.
+ * @param {any} layout from shared/delves.js genLayout @param {any} K delve kind
+ */
+export function delveMesh(layout, kind, K, ox, oz) {
+  const g = new Geo();
+  g.seed = 17;
+  const N = layout.N, T = 2;
+  const floor = (x, z) => x >= 0 && z >= 0 && x < N && z < N && layout.tiles[z * N + x] === 1;
+  const f1 = hex(K.look.floor), f2 = hex(K.look.floor2), w1 = hex(K.look.wall), w2 = hex(K.look.wall2);
+  const WH = K.look.wallH;
+  for (let z = 0; z < N; z++) {
+    for (let x = 0; x < N; x++) {
+      const X = ox + x * T, Z = oz + z * T;
+      if (floor(x, z)) {
+        const n = hash2(x, z, 3);
+        const col = mix(f1, f2, n);
+        if (kind === 'crypt') {
+          // flagstones with dark joints
+          g.at(X + 1, 0, Z + 1).box(0, -0.05, 0, T - 0.08, 0.1, T - 0.08, shade(col, 0.95 + n * 0.1), 0, 0.02);
+          g.at();
+        } else {
+          const j = (a, b) => (hash2(a, b, 9) - 0.5) * (kind === 'mine' ? 0.06 : 0.14);
+          const A = [X, j(x, z), Z], B = [X + T, j(x + 1, z), Z], C2 = [X + T, j(x + 1, z + 1), Z + T], D = [X, j(x, z + 1), Z + T];
+          g.triW(A, C2, B, col, shade(col, 1.04), col);
+          g.triW(A, D, C2, shade(col, 0.97), col, shade(col, 1.04));
+        }
+        continue;
+      }
+      // rock next to floor becomes wall; deeper rock is left to the dark
+      const edge = floor(x + 1, z) || floor(x - 1, z) || floor(x, z + 1) || floor(x, z - 1) || floor(x + 1, z + 1) || floor(x - 1, z - 1) || floor(x + 1, z - 1) || floor(x - 1, z + 1);
+      if (!edge) continue;
+      const n = hash2(x, z, 5);
+      const h = WH * (0.85 + n * 0.35);
+      const col = mix(w1, w2, n);
+      g.at(X + 1, 0, Z + 1);
+      if (kind === 'cave' || kind === 'mine') {
+        g.ball((n - 0.5) * 0.4, h * 0.45, (hash2(z, x, 6) - 0.5) * 0.4, 1.25, col, { detail: 0, jitter: 0.45, sy: h / 1.6 });
+        if (kind === 'mine' && n > 0.7) { g.box(0, h * 0.5, 0, 0.18, h, 0.18, C.wood); g.box(0, h, 0, 1.9, 0.16, 0.2, C.wood); }
+      } else if (kind === 'glade') {
+        g.wind(0.4, 0.5);
+        g.ball(0, h * 0.5, 0, 1.2, mix(C.hedge, col, 0.5), { detail: 1, jitter: 0.3, sy: h / 1.5 });
+        if (n > 0.82) { g.cyl(0.3, 0, 0.3, 0.2, 0.15, 2.4, 5, C.bark); g.ball(0.3, 3.0, 0.3, 1.3, shade(C.leaf, 0.75), { detail: 0, jitter: 0.3 }); }
+        g.wind(0);
+      } else {
+        g.box(0, h / 2, 0, T, h, T, col, 0, 0.05);
+        g.box(0, h + 0.08, 0, T + 0.1, 0.16, T + 0.1, shade(col, 1.15), 0, 0.02);
+      }
+      g.at();
+    }
+  }
+  // dressing by kind
+  for (const pr of layout.props) {
+    const x = ox + pr.x, z = oz + pr.z;
+    g.at(x, 0, z, pr.r);
+    switch (kind) {
+      case 'cave':
+        g.cyl(0, 0, 0, 0.35, 0, 1.4 + (pr.r % 1), 5, C.rock2, { tipX: 0.1 });
+        g.ball(0.5, 0.1, 0.2, 0.3, C.glowcap, { detail: 0, sy: 0.5 });
+        break;
+      case 'crypt':
+        if (pr.r > 3) { g.box(0, 0.4, 0, 0.9, 0.8, 1.9, C.stone, 0, 0.04); g.box(0, 0.86, 0, 1.0, 0.12, 2.0, shade(C.stone, 1.1)); }
+        else { prop(g, 'bones', x, 0, z, 1, pr.r, 2); g.at(x + 0.6, 0, z); for (let i = 0; i < 3; i++) g.cyl(i * 0.15, 0, i * 0.1, 0.05, 0.05, 0.25 + i * 0.1, 5, C.bone); }
+        break;
+      case 'glade':
+        g.wind(1, 0);
+        if (pr.r > 3) { g.cyl(0, 0, 0, 0.1, 0.07, 0.4, 5, C.shroomS); g.ball(0, 0.45, 0, 0.32, C.glowcap, { detail: 0, sy: 0.5 }); }
+        else for (let i = 0; i < 5; i++) { const a = i * 1.3; g.box(Math.cos(a) * 0.35, 0.15, Math.sin(a) * 0.35, 0.04, 0.3, 0.04, C.leaf); g.box(Math.cos(a) * 0.35, 0.32, Math.sin(a) * 0.35, 0.13, 0.08, 0.13, [C.flowerV, C.flowerY, C.lilyF][i % 3]); }
+        g.wind(0);
+        break;
+      case 'mine':
+        if (pr.r > 3) { g.box(0, 0.35, 0, 0.7, 0.7, 0.7, C.plank, pr.r); g.box(0.5, 0.25, 0.4, 0.5, 0.5, 0.5, C.plank, pr.r + 1); }
+        else { g.box(0, 0.05, 0, 0.12, 0.1, 2.0, C.ore); g.box(0.6, 0.05, 0, 0.12, 0.1, 2.0, C.ore); g.box(0.3, 0.45, 0.2, 0.9, 0.5, 0.7, C.wood); }
+        break;
+    }
+    g.at();
+  }
+  // sconces (the light itself comes from point lights and particles)
+  for (const t of layout.torches) {
+    g.at(ox + t.x, 0, oz + t.z);
+    g.box(0, 0.7, 0, 0.12, 1.4, 0.12, C.wood);
+    g.cyl(0, 1.4, 0, 0.14, 0.2, 0.18, 6, C.ore);
+    g.at();
+  }
+  // portal stones in the entrance room and the keeper's hall
+  for (const p of [layout.start, layout.hall]) {
+    g.at(ox + p.x, 0, oz + p.z);
+    g.cyl(0, -0.05, 0, 2.1, 2.2, 0.15, 14, shade(C.stone, 0.8));
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.box(Math.cos(a) * 2.0, 0.55, Math.sin(a) * 2.0, 0.35, 1.1 + (i % 2) * 0.4, 0.35, C.rock2, -a); }
+    g.at();
+  }
+  return g.smooth(0, g.count, 0.8);
+}
+
+/** A delve's mouth out in the valley: cave arch, crypt door, fairy arch, pit head. */
+export function delveMouth(kind) {
+  const g = new Geo();
+  g.seed = kind.length * 11;
+  switch (kind) {
+    case 'cave':
+      g.ball(-1.7, 1.0, 0, 1.4, C.rock2, { detail: 1, jitter: 0.3 });
+      g.ball(1.7, 1.0, 0, 1.4, C.rock2, { detail: 1, jitter: 0.3 });
+      g.ball(0, 2.5, -0.2, 1.6, shade(C.rock2, 1.1), { detail: 1, jitter: 0.3, sy: 0.6 });
+      g.ball(0, 0.6, -0.9, 1.3, C.black, { detail: 0, sy: 0.8 });
+      break;
+    case 'crypt':
+      g.box(0, 1.3, -0.6, 3.6, 2.6, 2.2, C.stone, 0, 0.03);
+      g.roof(0, 2.6, -0.6, 3.6, 2.2, 1.0, C.slate, 0, 0.1);
+      g.box(0, 0.9, 0.52, 1.3, 1.8, 0.05, C.black);
+      g.box(-1.4, 1.1, 0.6, 0.35, 2.2, 0.35, shade(C.stone, 1.1)); g.box(1.4, 1.1, 0.6, 0.35, 2.2, 0.35, shade(C.stone, 1.1));
+      g.box(0, 3.85, -0.6, 0.12, 0.9, 0.12, C.stone); g.box(0, 4.0, -0.6, 0.6, 0.12, 0.12, C.stone);
+      break;
+    case 'glade':
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.cyl(Math.cos(a) * 2.2, 0, Math.sin(a) * 2.2, 0.1, 0.08, 0.35, 5, C.shroomS); g.ball(Math.cos(a) * 2.2, 0.4, Math.sin(a) * 2.2, 0.22, C.glowcap, { detail: 0, sy: 0.5 }); }
+      g.cyl(-1.3, 0, 0, 0.18, 0.12, 2.6, 5, C.bark, { tipX: 0.9 }); g.cyl(1.3, 0, 0, 0.18, 0.12, 2.6, 5, C.bark, { tipX: -0.9 });
+      g.wind(0.5, 2);
+      g.ball(0, 2.8, 0, 1.0, shade(C.leaf, 0.8), { detail: 1, jitter: 0.3, sy: 0.7 });
+      g.wind(0);
+      g.disc(1.6, 16, [0.05, 0.12, 0.08]);
+      break;
+    case 'mine':
+      g.box(-1.2, 1.2, 0, 0.3, 2.4, 0.3, C.wood); g.box(1.2, 1.2, 0, 0.3, 2.4, 0.3, C.wood); g.box(0, 2.5, 0, 2.8, 0.3, 0.35, C.wood);
+      g.ball(0, 1.2, -1.2, 2.0, C.rock2, { detail: 1, jitter: 0.3, sy: 0.8 });
+      g.box(0, 1.1, -0.15, 2.1, 2.2, 0.05, C.black);
+      g.box(0, 0.05, 1.2, 0.1, 0.1, 2.4, C.ore); g.box(0.7, 0.05, 1.2, 0.1, 0.1, 2.4, C.ore);
+      g.box(1.8, 0.4, 1.0, 0.8, 0.8, 0.8, C.plank, 0.3);
+      break;
+  }
+  return g.smooth(0, g.count, 0.8);
 }

@@ -6,15 +6,25 @@ const VS = `#version 300 es
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNor;
 layout(location=2) in vec3 aCol;
+layout(location=3) in float aSway;
 uniform mat4 uVP;
 uniform mat4 uM;
 uniform mat4 uLVP;
+uniform float uTime;
+uniform float uWind;
 out vec3 vCol;
 out vec3 vN;
 out vec3 vW;
 out vec4 vL;
 void main(){
   vec4 w = uM * vec4(aPos, 1.0);
+  // wind: two slow waves and a flutter, stronger the higher up a leaf is
+  if (aSway > 0.0) {
+    float ph = w.x * 0.21 + w.z * 0.17;
+    float g = sin(uTime * 1.3 + ph) * 0.6 + sin(uTime * 2.7 + ph * 2.3) * 0.3 + sin(uTime * 7.1 + w.x * 1.7) * 0.1;
+    w.x += g * aSway * 0.085 * uWind;
+    w.z += (sin(uTime * 1.1 + ph * 1.3) * 0.5) * aSway * 0.05 * uWind;
+  }
   vN = mat3(uM) * aNor;
   vCol = aCol;
   vW = w.xyz;
@@ -23,7 +33,8 @@ void main(){
 }`;
 
 // Lit shader: sun (with an optional shadow map), sky hemisphere, up to four
-// point lights (fires, lanterns, glows), tint for hit flashes, distance fog.
+// point lights (fires, lanterns, glows), a rim of sky light on silhouettes,
+// tint for hit flashes, distance fog, and a gentle filmic tone curve.
 const FS = `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
@@ -34,6 +45,7 @@ in vec4 vL;
 uniform vec3 uSun;
 uniform vec3 uSunCol;
 uniform vec3 uSky;
+uniform vec3 uGround;
 uniform vec3 uCam;
 uniform vec4 uTint;
 uniform vec3 uFog;
@@ -43,6 +55,7 @@ uniform float uAlpha;
 uniform sampler2DShadow uShadow;
 uniform float uShadowOn;
 uniform float uTexel;
+uniform float uExpo;
 uniform vec4 uPL[4];
 uniform vec3 uPC[4];
 out vec4 o;
@@ -60,13 +73,29 @@ float shade(){
   float edge = smoothstep(0.8, 0.98, max(e.x, e.y));
   return mix(s * 0.25, 1.0, edge);
 }
+vec3 tone(vec3 c){
+  // linear through the midtones, a soft shoulder above, so fires and
+  // highlights roll off instead of clipping; then a touch more colour
+  c *= uExpo;
+  vec3 k = max(c - 0.78, 0.0);
+  c = min(c, 0.78) + k / (1.0 + k * 2.2);
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  return mix(vec3(l), c, 1.12);
+}
 void main(){
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
-  float d = max(dot(n, uSun), 0.0);
+  vec3 V = normalize(uCam - vW);
+  float nl = dot(n, uSun);
+  // wrapped diffuse: the terminator softens like painted light
+  float d = clamp((nl + 0.25) / 1.25, 0.0, 1.0);
   float hemi = 0.5 + 0.5 * n.y;
-  float sh = d > 0.0 ? mix(1.0, shade(), uShadowOn) : 1.0;
-  vec3 light = uSky * (0.35 + 0.4 * hemi) + uSunCol * d * 0.8 * (0.25 + 0.75 * sh);
+  float sh = nl > -0.1 ? mix(1.0, shade(), uShadowOn) : 1.0;
+  vec3 amb = mix(uGround, uSky, hemi) * (0.3 + 0.16 * hemi);
+  vec3 light = amb + uSunCol * d * 0.78 * (0.25 + 0.75 * sh);
+  // rim: a thin edge of sky light on the far side of things
+  float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0);
+  light += uSky * rim * 0.22 * (0.4 + 0.6 * sh);
   for (int i = 0; i < 4; i++) {
     vec3 L = uPL[i].xyz - vW;
     float dd = length(L);
@@ -74,12 +103,80 @@ void main(){
     a *= a;
     light += uPC[i] * a * (0.45 + 0.55 * max(dot(n, L / max(dd, 0.001)), 0.0));
   }
-  vec3 lit = vCol * light;
+  vec3 lit = tone(vCol * light);
   vec3 c = mix(vCol, lit, uLit);
   c = mix(c, uTint.rgb, uTint.a);
   float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
   c = mix(c, uFog, f * f);
   o = vec4(c, uAlpha);
+}`;
+
+// Water: one sheet at the water line. Ripples come from a few travelling
+// waves; the colour leans from the bed (shallow) to deep tea-dark, with sky
+// reflected at grazing angles and the sun glinting off the crests.
+const WVS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec3 aCol;
+uniform mat4 uVP;
+uniform float uTime;
+out vec3 vW;
+out vec3 vC;
+void main(){
+  vec3 p = aPos;
+  p.y += sin(uTime * 1.4 + p.x * 0.6 + p.z * 0.4) * 0.03;
+  vW = p;
+  vC = aCol;
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+const WFS = `#version 300 es
+precision highp float;
+in vec3 vW;
+in vec3 vC;
+uniform vec3 uSun;
+uniform vec3 uSunCol;
+uniform vec3 uSky;
+uniform vec3 uCam;
+uniform vec3 uFog;
+uniform vec2 uFogR;
+uniform float uTime;
+uniform vec3 uDeep;
+uniform vec3 uShallow;
+uniform vec4 uPL[4];
+uniform vec3 uPC[4];
+out vec4 o;
+void main(){
+  // vC.r: depth 0..1, vC.g: flow (rivers run along x), vC.b: marsh murk
+  float t = uTime;
+  vec2 q = vW.xz;
+  float flow = vC.g;
+  vec2 fq = q + vec2(t * 0.9 * flow, 0.0);
+  vec3 n = normalize(vec3(
+    sin(fq.x * 1.7 + t * 1.3) * 0.07 + sin(fq.x * 0.6 - fq.y * 1.9 + t * 0.9) * 0.05 + sin(q.y * 3.1 + t * 2.3) * 0.02,
+    1.0,
+    cos(fq.y * 1.5 - t * 1.1) * 0.07 + cos(fq.x * 1.1 + fq.y * 0.7 + t * 0.7) * 0.05 + cos(q.x * 2.7 - t * 1.9) * 0.02));
+  vec3 V = normalize(uCam - vW);
+  float fres = 0.04 + 0.6 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  vec3 base = mix(uShallow, uDeep, smoothstep(0.0, 0.9, vC.r));
+  base = mix(base, base * vec3(0.75, 0.85, 0.55), vC.b);
+  vec3 H = normalize(uSun + V);
+  float spec = pow(max(dot(n, H), 0.0), 160.0) * 0.55;
+  // a soft band of sky reflected along the ripples
+  float sheen = 0.5 + 0.5 * sin(fq.x * 0.9 + fq.y * 0.4 + t * 0.8);
+  vec3 c = base * (0.7 + 0.3 * max(dot(n, uSun), 0.0)) + uSky * (fres * 0.45 + sheen * 0.05) + uSunCol * spec;
+  for (int i = 0; i < 4; i++) {
+    vec3 L = uPL[i].xyz - vW;
+    float dd = length(L);
+    float a = max(0.0, 1.0 - dd / max(0.01, uPL[i].w));
+    c += uPC[i] * a * a * 0.6;
+  }
+  // foam where it is shallow, drifting with the flow
+  float foam = smoothstep(0.18, 0.0, vC.r) * (0.5 + 0.5 * sin(q.x * 3.0 + q.y * 2.0 + t * 2.0)) * (1.0 - vC.b * 0.7);
+  c += vec3(0.8, 0.85, 0.8) * foam * 0.18;
+  float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
+  c = mix(c, uFog, f * f);
+  float alpha = clamp(0.55 + 0.4 * smoothstep(0.0, 0.7, vC.r) + fres * 0.2, 0.0, 0.95);
+  o = vec4(c, alpha);
 }`;
 
 // Depth-only pass for the sun's shadow map.
@@ -162,6 +259,9 @@ export class Renderer {
     this.lit = program(gl, VS, FS);
     this.pts = program(gl, PVS, PFS);
     this.sdw = program(gl, SVS, SFS);
+    this.water = program(gl, WVS, WFS);
+    this.time = 0;
+    this.wind = 1;
     /** @type {{fbo:WebGLFramebuffer, tex:WebGLTexture, size:number}|null} */
     this.shadow = null;
     this.shadowOn = false;
@@ -181,7 +281,7 @@ export class Renderer {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
   }
 
-  /** Upload interleaved [pos3 nor3 col3] floats. */
+  /** Upload interleaved [pos3 nor3 col3 sway1] floats. */
   mesh(data) {
     const gl = this.gl;
     const vao = gl.createVertexArray();
@@ -189,11 +289,12 @@ export class Renderer {
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
-    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 40, 24);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 40, 36);
     gl.bindVertexArray(null);
-    return { vao, buf, n: data.length / 9 };
+    return { vao, buf, n: data.length / 10 };
   }
 
   free(m) {
@@ -288,6 +389,10 @@ export class Renderer {
     gl.uniform3fv(u.uSun, env.sun);
     gl.uniform3fv(u.uSunCol, env.sunCol);
     gl.uniform3fv(u.uSky, env.sky);
+    gl.uniform3fv(u.uGround, env.ground || env.sky);
+    gl.uniform1f(u.uExpo, env.expo ?? 1.05);
+    gl.uniform1f(u.uTime, this.time);
+    gl.uniform1f(u.uWind, this.wind);
     gl.uniform3fv(u.uCam, cam);
     gl.uniform3fv(u.uFog, env.fog);
     gl.uniform2fv(u.uFogR, env.fogR);
@@ -303,6 +408,36 @@ export class Renderer {
     gl.uniform4fv(u['uPL[0]'], env.pl || new Float32Array(16));
     gl.uniform3fv(u['uPC[0]'], env.pc || new Float32Array(12));
     this.vp = vp;
+    this.env = env;
+    this.cam = cam;
+  }
+
+  /** Draw water sheets (alpha-blended, depth-tested, not depth-writing). */
+  drawWater(meshes, deep, shallow) {
+    if (!meshes.length) return;
+    const gl = this.gl;
+    const { p, u } = this.water;
+    const env = this.env;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uVP, false, this.vp);
+    gl.uniform1f(u.uTime, this.time);
+    gl.uniform3fv(u.uSun, env.sun);
+    gl.uniform3fv(u.uSunCol, env.sunCol);
+    gl.uniform3fv(u.uSky, env.sky);
+    gl.uniform3fv(u.uCam, this.cam);
+    gl.uniform3fv(u.uFog, env.fog);
+    gl.uniform2fv(u.uFogR, env.fogR);
+    gl.uniform3fv(u.uDeep, deep);
+    gl.uniform3fv(u.uShallow, shallow);
+    gl.uniform4fv(u['uPL[0]'], env.pl || new Float32Array(16));
+    gl.uniform3fv(u['uPC[0]'], env.pc || new Float32Array(12));
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    for (const m of meshes) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); this.drawCalls++; }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.lit.p);
   }
 
   /** Draw a mesh. tint = [r,g,b,amount]. */

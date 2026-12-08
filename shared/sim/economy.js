@@ -3,7 +3,7 @@
 import { DT, BAG_SLOTS } from '../constants.js';
 import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, HOME_TIERS, warmthBonus, salvageValue } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
-import { BOONS, PERKS } from '../data/progression.js';
+import { BOONS, PERKS, AFFINITIES } from '../data/progression.js';
 import { PLOT_W, PLOT_D } from '../world.js';
 import { recalc, heal } from './combat.js';
 import * as quests from './quests.js';
@@ -98,14 +98,15 @@ export function dropCache(sim, p, includeGear) {
   if (empty) return;
   const c = { id: sim.id(), t: 'cache', x: p.x, z: p.z, ttl: 120, loot, from: p.name };
   sim.ents.set(c.id, c);
+  sim.caches.add(c);
 }
 
 export function tickCaches(sim) {
   if (sim.tickN % 4) return;
-  for (const c of sim.ents.values()) {
-    if (c.t !== 'cache') continue;
+  for (const c of sim.caches) {
+    if (!sim.ents.has(c.id)) { sim.caches.delete(c); continue; }
     c.ttl -= DT * 4;
-    if (c.ttl <= 0) { sim.ents.delete(c.id); continue; }
+    if (c.ttl <= 0) { sim.ents.delete(c.id); sim.caches.delete(c); continue; }
     for (const p of sim.near(c.x, c.z, 1.6)) {
       if (p.t !== 'p' || p.dead) continue;
       const L = c.loot;
@@ -137,7 +138,10 @@ export function tickGather(sim, p) {
   let n = p.gatherId != null ? sim.nodes[p.gatherId] : null;
   // Auto-gather: standing still next to a node with nothing to fight.
   if (!n && !p.moving && p.target == null && sim.tickN % 10 === p.id % 10) {
-    for (const nd of sim.nodes) if (nd.ready && Math.abs(nd.x - p.x) < 1.8 && Math.abs(nd.z - p.z) < 1.8 && dist(nd, p) < 1.8) { n = nd; p.gatherId = nd.id; break; }
+    const cx = Math.floor(p.x / 8), cz = Math.floor(p.z / 8);
+    for (let i = -1; i <= 1 && !n; i++) for (let j = -1; j <= 1 && !n; j++) {
+      for (const nd of sim.nodeGrid.get(sim.grid.key(cx + i, cz + j)) || []) if (nd.ready && dist(nd, p) < 1.8) { n = nd; p.gatherId = nd.id; break; }
+    }
   }
   if (!n) { p.gatherT = 0; return; }
   if (!n.ready) { p.gatherId = null; p.gatherT = 0; return; }
@@ -162,6 +166,7 @@ export function tickGather(sim, p) {
     quests.onGather(sim, p, n.k, amt);
     n.ready = false;
     n.at = sim.time + 45;
+    sim.nodesDown.add(n);
     p.gatherT = 0;
     p.gatherId = null;
     p.invDirty = true;
@@ -173,8 +178,8 @@ export function tickGather(sim, p) {
 
 export function tickNodes(sim) {
   if (sim.tickN % 20) return;
-  for (const n of sim.nodes) {
-    if (!n.ready && sim.time >= n.at) { n.ready = true; sim.emit({ e: 'node', id: n.id, ready: true, x: n.x, z: n.z }); }
+  for (const n of sim.nodesDown) {
+    if (sim.time >= n.at) { n.ready = true; sim.nodesDown.delete(n); sim.emit({ e: 'node', id: n.id, ready: true, x: n.x, z: n.z }); }
   }
 }
 
@@ -193,9 +198,12 @@ export function bank(sim, p, where = 'home') {
 }
 
 // ── boons ────────────────────────────────────────────────────────────
+/** The affinity a boon belongs to, if any. */
+export const boonAffinity = (k) => BOONS[k]?.aff || null;
+
 export function offerBoons(sim, p) {
   const pool = Object.entries(BOONS)
-    .filter(([k, b]) => (!b.fac || b.fac === p.faction) && !(b.unique && p.boons[k]) && !(b.max && (p.boons[k] || 0) >= b.max))
+    .filter(([k, b]) => (!b.fac || b.fac === p.faction) && (!b.aff || b.aff === p.affinity) && !(b.unique && p.boons[k]) && !(b.max && (p.boons[k] || 0) >= b.max))
     .filter(([k]) => !(k === 'marksman' && p.kind !== 'ranged'))
     .map(([k]) => k);
   sim.rng.shuffle(pool);
@@ -256,6 +264,9 @@ export function useDraught(sim, p) {
   p.draughtCd = 8;
   p.hot = { rate: (p.maxHp * 0.42) / 4, t: 4 };
   heal(sim, p, p.maxHp * 0.08);
+  p.ap = Math.min(p.maxAp, (p.ap || 0) + 25);
+  // a dark healer's or purifier's draught mends the kin around them too
+  if (AFFINITIES[p.affinity]?.role === 'support') for (const m of sim.partyMembers(p)) if (m !== p && !m.dead && Math.hypot(m.x - p.x, m.z - p.z) < 6) m.hot = { rate: (m.maxHp * 0.21) / 4, t: 4 };
   p.invDirty = true;
   sim.emit({ e: 'fx', k: 'tonic', id: p.id, x: p.x, z: p.z });
   return { ok: true };

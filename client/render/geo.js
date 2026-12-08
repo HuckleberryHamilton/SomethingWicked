@@ -1,6 +1,12 @@
 // @ts-check
-// Flat-shaded low-poly geometry builder. Every triangle gets its own face
-// normal and color, which is what gives the faceted, hand-cut look.
+// Low-poly geometry builder. Triangles are emitted with a face normal and a
+// colour; smooth() then softens the normals (and, for terrain, the colours)
+// across shared corners within a crease angle, so rounded things read round
+// and boxes stay crisp. Each vertex also carries a sway weight the vertex
+// shader uses to move foliage in the wind.
+//
+// Vertex layout (10 floats): position 3, normal 3, colour 3, sway 1.
+export const STRIDE = 10;
 
 export function hex(h) {
   const n = parseInt(h.replace('#', ''), 16);
@@ -44,11 +50,18 @@ const ICO1 = subdivide(ICO.v, ICO.f);
 export class Geo {
   constructor() {
     /** @type {number[]} */
-    this.v = [];
+    /** vertex data, grown by doubling (no per-number array pushes) */
+    this.v = new Float32Array(9600);
+    this.n = 0;
     // current transform: translate, rotY, scale
     this.tx = 0; this.ty = 0; this.tz = 0; this.ry = 0; this.s = 1; this.sy = 1;
     this.seed = 1;
+    /** sway weight for the next triangles; vertices above swayY sway more */
+    this.sway = 0;
+    this.swayY = 0;
   }
+  /** Foliage mode: vertices sway in proportion to their height above the base. @param {number} k */
+  wind(k, baseY = 0) { this.sway = k; this.swayY = baseY; return this; }
   rand() {
     this.seed = (this.seed * 16807) % 2147483647;
     return (this.seed - 1) / 2147483646;
@@ -64,14 +77,89 @@ export class Geo {
   }
   /** Add one triangle (local coords), counter-clockwise when seen from outside. */
   tri(a, b, c, col) {
-    const A = this.xf(a), B = this.xf(b), C = this.xf(c);
+    this.triW(this.xf(a), this.xf(b), this.xf(c), col, col, col);
+  }
+  /** A triangle already in world space, with a colour per corner. */
+  triW(A, B, C, ca, cb, cc) {
     const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2];
     const vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    for (const P of [A, B, C]) this.v.push(P[0], P[1], P[2], nx, ny, nz, col[0], col[1], col[2]);
+    const sw = this.sway, by = this.swayY + this.ty;
+    const k = (P) => (sw ? Math.max(0, Math.min(1.5, (P[1] - by) * 0.45)) * sw : 0);
+    this.put(A, nx, ny, nz, ca, k(A));
+    this.put(B, nx, ny, nz, cb, k(B));
+    this.put(C, nx, ny, nz, cc, k(C));
   }
+  /** Append one vertex. */
+  put(P, nx, ny, nz, c, sway) {
+    if (this.n + STRIDE > this.v.length) { const b = new Float32Array(this.v.length * 2); b.set(this.v); this.v = b; }
+    const v = this.v, o = this.n;
+    v[o] = P[0]; v[o + 1] = P[1]; v[o + 2] = P[2]; v[o + 3] = nx; v[o + 4] = ny; v[o + 5] = nz;
+    v[o + 6] = c[0]; v[o + 7] = c[1]; v[o + 8] = c[2]; v[o + 9] = sway;
+    this.n = o + STRIDE;
+  }
+
+  /** A world-space triangle with a normal and colour per corner (terrain). */
+  triN(A, B, C, ca, cb, cc, na, nb, nc) {
+    this.put(A, na[0], na[1], na[2], ca, 0);
+    this.put(B, nb[0], nb[1], nb[2], cb, 0);
+    this.put(C, nc[0], nc[1], nc[2], cc, 0);
+  }
+
+  /**
+   * Smooth normals over vertices [from, to) that share a position, averaging
+   * only faces within `crease` radians of each other (area-weighted, since
+   * the face normals are summed before normalising). With colors, shared
+   * corners also average their colours: soft gradients for terrain.
+   */
+  smooth(from = 0, to = this.count, crease = 0.75, colors = false) {
+    const v = this.v, S = STRIDE;
+    const cosC = Math.cos(crease);
+    const n = to - from;
+    if (n <= 0) return this;
+    // group corners that share a position: a numeric key per quantised
+    // position, and a linked list through the vertices of each group
+    /** @type {Map<number, number>} */
+    const head = new Map();
+    const next = new Int32Array(n).fill(-1);
+    for (let i = 0; i < n; i++) {
+      const o = (from + i) * S;
+      const kx = Math.round(v[o] * 32) + 524288, kz = Math.round(v[o + 2] * 32) + 524288, ky = Math.round(v[o + 1] * 32) & 2047;
+      const key = (kx * 2097152 + kz) * 2048 + ky;
+      const h = head.get(key);
+      if (h !== undefined) next[i] = h;
+      head.set(key, i);
+    }
+    const out = new Float32Array(n * 6);
+    const has = new Uint8Array(n);
+    for (const first of head.values()) {
+      if (next[first] < 0) continue; // a lone corner keeps its face normal
+      for (let i = first; i >= 0; i = next[i]) {
+        const o = (from + i) * S;
+        const nx = v[o + 3], ny = v[o + 4], nz = v[o + 5];
+        let sx = 0, sy = 0, sz = 0, r = 0, g = 0, b = 0, c = 0;
+        for (let j = first; j >= 0; j = next[j]) {
+          const q = (from + j) * S;
+          if (nx * v[q + 3] + ny * v[q + 4] + nz * v[q + 5] < cosC) continue;
+          sx += v[q + 3]; sy += v[q + 4]; sz += v[q + 5];
+          if (colors) { r += v[q + 6]; g += v[q + 7]; b += v[q + 8]; c++; }
+        }
+        const l = Math.hypot(sx, sy, sz) || 1, w = i * 6;
+        out[w] = sx / l; out[w + 1] = sy / l; out[w + 2] = sz / l;
+        if (colors && c) { out[w + 3] = r / c; out[w + 4] = g / c; out[w + 5] = b / c; has[i] = 2; } else has[i] = 1;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (!has[i]) continue;
+      const o = (from + i) * S, w = i * 6;
+      v[o + 3] = out[w]; v[o + 4] = out[w + 1]; v[o + 5] = out[w + 2];
+      if (has[i] === 2) { v[o + 6] = out[w + 3]; v[o + 7] = out[w + 4]; v[o + 8] = out[w + 5]; }
+    }
+    return this;
+  }
+
   quad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); }
 
   /** Axis-aligned box centered at (cx, cy, cz), optional local yaw. */
@@ -155,6 +243,26 @@ export class Geo {
     return this;
   }
 
-  get count() { return this.v.length / 9; }
-  data() { return new Float32Array(this.v); }
+  /**
+   * Copy a prefab's vertices in, scaled, turned about y and moved: a CPU
+   * instance. Normals turn with it; colours and sway weights carry over.
+   * @param {Geo} pf
+   */
+  stamp(pf, x, y, z, s, ry) {
+    const src = pf.v, n = pf.n;
+    while (this.n + n > this.v.length) { const b = new Float32Array(this.v.length * 2); b.set(this.v); this.v = b; }
+    const v = this.v, c = Math.cos(ry), sn = Math.sin(ry);
+    let o = this.n;
+    for (let i = 0; i < n; i += STRIDE, o += STRIDE) {
+      const px = src[i] * s, pz = src[i + 2] * s, nx = src[i + 3], nz = src[i + 5];
+      v[o] = px * c + pz * sn + x; v[o + 1] = src[i + 1] * s + y; v[o + 2] = -px * sn + pz * c + z;
+      v[o + 3] = nx * c + nz * sn; v[o + 4] = src[i + 4]; v[o + 5] = -nx * sn + nz * c;
+      v[o + 6] = src[i + 6]; v[o + 7] = src[i + 7]; v[o + 8] = src[i + 8]; v[o + 9] = src[i + 9];
+    }
+    this.n = o;
+    return this;
+  }
+
+  get count() { return this.n / STRIDE; }
+  data() { return this.v.slice(0, this.n); }
 }

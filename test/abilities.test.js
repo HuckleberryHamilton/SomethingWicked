@@ -21,7 +21,9 @@ function foeNear(sim, p, dx = 0, dz = 4) {
   p.x = 0; p.z = -200; p.rel = 1;
   const m = [...sim.monsters].find((x) => !x.boss && !x.owners);
   m.x = p.x + dx; m.z = p.z + dz; m.hp = m.maxHp = 5000; m.armor = 0;
-  sim.step(); sim.takeEvents();
+  m.home = { x: m.x, z: m.z };
+  sim.wake = null; // re-mark the awake cells around the heir's new spot
+  sim.step(); sim.step(); sim.takeEvents();
   return m;
 }
 

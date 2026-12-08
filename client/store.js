@@ -35,6 +35,8 @@ export const DEFAULT_SETTINGS = {
   auto: true,
   shadows: true,
   fx: 'full',
+  chat: true,
+  wind: true,
   v: 2,
 };
 

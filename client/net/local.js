@@ -6,13 +6,18 @@ import { Sim } from '../../shared/sim/sim.js';
 import { DT, TICK_HZ } from '../../shared/constants.js';
 import { buildSnapshot, newSession, townData, answerQuery, S } from '../../shared/protocol.js';
 import { store } from '../store.js';
+import { playerKey } from '../../shared/player.js';
 
-const SAVE_KEY = 'local.v1';
+/** Before player names there was one save per device, under this key. */
+const OLD_KEY = 'local.v1';
+const saveKey = (player) => `${OLD_KEY}.${playerKey(player)}`;
 
 export class LocalTransport {
-  /** @param {{name:string, given:string, faction:'witch'|'hunter'}|null} founding */
-  constructor(founding) {
+  /** @param {{name:string, given:string, faction:'witch'|'hunter'}|null} founding @param {string} player */
+  constructor(founding, player) {
     this.mode = 'local';
+    this.key = saveKey(player);
+
     /** @type {(m:any)=>void} */
     this.cb = () => {};
     this.acc = 0;
@@ -21,7 +26,7 @@ export class LocalTransport {
     this.townAt = 0;
     this.lastId = -1;
     this.snapInterval = 1000 / TICK_HZ;
-    const saved = store.get(SAVE_KEY);
+    const saved = store.get(this.key);
     const seasonN = saved?.season?.n ?? 1;
     this.sim = new Sim({ seed: 20261204, bots: 26, seasonNumber: seasonN });
     const sim = this.sim;
@@ -50,8 +55,36 @@ export class LocalTransport {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
   }
 
-  static hasSave() { return !!store.get(SAVE_KEY)?.house; }
-  static wipe() { store.del(SAVE_KEY); }
+  static hasSave(player) { return !!store.get(saveKey(player))?.house; }
+  static wipe(player) { store.del(saveKey(player)); }
+  /** Is there a House from before names that nobody has claimed? */
+  static unclaimed() { return !!store.get(OLD_KEY)?.house; }
+
+  /** File the device's old nameless save under this player, once. */
+  static claim(player) {
+    const old = store.get(OLD_KEY);
+    if (old?.house && !LocalTransport.hasSave(player) && store.set(saveKey(player), old)) store.del(OLD_KEY);
+  }
+
+  /** The text of a save file, for carrying a House to another device. */
+  static exportSave(player) {
+    const save = store.get(saveKey(player));
+    return save?.house ? JSON.stringify({ game: 'something-wicked', player, save }) : null;
+  }
+
+  /** Read a save file's text: {player, save}, or null if it is not one. */
+  static readSave(text) {
+    try {
+      const f = JSON.parse(text);
+      const h = f?.save?.house;
+      if (f.game !== 'something-wicked' || !h || !['witch', 'hunter'].includes(h.faction) || typeof h.name !== 'string' || typeof h.given !== 'string') return null;
+      return { player: String(f.player || ''), save: f.save };
+    } catch {
+      return null;
+    }
+  }
+
+  static writeSave(player, save) { return store.set(saveKey(player), save); }
 
   onMessage(cb) {
     this.cb = cb;
@@ -76,6 +109,9 @@ export class LocalTransport {
       this.player();
       this.cb({ t: S.REPLY, id: msg.id, res: { ok: res?.ok, msg: res?.msg } });
       if (msg.cmd.c === 'raise' || msg.cmd.c === 'place' || msg.cmd.c === 'unplace' || msg.cmd.c === 'upgrade') this.cb(townData(sim));
+    } else if (msg.t === 'chat') {
+      const res = sim.chat(p, String(msg.ch), msg.msg);
+      if (!res.ok && res.msg) this.cb({ t: S.REPLY, id: msg.id, res });
     } else if (msg.t === 'q') {
       this.cb({ t: S.REPLY, id: msg.id, res: answerQuery(sim, p, msg.q) });
     }
@@ -110,7 +146,7 @@ export class LocalTransport {
   save() {
     const sim = this.sim;
     const s = sim.season;
-    store.set(SAVE_KEY, {
+    store.set(this.key, {
       v: 1,
       house: { ...this.house, heirId: undefined },
       heir: sim.heirState(this.player()),

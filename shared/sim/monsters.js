@@ -3,10 +3,11 @@
 // rewards. Monsters nobody is near sleep, so a big valley stays cheap.
 import { DT } from '../constants.js';
 import { MONSTERS, monsterStats, MONSTER_RESPAWN, BOSS_RESPAWN } from '../data/monsters.js';
-import { damage, fire, tickDots, heal } from './combat.js';
+import { damage, fire, tickDots, heal, allyHostile, beguile } from './combat.js';
 import * as eco from './economy.js';
 import * as lairs from './lairs.js';
 import * as quests from './quests.js';
+import * as delves from './delves.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -41,6 +42,8 @@ export function spawnOne(sim, sp, level = sp.lvl, o = {}) {
   };
   sim.ents.set(m.id, m);
   sim.monsters.add(m);
+  // new arrivals think from their first tick; the wake pass sorts them out
+  if (sim.awake) sim.awake.push(m);
   return m;
 }
 
@@ -65,29 +68,40 @@ export function tickWake(sim) {
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) set.add((cx + i + 64) * 1024 + (cz + j + 512));
   }
   sim.wake = set;
+  const awake = [];
   for (const m of sim.monsters) {
     const was = m.asleep;
-    m.asleep = !m.boss && !m.owners && !set.has(wakeKey(m.x, m.z));
+    m.asleep = !m.boss && !m.owners && !m.ally && !set.has(wakeKey(m.x, m.z));
     if (m.asleep && !was) {
       // nobody is watching: tidy up and go home
       m.x = m.home.x; m.z = m.home.z; m.hp = m.maxHp; m.target = null; m.threat = {}; m.leash = false; m.dots = []; m.wind = 0; m.moving = false;
     }
+    if (!m.asleep) awake.push(m);
   }
+  sim.awake = awake;
 }
 
 function moveToward(sim, m, x, z, speed, stop = 0) {
   if (m.rootT > 0) return;
+  const d0 = Math.hypot(x - m.x, z - m.z);
+  if (d0 <= stop || d0 < 0.01) { m.moving = false; return; }
+  // below ground, walk the passages instead of into the rock
+  if (m.inst != null) { const w = delves.steer(sim, m, x, z); if (w && (w.x !== x || w.z !== z)) { x = w.x; z = w.z; stop = 0; } }
   const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
-  if (d <= stop || d < 0.01) { m.moving = false; return; }
-  const s = Math.min(d - stop, speed * DT);
+  if (d < 0.01) { m.moving = false; return; }
+  const s = Math.min(d - stop, speed * DT * sim.wade(m));
+  const ox = m.x, oz = m.z;
   m.x += (dx / d) * s;
   m.z += (dz / d) * s;
+  sim.unblock(m, ox, oz);
   m.rot = Math.atan2(dx, dz);
   m.moving = true;
 }
 
 /** Monsters you badly outlevel won't come for you. Lets low-risk farming exist. */
 function aggroRadius(d, m, p) {
+  // druids: wild beasts let them pass unless struck first
+  if (p.affinity === 'druid' && d.family === 'beast' && !m.owners && !m.threat[p.id]) return 0;
   if (m.owners) return m.owners.has(p.houseId) ? d.aggro * 1.6 : 0;
   const gap = p.level - m.level;
   if (gap >= 8) return 0;
@@ -99,8 +113,14 @@ export function think(sim, m) {
   if (m.dead || m.asleep) return;
   const d = MONSTERS[m.type];
   const t = sim.time;
-  m.atkCd -= DT;
-  m.rootT -= DT;
+  if (m.ally) { thinkAlly(sim, m, d); return; }
+  // idle monsters (nothing to chase, nothing pending) think at a quarter of
+  // the rate with four times the step: most of the valley is idle
+  const idle = m.target == null && !m.leash && m.wind <= 0 && !m.dots.length && m.atkCd <= 0 && m.rootT <= 0;
+  if (idle && (sim.tickN + m.id) % 4 !== 0) return;
+  const K = idle ? 4 : 1;
+  m.atkCd -= DT * K;
+  m.rootT -= DT * K;
   if (m.dots.length) { tickDots(sim, m); if (m.dead) return; }
   m.moving = false;
 
@@ -117,8 +137,8 @@ export function think(sim, m) {
     if (m.wind <= 0) {
       const r = d.slam.r;
       for (const e of sim.near(m.wx, m.wz, r + 1)) {
-        if (e.t !== 'p' || e.dead) continue;
-        if (m.owners && !m.owners.has(e.houseId)) continue;
+        if (e.dead || !(e.t === 'p' || (e.t === 'm' && e.ally))) continue;
+        if (e.t === 'p' && m.owners && !m.owners.has(e.houseId)) continue;
         if (Math.hypot(e.x - m.wx, e.z - m.wz) <= r + e.r) damage(sim, m, e, m.dmg * (m.boss ? 1.9 : 1.6), {});
       }
       sim.emit({ e: 'fx', k: 'slam', x: m.wx, z: m.wz, r });
@@ -128,13 +148,21 @@ export function think(sim, m) {
 
   let tgt = m.target != null ? sim.ents.get(m.target) : null;
   // camps are sanctuary: nothing follows you in
-  if (tgt && (tgt.dead || tgt.t !== 'p' || tgt.atCamp || dist(m, tgt) > d.aggro * 2.4 || tgt.linger > 0 && tgt.rel === 0)) { m.target = null; tgt = null; if (!m.owners) m.leash = true; }
+  if (tgt && (tgt.dead || (tgt.t !== 'p' && !(tgt.t === 'm' && tgt.ally)) || tgt.atCamp || dist(m, tgt) > d.aggro * 2.4 || tgt.linger > 0 && tgt.rel === 0)) { m.target = null; tgt = null; if (!m.owners) m.leash = true; }
   if (dist(m, m.home) > m.leashR) { m.leash = true; m.target = null; return; }
 
-  if (!tgt && (sim.tickN + m.id) % 10 === 0) {
+  if (!tgt && (idle || (sim.tickN + m.id) % 10 === 0)) {
     let best = null, bd = Infinity;
     for (const e of sim.near(m.x, m.z, d.aggro * (m.owners ? 1.6 : 1))) {
-      if (e.t !== 'p' || e.dead || e.atCamp) continue;
+      if (e.dead) continue;
+      if (e.t === 'm' && e.ally) {
+        // creatures fighting for players draw the eye (illusions most of all)
+        if (m.owners && !m.owners.has(e.ally.houseId)) continue;
+        const dd = dist(m, e) - (MONSTERS[e.type].decoy ? 4 : 0);
+        if (dd <= d.aggro && dd < bd) { bd = dd; best = e; }
+        continue;
+      }
+      if (e.t !== 'p' || e.atCamp) continue;
       const dd = dist(m, e);
       if (dd <= aggroRadius(d, m, e) && dd < bd) { bd = dd; best = e; }
     }
@@ -148,8 +176,8 @@ export function think(sim, m) {
       m.wx2 = m.home.x + Math.cos(a) * r;
       m.wz2 = m.home.z + Math.sin(a) * r;
     }
-    moveToward(sim, m, m.wx2, m.wz2, d.speed * 0.35, 0.2);
-    if (m.hp < m.maxHp && !m.owners && t - (m.lastHit ?? -99) > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.08 * DT);
+    moveToward(sim, m, m.wx2, m.wz2, d.speed * 0.35 * K, 0.2);
+    if (m.hp < m.maxHp && !m.owners && t - (m.lastHit ?? -99) > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.08 * DT * K);
     return;
   }
 
@@ -171,6 +199,7 @@ export function think(sim, m) {
         const a = spawnOne(sim, { type: S.type, x: m.x, z: m.z, lvl, n: 1 }, lvl, { owners: m.owners || undefined, lairId: m.lairId ?? undefined, leash: m.leashR, spread: 1.5 });
         a.summoned = true;
         a.summoner = m.id;
+        if (m.inst != null) { a.inst = m.inst; delves.clamp(sim, a, m.x, m.z); }
         a.target = tgt.id;
         a.home = { x: m.home.x, z: m.home.z };
       }
@@ -200,21 +229,99 @@ export function think(sim, m) {
     fire(sim, m, tgt, m.dmg, d.drain ? 'drain' : 'spit', { drain: d.drain });
   } else {
     sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
+    const done = damage(sim, m, tgt, m.dmg, { melee: true });
+    // thornlings snag your legs
+    if (d.root && done > 0 && !tgt.dead && sim.rng.chance(0.3)) tgt.rootT = Math.max(tgt.rootT || 0, d.root);
+  }
+}
+
+/** An illusion breaks: foes close by forget to fight for a moment. */
+function shatter(sim, m) {
+  for (const e of sim.near(m.x, m.z, 3.2)) {
+    if (e === m || e.dead) continue;
+    if ((e.t === 'm' && !e.ally) || (e.t === 'p' && e.faction !== m.ally?.faction && !e.inst)) beguile(sim, e, 1.5);
+  }
+  sim.emit({ e: 'fx', k: 'shatter', x: m.x, z: m.z });
+}
+
+/** A charm wears off, or a summoned creature's time is up. */
+function release(sim, m) {
+  const d = MONSTERS[m.type];
+  if (m.ally?.charm) {
+    m.ally = null; m.faction = undefined; m.target = null; m.threat = {}; m.leash = true;
+    sim.emit({ e: 'fx', k: 'charmend', id: m.id, x: m.x, z: m.z });
+    return;
+  }
+  if (d.decoy) shatter(sim, m);
+  sim.emit({ e: 'fx', k: 'fade', id: m.id, x: m.x, z: m.z });
+  despawn(sim, m);
+}
+
+/**
+ * Creatures on a player's side: follow them, fight what they fight (and
+ * whatever comes for them), and fade when their time is up. Illusions just
+ * stand there being looked at.
+ */
+function thinkAlly(sim, m, d) {
+  const t = sim.time;
+  const A = m.ally;
+  const owner = sim.ents.get(A.ownerId);
+  if (t >= A.until || !owner || owner.dead || (!A.charm && (owner.inst || null) !== (m.inst || null))) { release(sim, m); return; }
+  m.atkCd -= DT;
+  m.rootT -= DT;
+  if (m.dots.length) { tickDots(sim, m); if (m.dead) return; }
+  m.moving = false;
+  if (d.decoy) {
+    if (t > m.wanderAt) { m.wanderAt = t + 1.5; m.wx2 = m.home.x + sim.rng.range(-1.5, 1.5); m.wz2 = m.home.z + sim.rng.range(-1.5, 1.5); }
+    moveToward(sim, m, m.wx2, m.wz2, d.speed * 0.4, 0.2);
+    return;
+  }
+  // too far behind: catch up in a blink (summons only)
+  if (!A.charm && dist(m, owner) > 26) { m.x = owner.x + sim.rng.range(-1.5, 1.5); m.z = owner.z + sim.rng.range(-1.5, 1.5); m.target = null; }
+  let tgt = m.target != null ? sim.getEnt(m.target) : null;
+  if (tgt && (!allyHostile(sim, m, tgt) || dist(m, tgt) > 14)) { tgt = null; m.target = null; }
+  const ot = owner.target != null ? sim.getEnt(owner.target) : null;
+  if (ot && ot !== tgt && allyHostile(sim, m, ot) && dist(m, ot) < 14) { tgt = ot; m.target = ot.id; }
+  if (!tgt && (sim.tickN + m.id) % 8 === 0) {
+    // wild things near the owner (or coming for them)
+    let best = null, bd = Infinity;
+    for (const e of sim.near(m.x, m.z, 9)) {
+      if (e.t !== 'm' || e.ally || e.dead || !allyHostile(sim, m, e)) continue;
+      const dd = dist(m, e) - (e.target === owner.id ? 4 : 0);
+      if (dd < bd) { bd = dd; best = e; }
+    }
+    if (best) { tgt = best; m.target = best.id; }
+  }
+  if (!tgt) {
+    const dd = dist(m, owner);
+    if (dd > 3.5) moveToward(sim, m, owner.x, owner.z, d.speed * 1.15, 2.4);
+    return;
+  }
+  const reach = d.range + (tgt.r || 0.5) + m.r * 0.3;
+  if (dist(m, tgt) > reach) { moveToward(sim, m, tgt.x, tgt.z, d.speed, reach * 0.85); return; }
+  m.rot = Math.atan2(tgt.x - m.x, tgt.z - m.z);
+  if (m.atkCd > 0) return;
+  m.atkCd = d.atk;
+  if (d.ranged) fire(sim, m, tgt, m.dmg, d.drain ? 'drain' : 'spit', {});
+  else {
+    sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
     damage(sim, m, tgt, m.dmg, { melee: true });
   }
 }
 
 /** Keep packs from collapsing into one blob. */
 export function separate(sim) {
-  for (const m of sim.monsters) {
-    if (m.dead || m.asleep) continue;
+  for (const m of sim.awake) {
+    if (m.dead || m.asleep || (m.target == null && !m.moving)) continue;
     for (const o of sim.near(m.x, m.z, m.r + 1.2)) {
       if (o === m || o.t !== 'm' || o.dead) continue;
       const dx = m.x - o.x, dz = m.z - o.z, d = Math.hypot(dx, dz) || 0.01;
       const min = (m.r + o.r) * 0.9;
       if (d < min) {
         const push = ((min - d) / d) * 0.25;
+        const ox = m.x, oz = m.z;
         m.x += dx * push; m.z += dz * push;
+        if (m.inst != null) delves.clamp(sim, m, ox, oz);
       }
     }
   }
@@ -233,8 +340,10 @@ export function onDeath(sim, m, killer) {
   sim.ents.delete(m.id);
   sim.monsters.delete(m);
   const d = MONSTERS[m.type];
+  // a player's creature falling earns nobody anything (an illusion shatters)
+  if (d.pet) { if (d.decoy) shatter(sim, m); sim.emit({ e: 'fx', k: 'fade', id: m.id, x: m.x, z: m.z }); return; }
   sim.emit({ e: 'fx', k: 'mdeath', id: m.id, x: m.x, z: m.z, type: m.type });
-  if (!m.summoned && m.lairId == null) sim.respawns.push({ at: sim.time + (m.boss ? BOSS_RESPAWN : MONSTER_RESPAWN * sim.rng.range(0.8, 1.3)), sp: m.spawn });
+  if (!m.summoned && m.lairId == null && m.inst == null) sim.respawns.push({ at: sim.time + (m.boss ? BOSS_RESPAWN : MONSTER_RESPAWN * sim.rng.range(0.8, 1.3)), sp: m.spawn });
   // adds die with whoever called them
   if (m.boss || m.elite) for (const x of [...sim.monsters]) if (x.summoner === m.id) despawn(sim, x);
 
@@ -246,6 +355,7 @@ export function onDeath(sim, m, killer) {
     if (p && (p.t !== 'p' || p.dead)) p = null;
   }
   if (m.lairId != null) lairs.onMobDeath(sim, m);
+  if (m.inst != null) delves.onMobDeath(sim, m);
   if (!p) return;
 
   const xpBase = 10 * d.xp * m.level * (m.summoned ? 0.5 : 1);

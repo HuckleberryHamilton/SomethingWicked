@@ -115,7 +115,10 @@ export function attachWs(server, path, onConn, opts = {}) {
       'Upgrade: websocket\r\nConnection: Upgrade\r\n' +
       `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
     );
-    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    // X-Forwarded-For is only believed behind a proxy you have said you run
+    // (TRUST_PROXY=1); otherwise any client could claim any address.
+    const fwd = opts.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+    const ip = fwd || String(req.socket.remoteAddress || '');
     onConn(new WsConn(sock, ip), req);
   });
 }

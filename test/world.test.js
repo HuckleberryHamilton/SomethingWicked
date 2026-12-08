@@ -18,17 +18,18 @@ function heir(sim, faction = 'witch', given = 'Aric', level = 1) {
 const run = (sim, sec) => { for (let i = 0; i < sec * 20; i++) { sim.step(); sim.takeEvents(); } };
 const at = (p, x, z) => { p.x = x; p.z = z; };
 
-test('the valley is an asymmetric pill, about four times the old corridor', () => {
+test('the valley is an asymmetric pill, 1260 m long and about nine times the 0.1 corridor', () => {
   let area = 0;
   for (let z = -VALLEY.half; z < VALLEY.half; z += 2) { const [l, r] = edges(z); area += (r - l) * 2; }
-  assert.ok(area > 140000, `area ${area}`);
+  assert.ok(VALLEY.half * 2 === 1260);
+  assert.ok(area > 320000, `area ${area}`);
   // narrow at the ends, wide in the middle bands
   const w = (z) => { const [l, r] = edges(z); return r - l; };
-  assert.ok(w(-VALLEY.half + 3) < w(-372) / 2 && w(VALLEY.half - 3) < w(372) / 2, 'rounded caps');
+  assert.ok(w(-VALLEY.half + 3) < w(-558) / 2 && w(VALLEY.half - 3) < w(558) / 2, 'rounded caps');
   // not mirror-symmetric: the big lobes sit on opposite sides
-  const [lw] = edges(-172), [, rh] = edges(170);
-  assert.ok(lw < -140 && rh > 150);
-  assert.notEqual(Math.round(edges(-172)[0]), -Math.round(edges(172)[1]));
+  const [lw] = edges(-258), [, rh] = edges(255);
+  assert.ok(lw < -210 && rh > 225);
+  assert.notEqual(Math.round(edges(-258)[0]), -Math.round(edges(258)[1]));
   assert.ok(outlinePoly(10).length > 100);
 });
 
@@ -49,6 +50,8 @@ test('each faction has a hinterland inside its own frontier', () => {
 test('walls hold: you cannot walk out of the valley', () => {
   const sim = quiet();
   const p = heir(sim);
+  sim.world.pushOut = () => null; // this test is about the walls, not the rocks
+  for (const m of [...sim.monsters]) { sim.ents.delete(m.id); sim.monsters.delete(m); }
   at(p, centerX(-150), -150);
   p.input.mx = 1;
   run(sim, 30);
@@ -215,7 +218,7 @@ test('every seed builds a valley with lairs, camps and waystones on both sides',
     for (const f of ['witch', 'hunter']) {
       assert.ok(w.lairs.filter((l) => l.faction === f).length >= 6, `${seed} ${f} lairs`);
       assert.ok(w.lairs.some((l) => l.faction === f && l.where === 'hinterland'), `${seed} ${f} hinterland lair`);
-      assert.equal(w.ways.filter((x) => x.faction === f).length, 6);
+      assert.equal(w.ways.filter((x) => x.faction === f).length, 8);
     }
     for (const l of w.lairs) assert.ok(outside(l.x, l.z) < -8, 'lairs sit well inside the walls');
     for (const s of w.spawns) {

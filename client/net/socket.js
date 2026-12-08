@@ -6,11 +6,13 @@ import { PROTOCOL } from '../../shared/protocol.js';
 import { store } from '../store.js';
 
 export class SocketTransport {
-  /** @param {string} url @param {{name:string, given:string, faction:string}|null} founding */
-  constructor(url, founding) {
+  /** @param {string} url @param {{name:string, given:string, faction:string}|null} founding @param {string} player @param {boolean} [fresh] start a new House under this name */
+  constructor(url, founding, player, fresh = false) {
     this.mode = 'server';
     this.url = url;
     this.founding = founding;
+    this.player = player;
+    this.fresh = fresh;
     /** @type {(m:any)=>void} */
     this.cb = () => {};
     this.ws = null;
@@ -21,7 +23,15 @@ export class SocketTransport {
     this.connect();
   }
 
-  static token() { return store.get('token'); }
+  hello() {
+    return JSON.stringify({ t: 'hello', v: PROTOCOL, player: this.player, token: store.get('token'), found: this.founding, fresh: this.fresh });
+  }
+
+  /** The server knows no House for this name: send the one just founded. */
+  found(founding) {
+    this.founding = founding;
+    if (this.ws && this.ws.readyState === 1) this.ws.send(this.hello());
+  }
 
   connect() {
     const ws = new WebSocket(this.url);
@@ -29,16 +39,23 @@ export class SocketTransport {
     ws.onopen = () => {
       this.tries = 0;
       this.status = 'online';
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, token: store.get('token'), found: this.founding }));
+      ws.send(this.hello());
       for (const m of this.queue.splice(0)) ws.send(m);
     };
     ws.onmessage = (e) => {
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
-      if (msg.t === 'welcome' && msg.token) store.set('token', msg.token);
+      if (msg.t === 'welcome') {
+        this.fresh = false;
+        store.del('fresh');
+        // the name has claimed this device's old token, so it is spent
+        if (msg.token && msg.token === store.get('token')) store.del('token');
+      }
       this.cb(msg);
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
+      // signed in elsewhere: reconnecting would just throw the other one off
+      if (e.code === 4002) { this.status = 'replaced'; this.cb({ t: 'net', status: 'replaced' }); return; }
       this.status = 'reconnecting';
       this.cb({ t: 'net', status: 'reconnecting' });
       const wait = Math.min(8000, 400 * 2 ** this.tries++);

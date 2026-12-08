@@ -1,0 +1,117 @@
+// Player names and hunter callings: the same House from any device and across
+// restarts, and old saves moving onto the hunters' own paths.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { openStore } from '../server/store.js';
+import { Shard } from '../server/shard.js';
+import { Sim } from '../shared/sim/sim.js';
+import { PROTOCOL } from '../shared/protocol.js';
+import { cleanPlayer, playerKey } from '../shared/player.js';
+import { affinityKeys, cleanLoadout } from '../shared/data/progression.js';
+
+const season = { length: 43200, firstRaid: 1200, raidEvery: 2700, raidLength: 600 };
+
+function client(shard) {
+  const handlers = {};
+  const c = { open: true, ip: '1', backlog: 0, got: [], code: null,
+    on: (k, f) => { handlers[k] = f; },
+    send: (s) => c.got.push(JSON.parse(s)),
+    close: (code) => { if (!c.open) return; c.open = false; c.code = code; handlers.close?.(); } };
+  shard.onConn(c);
+  c.hello = (extra) => { handlers.message(JSON.stringify({ t: 'hello', v: PROTOCOL, ...extra })); return c; };
+  c.welcome = () => c.got.find((m) => m.t === 'welcome');
+  return c;
+}
+
+async function world(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wh-acct-'));
+  const stores = [], conns = [];
+  t.after(() => { conns.forEach((c) => c.close()); stores.forEach((s) => s.close()); rmSync(dir, { recursive: true, force: true }); });
+  return async () => {
+    const store = await openStore(dir);
+    stores.push(store);
+    const shard = new Shard({ store, seed: 20261204, bots: 0, season, log: () => {} });
+    return { shard, join: (o) => { const c = client(shard).hello(o); conns.push(c); return c; } };
+  };
+}
+
+const found = { faction: /** @type {'hunter'} */ ('hunter'), given: 'Aric', name: 'Vane' };
+const heirOf = (shard, c) => shard.sim.ents.get(c.welcome() && c.welcome().you);
+
+test('player names are cleaned and ignore case', () => {
+  assert.equal(cleanPlayer('  Huck   Finn! '), 'Huck Finn');
+  assert.equal(cleanPlayer('<'), '');
+  assert.equal(playerKey('HUCK'), playerKey('huck'));
+});
+
+test('the same name picks up the same heir, also after the server restarts', async (t) => {
+  const boot = await world(t);
+  const a = await boot();
+  const pc = a.join({ player: 'Huck', found });
+  const p = heirOf(a.shard, pc);
+  p.level = 7; p.bag.gold = 123;
+  pc.close();
+  // let the linger run out, then the periodic save that used to erase the heir
+  for (let i = 0; i < 20 * 15; i++) a.shard.tick();
+  assert.ok(!a.shard.sim.ents.has(p.id), 'the heir has left the valley');
+  a.shard.saveAll();
+
+  const b = await boot();
+  const phone = b.join({ player: 'huck' });
+  assert.equal(phone.welcome().house.name, 'Vane');
+  assert.equal(heirOf(b.shard, phone).level, 7);
+  assert.equal(heirOf(b.shard, phone).bag.gold, 123);
+});
+
+test('an unknown name is asked to found a House; a second sign-in replaces the first', async (t) => {
+  const boot = await world(t);
+  const { join } = await boot();
+  const stranger = join({ player: 'Nobody' });
+  assert.ok(stranger.got.some((m) => m.t === 'err' && m.found));
+  const one = join({ player: 'Huck', found });
+  const two = join({ player: 'Huck' });
+  assert.equal(one.code, 4002);
+  assert.equal(two.welcome().house.id, one.welcome().house.id);
+});
+
+test('a name claims a device’s old House once, and cannot take another player’s', async (t) => {
+  const boot = await world(t);
+  const { join } = await boot();
+  const old = join({ found }); // a client from before names
+  const token = old.welcome().token;
+  old.close();
+  const huck = join({ player: 'Huck', token });
+  assert.equal(huck.welcome().house.id, old.welcome().house.id);
+  const thief = join({ player: 'Other', token });
+  assert.ok(!thief.welcome(), 'asked to found their own');
+});
+
+test('start a new House replaces the one under the name', async (t) => {
+  const boot = await world(t);
+  const { join } = await boot();
+  const first = join({ player: 'Huck', found });
+  const again = join({ player: 'Huck', fresh: true, found: { faction: 'witch', given: 'Morwen', name: 'Thorne' } });
+  assert.notEqual(again.welcome().house.id, first.welcome().house.id);
+  assert.equal(join({ player: 'Huck' }).welcome().house.name, 'Thorne');
+});
+
+test('each side has four callings of its own', () => {
+  assert.deepEqual(affinityKeys('hunter'), ['purifier', 'templar', 'inquisitor', 'tracker']);
+  assert.deepEqual(affinityKeys('witch'), ['healer', 'warlock', 'siren', 'druid']);
+});
+
+test('a hunter saved on a witch calling moves to the matching hunter one', () => {
+  const sim = new Sim({ seed: 20261204, bots: 0 });
+  const house = sim.createHouse({ ...found, human: true });
+  house.loadout = cleanLoadout('hunter', ['pack', 'bear', 'volley']);
+  assert.deepEqual(house.loadout, ['hounds', 'mastiff', 'volley']);
+  const p = sim.spawnHeir(house, { human: true });
+  const st = { ...sim.heirState(p), level: 9, affinity: 'druid', boons: { packleader: 2, fury: 1 } };
+  sim.removePlayer(p);
+  const back = sim.spawnHeir(house, { human: true, state: sim.restoreHeirState(st) });
+  assert.equal(back.affinity, 'tracker');
+  assert.deepEqual(back.boons, { kennelmaster: 2, fury: 1 });
+});

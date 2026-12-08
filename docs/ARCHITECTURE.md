@@ -24,14 +24,18 @@ flowchart LR
 - **One authoritative simulation, shared.** `shared/` has no DOM or Node APIs. The server runs it for real multiplayer; the browser runs the same code for the offline valley. Both speak the protocol in `shared/protocol.js`, so the client code path is identical.
 - **Clients send intent, never outcomes.** Inputs are a movement vector, a tap target, an ability index, a dodge flag and menu commands. Damage, loot, deaths, crafting and every number are decided by the sim. All inputs are clamped and validated; unknown commands are rejected.
 - **Deterministic world, dynamic state on the wire.** `buildWorld(seed)` generates terrain, props, nodes, spawns, towns, landmarks, lairs, camps, waystones and objectives identically on both ends. The outline itself (`shared/shape.js`) is a pure function of z, so the sim's walls, the renderer's chunk bounds and the maps all agree without sharing data. Only entities, depleted node ids, objective state, nearby lair states and events are replicated.
-- **Zero runtime dependencies.** WebSocket server, renderer, audio and storage are hand-rolled and small. The whole client is about 160 KB gzipped and loads as native ES modules with no build step.
+- **Zero runtime dependencies.** WebSocket server, renderer, audio and storage are hand-rolled and small. The whole client is about 230 KB gzipped and loads as native ES modules with no build step.
 
 ## Simulation
 
 - Fixed tick at 20 Hz (`DT = 0.05`). A drift-corrected loop on the server; an accumulator in the browser.
 - Entities live in one map; a uniform grid (8 m cells) is rebuilt every tick for radius queries. In headless runs with 24 bots and ~100 monsters a tick averaged 0.12 ms on one core; 100 humans has not been load-tested yet.
 - Order per tick: bot brains (every 5th tick) → players (timers, autobattle, movement, wall and ward clamping, attacks, zone transitions, camps, discovery, gathering, regen) → monster wake map (every second) → monsters → lairs → separation → projectiles → traps → caches → nodes → respawns → objectives (shrines, bastions, raid, season).
-- **Sleeping monsters.** Once a second the sim marks 32 m cells within two cells of any live player; monsters outside them sleep (no AI; they reset home on falling asleep). The boss and claimed lair monsters never sleep. A 30-bot valley with ~500 monsters ticks in about 0.5 ms.
+- **Sleeping monsters.** Once a second the sim marks 32 m cells within two cells of any live player; monsters outside them sleep (no AI; they reset home on falling asleep) and only the awake list thinks. Idle awake monsters (no target, nothing pending) think at 5 Hz with scaled steps. The boss, claimed lair and delve monsters and players' creatures never sleep. A 24-bot valley with ~1050 monsters ticks in about 0.8 ms.
+- **Rocks and water.** Blockers are circles in a 16 m cell map (`world.pushOut`); a body that walks into one is pushed out and slid along its face. Wading speed comes from `world.waterAt` (rivers and marsh pools), sampled a few times a second per body; bridges are dry.
+- **Delves** (`sim/delves.js`) keep the open delves, their instances (slot, seed, layout, party) and the keeper. Instances live in slots 200 m apart, east of x = 2400, so interest management keeps them apart for free. Below ground, collision is the layout's tiles (keep whichever axis is still floor) and movement steers by a breadth-first path over them. `sim.effZ(p)` gives the z the rules come from (the delve's mouth while below).
+- **Callings and creatures** live in `sim/combat.js`: AP costs and regen, the eight calling abilities, `summon()`, burning ground (`sim.zones`), beguile, and `allyHostile()` for creatures on a player's side; `monsters.js` thinks for them. **Chat** is `sim/chat.js`: cleaning, the rate bucket, routing (`say` by position, `kin` by faction via `ev.only`, `party` by id), and bot chatter.
+- Short-lived things (projectiles, traps, caches, zones) have their own sets; snapshots are built from the spatial grid plus those sets.
 - **Walls and wards.** Players are clamped to `edges(z)`. Enemy havens clamp z; enemy hinterlands are tested against the ward line, and a blocked move keeps whichever axis is legal, so you slide along the line rather than snag.
 - **Lairs** (`sim/lairs.js`) own their monsters through an `owners` set of House ids: `hostile()`, autobattle targeting and monster aggro all respect it. **Errands** (`sim/quests.js`) hook kills, gathers, discovery, lair clears and player kills.
 - Events (hits, fx, toasts, feed lines, epitaphs) are emitted during the tick and routed per player: private (`to`), global (`all`) or positional (within the interest radius).
@@ -43,7 +47,7 @@ flowchart LR
 | Snapshot rate | 10 Hz on the server (every 2nd tick), every tick offline |
 | Interest management | 42 m box around the player; enemy traps never sent to the other faction |
 | Snapshot size | about 1.2 KB average (JSON), so about 12 KB/s per client; lairs within 60 m add a few bytes |
-| Protocol version | `PROTOCOL = 2`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN`) wake at the hearth |
+| Protocol version | `PROTOCOL = 5`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 3`) wake at the hearth |
 | Metadata | names and Houses sent once per entity per session |
 | Inventory | only when it changes (dirty flag), plus every 20th snapshot |
 | Rate limits | 60 messages/s per socket (close at 3x), 4 KB max message, 64 KB max frame |
@@ -51,18 +55,21 @@ flowchart LR
 | Client smoothing | interpolation between the last two snapshots; light prediction for your own heir online |
 | Reconnect | exponential backoff; the server keeps the heir lingering for 12 s and reattaches by House token |
 
-Auth is a 128-bit House token kept in localStorage. That is fine for a prototype and wrong for launch (see ROADMAP).
+Sign-in is a player name (`shared/player.js`). The server maps the name to its House token (`player:<name>` in the meta table), so the same name picks up the same House on any device. There is no password: anyone who types a name plays that House. That is fine for a prototype among friends and wrong for launch (see ROADMAP). A second sign-in under a name closes the first (code 4002).
 
 ## Persistence
 
-`server/store.js` uses Node's built-in SQLite (`node:sqlite`) with WAL, falling back to atomic JSON files. Tables: `houses` (House document + current heir state), `memorial` (append-only epitaphs), `meta` (season clock, last season summary). Houses save on disconnect and every 30 s; the memorial is appended as records are written. Offline mode saves the House, heir, season clock and memorial to localStorage every 10 s and on page hide.
+`server/store.js` uses Node's built-in SQLite (`node:sqlite`) with WAL, falling back to atomic JSON files. Tables: `houses` (House document + current heir state), `memorial` (append-only epitaphs), `meta` (season clock, last season summary). Houses save on disconnect and every 30 s; the memorial is appended as records are written. Offline mode saves the House, heir, season clock and memorial to localStorage every 10 s and on page hide, one save per player name; a save from before names is claimed by the first name entered. Offline saves do not sync: Settings can download a save file and load it on another device.
 
 ## Rendering
 
 - WebGL2, one lit program (per-fragment sun with a PCF-filtered shadow map, hemisphere light, four point lights, fog, tint for hit flashes), a depth-only program for the shadow pass, and one additive point-sprite program for particles.
 - **Sun shadows:** a 1536-2048 px depth texture with hardware compare, an orthographic sun camera over a 92 m box just ahead of the camera, snapped to reduce shimmer, faded at the box edge. Terrain, homes and characters cast. A settings toggle turns it off.
 - **Day and night** follow Raid Night (dusk before, night during, dawn after). The four lights nearest the camera are picked each frame from hearths, camp fires, your own lantern at night, roused lairs, known waystones and held shrines.
-- Every model is procedural (`client/render/models.js`), flat-shaded with per-face colors. The `gl_FrontFacing` normal flip makes winding mistakes harmless.
+- Every model is procedural (`client/render/models.js`). Geometry carries position, normal, colour and a sway weight (10 floats). Rounded things get smooth normals within a crease angle, so boxes and cut stone stay crisp; terrain normals and colours are per vertex from the height field and the region's biome, so chunks meet without seams. Scenery is stamped from prefabs (built and smoothed once per kind, band and variant). The `gl_FrontFacing` normal flip makes winding mistakes harmless.
+- **Wind:** the vertex shader moves anything with a sway weight (leaves, grass, reeds, wheat) with two slow waves and a flutter. **Water** is its own program: one sheet at the water line per chunk, travelling ripples, reflected sky, a sun glint and shallow foam, drawn after the bodies so anyone wading is half under it.
+- **Lighting:** wrapped diffuse sun, a sky/ground-bounce hemisphere, a rim of sky light, point lights and a soft tone shoulder. Below ground: no sun, no shadows, the torches (lit by delve kind), your lantern and the portals.
+- **HUD vials** (`client/ui/vials.js`) are 2D canvases drawn only while something moves: a sloshing surface, a draining ghost of recent loss, bubbles and a gurgle on refill, and a film of shield.
 - Static world: 24 × 24 m chunks of terrain + props + structures, streamed around the camera (built nearest first within the view radius, freed beyond it), skipping chunks that are entirely wall. Props are bucketed by chunk once at load. Homes rebuild only when their tier or decor changes.
 - Maps: the whole valley is painted once into a 1 px/m canvas (bands, hinterlands, road, walls). The minimap turns with the camera's yaw, so screen-right is map-right; the full map is drawn as the camera sees it (world x mirrored, since the camera looks along +z for witches and -z for hunters) with a wedge for the view direction.
 - Effects: particles are additive point sprites; a negative size draws a four-point star glint instead of a soft blob. Gatherable nodes get a glint, a ground pulse in their resource colour and a name tag up close, so they read apart from scenery. Ambient motes (pollen, embers, fireflies at night) drift around the camera; the Lite effects setting turns those off.

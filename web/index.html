@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>SomethingWicked</title>
-<meta name="description" content="A tiny two-faction roguelite MMO. Build a home, raise an heir, hold the valley.">
+<title>Something Wicked - Which way comes</title>
+<meta name="description" content="Something Wicked: a tiny two-faction roguelite MMO. Build a home, raise an heir, hold the valley.">
 <meta name="theme-color" content="#16121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="SomethingWicked">
+<meta name="apple-mobile-web-app-title" content="Something Wicked">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -93,35 +93,47 @@
   <header id="top">
     <button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-menu"/></svg></button>
     <div id="heir">
-      <div class="row"><b id="heir-name">—</b><span id="heir-lvl" class="lvl">1</span></div>
-      <div class="bar hp"><i id="hp-fill"></i><i id="sh-fill" class="sh"></i><span id="hp-txt"></span></div>
-      <div class="bar xp"><i id="xp-fill"></i></div>
+      <div class="vialbox hp" title="Health"><canvas id="vial-hp" class="vial" aria-label="Health"></canvas><small>HP</small></div>
+      <div class="heir-mid">
+        <div class="row"><span id="heir-lvl" class="lvl" aria-label="Level"><svg viewBox="0 0 36 36" class="ring"><circle cx="18" cy="18" r="15.5" class="rb"/><circle cx="18" cy="18" r="15.5" class="rf" id="xp-ring"/></svg><b id="heir-lvl-n">1</b></span><div class="nm"><b id="heir-name">—</b><span id="heir-aff" class="aff"></span></div></div>
+        <div id="buffs" aria-label="Effects"></div>
+      </div>
+      <div class="vialbox ap" title="AP: abilities spend it"><canvas id="vial-ap" class="vial" aria-label="AP"></canvas><small>AP</small></div>
     </div>
     <button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button>
   </header>
+  <div id="target" hidden><div class="tn"><b id="tgt-name"></b><em id="tgt-lvl"></em></div><div class="tbar"><i id="tgt-fill"></i></div><div id="tgt-tags"></div></div>
 
   <div id="sub">
     <div id="zone"><b id="zone-name">—</b><span id="zone-rule">—</span></div>
     <button id="minimap" aria-label="Open map"><canvas width="168" height="240"></canvas></button>
   </div>
   <div id="season"><span id="season-name"></span><span id="season-score"></span><span id="season-raid"></span></div>
-  <div id="leftcol"><div id="party-frames"></div><div id="tracker" aria-live="polite"></div></div>
+  <div id="leftcol"><div id="party-frames"></div><div id="tracker" aria-live="polite"></div><div id="rail"><div id="coach" hidden role="status"></div><div id="banner" aria-live="polite"></div><div id="splash" aria-live="polite"></div></div></div>
   <div id="lairbar" hidden role="status"></div>
   <div id="feed" aria-live="polite"></div>
-  <div id="coach" hidden role="status"></div>
   <div id="toasts" aria-live="polite"></div>
-  <div id="splash" aria-live="polite"></div>
+  <div id="chat" class="min">
+    <div id="chat-log" aria-live="polite"></div>
+    <form id="chat-form" autocomplete="off">
+      <div class="chans"><button type="button" data-ch="say" class="on">Say</button><button type="button" data-ch="kin">Kin</button><button type="button" data-ch="party">Party</button></div>
+      <input id="chat-in" maxlength="140" placeholder="Say something…" enterkeyhint="send" aria-label="Chat message">
+      <button type="submit" class="send" aria-label="Send"><svg><use href="#i-quest"/></svg></button>
+    </form>
+    <button id="chat-btn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg><i id="chat-dot" hidden></i></button>
+  </div>
   <div id="channel"><span id="channel-label"></span><div class="bar"><i id="channel-fill"></i></div></div>
 
   <div id="controls">
-    <button class="ab ab0" data-ab="0" aria-label="Ability 1"><svg><use href="#i-fire"/></svg><span class="cd"></span></button>
-    <button class="ab ab1" data-ab="1" aria-label="Ability 2"><svg><use href="#i-snare"/></svg><span class="cd"></span></button>
-    <button class="ab ab2" data-ab="2" aria-label="Ability 3"><svg><use href="#i-shield"/></svg><span class="cd"></span></button>
+    <button class="ab ab0" data-ab="0" aria-label="Ability 1"><svg><use href="#i-fire"/></svg><span class="cd"></span><span class="apc"></span></button>
+    <button class="ab ab1" data-ab="1" aria-label="Ability 2"><svg><use href="#i-snare"/></svg><span class="cd"></span><span class="apc"></span></button>
+    <button class="ab ab2" data-ab="2" aria-label="Ability 3"><svg><use href="#i-shield"/></svg><span class="cd"></span><span class="apc"></span></button>
     <button class="ab dodge" id="btn-dodge" aria-label="Dodge"><svg><use href="#i-dodge"/></svg><span class="cd"></span></button>
     <button class="mini" id="btn-auto" aria-label="Toggle autobattle"><svg><use href="#i-auto"/></svg><small>Auto</small></button>
     <button class="mini" id="btn-draught" aria-label="Drink a healing draught"><svg><use href="#i-flask"/></svg><small id="draught-n">0</small></button>
     <button class="mini" id="btn-recall" aria-label="Recall to the hearth"><svg><use href="#i-recall"/></svg><small>Home</small></button>
     <button class="boon-ready" id="btn-boon" hidden>Boon ready</button>
+    <button class="boon-ready aff-ready" id="btn-aff" hidden>Choose your calling</button>
     <button class="ctx-act" id="btn-ctx" hidden></button>
   </div>
 
@@ -143,7 +155,7 @@
 
   <div id="ctx" hidden></div>
   <div id="modal" hidden><div class="card" id="modal-card"></div></div>
-  <div id="boot"><h1>Witch<span>/</span>Hunter</h1><p id="boot-msg">Raising the valley…</p></div>
+  <div id="boot"><div class="sigil" aria-hidden="true"></div><h1>Something <span>Wicked</span></h1><p class="tag">which way comes</p><p id="boot-msg">Raising the valley…</p></div>
 </div>
 
 <script type="module" src="./client/main.js"></script>

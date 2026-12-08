@@ -10,7 +10,7 @@ import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
 import { edges, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
-import { xpToNext, MOVE_SPEED, cleanLoadout } from '../data/progression.js';
+import { xpToNext, MOVE_SPEED, cleanLoadout, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor, boonsFor } from '../data/progression.js';
 import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors } from './lineage.js';
 import * as combat from './combat.js';
 import * as mon from './monsters.js';
@@ -19,6 +19,8 @@ import * as obj from './objectives.js';
 import * as bots from './bots.js';
 import * as lairs from './lairs.js';
 import * as quests from './quests.js';
+import * as delves from './delves.js';
+import * as chat from './chat.js';
 
 /** Uniform grid for radius queries. Rebuilt every tick (cheap at this scale). */
 class Grid {
@@ -87,22 +89,41 @@ export class Sim {
     /** Finished heirs this season and before (most recent last). */
     /** @type {any[]} */ this.memorial = [];
     /** @type {any[]} */ this.feed = [];
-    this.grid = new Grid(8);
     /** @type {any} */
     this.lastSeason = null;
     /** @type {any} */
     this.bossSpawn = null;
+    this.grid = new Grid(8);
     this.nodes = this.world.nodes.map((n) => ({ ...n, ready: true, at: 0 }));
+    /** nodes picked clean, waiting to regrow */
+    /** @type {Set<any>} */ this.nodesDown = new Set();
+    /** nodes by 8 m cell, for auto-gathering without scanning them all */
+    /** @type {Map<number, any[]>} */ this.nodeGrid = new Map();
+    for (const n of this.nodes) { const k = this.grid.key(Math.floor(n.x / 8), Math.floor(n.z / 8)); (this.nodeGrid.get(k) || this.nodeGrid.set(k, []).get(k)).push(n); }
+    /** short-lived things get their own sets, so their ticks skip the crowd */
+    /** @type {Set<any>} */ this.projs = new Set();
+    /** @type {Set<any>} */ this.traps = new Set();
+    /** @type {Set<any>} */ this.caches = new Set();
     this.respawns = [];
     /** @type {Set<number>|null} coarse cells near players, refreshed each second */
     this.wake = null;
+    /** monsters awake right now (the only ones that think) */
+    /** @type {any[]} */ this.awake = [];
     /** @type {any[]} */
     this.lairs = [];
+    /** burning ground and other lingering effects */
+    /** @type {Set<any>} */ this.zones = new Set();
     lairs.initLairs(this);
     this.season = obj.newSeason(this, opts.seasonNumber ?? 1);
     this.shrines = this.world.shrines.map((s) => ({ ...s, t: 's', r: 6, prog: 0, owner: null, present: { witch: 0, hunter: 0 } }));
     this.bastions = this.world.bastions.map((b, i) => obj.makeBastion(this, b, i));
     mon.spawnAll(this);
+    /** open delves and the instances parties are fighting through (sim/delves.js) */
+    /** @type {Map<number, any>} */ this.delves = new Map();
+    /** @type {Map<number, any>} */ this.instances = new Map();
+    this.delveN = 1; this.instN = 1; this.delveVer = 1;
+    /** @type {Map<number, number>} */ this.siteRest = new Map();
+    delves.initDelves(this);
     bots.populate(this, this.opts.bots);
   }
 
@@ -172,9 +193,12 @@ export class Sim {
     if (house.plot >= 0 && !taken.has(house.plot)) return;
     let free = town.plots.findIndex((_, i) => !taken.has(i));
     if (free < 0 && house.human) {
-      // humans evict a bot house from its plot
-      const bot = [...this.houses.values()].find((h) => !h.human && h.faction === house.faction && h.plot >= 0);
-      if (bot) { free = bot.plot; bot.plot = -1; }
+      // humans evict a bot house from its plot, then the longest-absent human
+      const kin = [...this.houses.values()].filter((h) => h !== house && h.faction === house.faction && h.plot >= 0);
+      const bot = kin.find((h) => !h.human);
+      const gone = bot ? null : kin.filter((h) => h.offline).sort((a, b) => (a.offlineAt || 0) - (b.offlineAt || 0))[0];
+      const out = bot || gone;
+      if (out) { free = out.plot; out.plot = -1; }
     }
     house.plot = free;
   }
@@ -209,8 +233,9 @@ export class Sim {
       shield: 0, shieldT: 0,
       power: 0, armor: 0, crit: 0, speed: MOVE_SPEED, range: 7, kind: 'ranged', atkInterval: 1,
       atkCd: 0, cds: [0, 0, 0], dodgeCd: 0, dashT: 0, dashVx: 0, dashVz: 0, iframes: 0, rootT: 0,
+      ap: AP_MAX, maxAp: AP_MAX, affinity: affinityFor(house.faction, st?.affinity), beguileT: 0, empowerUntil: 0, empowerDmg: 0, empowerHaste: 0,
       draughtCd: 0, hot: null, dots: [],
-      boons: st?.boons ?? {},
+      boons: st?.boons ? boonsFor(house.faction, st.boons) : {},
       swUsed: st?.swUsed ?? false,
       pendingBoons: st?.pendingBoons ?? 0,
       boonOffer: null,
@@ -261,8 +286,9 @@ export class Sim {
       gen: p.gen, level: p.level, xp: p.xp, hp: Math.round(p.hp), boons: p.boons, swUsed: p.swUsed,
       pendingBoons: p.pendingBoons + (p.boonOffer ? 0 : 0), equip: p.equip, bag: p.bag,
       ledger: { ...p.ledger, born: p.ledger.born - this.time },
-      x: p.x, z: p.z, wounded: p.wounded, autoOn: p.autoOn, season: this.season.n,
-      quests: p.quests, wg: WORLD_GEN,
+      // an heir saved below ground wakes at the delve's mouth
+      x: p.inst && p.instFrom ? p.instFrom.x : p.x, z: p.inst && p.instFrom ? p.instFrom.z : p.z, wounded: p.wounded, autoOn: p.autoOn, season: this.season.n,
+      quests: p.quests, wg: WORLD_GEN, affinity: p.affinity || null,
     };
   }
 
@@ -305,6 +331,7 @@ export class Sim {
 
   /** PvP is legal between factions, off warded ground (havens and hinterlands). */
   canPvp(a, b) {
+    if (a.inst || b.inst) return false;
     return a.faction !== b.faction && !isWarded(a.x, a.z) && !isWarded(b.x, b.z);
   }
 
@@ -361,10 +388,13 @@ export class Sim {
       case 'recall': res = this.startRecall(p); break;
       case 'travel': res = this.startTravel(p, cmd.id | 0); break;
       case 'rouse': res = lairs.rouse(this, p, cmd.id | 0); break;
+      case 'delve': res = delves.enter(this, p, cmd.id | 0); break;
+      case 'delve_exit': res = delves.leave(this, p); break;
       case 'qtake': res = quests.take(this, p, cmd.id | 0); break;
       case 'qdrop': res = quests.drop(this, p, cmd.id | 0); break;
-      case 'qboard': quests.refreshOffers(this, p); res = { ok: true }; break;
+      case 'qboard': if (quests.atBoard(p)) quests.refreshOffers(this, p); res = { ok: true }; break;
       case 'boon': res = eco.pickBoon(this, p, cmd.key); break;
+      case 'affinity': res = this.chooseAffinity(p, String(cmd.key)); break;
       case 'equip': res = eco.equip(this, p, cmd.u); break;
       case 'unequip': res = eco.unequip(this, p, cmd.slot); break;
       case 'use': res = eco.useDraught(this, p); break;
@@ -383,6 +413,39 @@ export class Sim {
     }
     if (res && res.msg && !p.bot) this.toast(p, res.msg, res.ok ? 'info' : 'warn');
     return res;
+  }
+
+  /**
+   * Choose the heir's calling (once they reach the level). Changing it later
+   * is possible at home or camp, for gold: a new path is not walked lightly.
+   */
+  chooseAffinity(p, key) {
+    const A = AFFINITIES[key];
+    if (!A) return { ok: false, msg: 'No such calling' };
+    if (A.faction !== p.faction) return { ok: false, msg: 'Not a path your kind walks' };
+    if (p.level < AFFINITY_LVL) return { ok: false, msg: `Choose a calling at level ${AFFINITY_LVL}` };
+    if (p.affinity === key) return { ok: true };
+    if (p.affinity) {
+      const cost = 60 + p.level * 6;
+      if (!(p.rel === 0 || p.atCamp)) return { ok: false, msg: 'Change your calling at home or in camp' };
+      if (p.house.stash.gold + p.bag.gold < cost) return { ok: false, msg: `It costs ${cost} gold to walk a new path` };
+      const fromBag = Math.min(p.bag.gold, cost);
+      p.bag.gold -= fromBag; p.house.stash.gold -= cost - fromBag;
+      // the old path's boons fall away with it
+      for (const k of Object.keys(p.boons)) if (eco.boonAffinity(k) && eco.boonAffinity(k) !== key) delete p.boons[k];
+    }
+    p.affinity = key;
+    combat.recalc(this, p);
+    p.invDirty = true;
+    this.emit({ e: 'fx', k: 'affinity', id: p.id, x: p.x, z: p.z, aff: key });
+    return { ok: true, msg: `You walk the path of the ${A.name}` };
+  }
+
+  /** A line of chat from a player. */
+  chat(p, ch, text) {
+    if (!p) return { ok: false };
+    p.lastAct = this.time;
+    return chat.say(this, p, ch, text);
   }
 
   startRecall(p) {
@@ -430,6 +493,7 @@ export class Sim {
       this.toast(p, `Discovered ${lm.name}`, 'good');
       this.emit({ e: 'discover', to: p.id, name: lm.name, x: lm.x, z: lm.z });
       quests.onVisit(this, p, lm);
+      quests.onFound(this, p, lm);
     }
     const ways = p.house.ways;
     for (const w of this.world.ways) {
@@ -501,15 +565,18 @@ export class Sim {
     const g = this.grid;
     g.clear();
     // sleeping monsters are far from everyone, so nothing nearby needs to find them
-    for (const e of this.ents.values()) if (!e.dead && (e.t === 'p' || (e.t === 'm' && !e.asleep))) g.add(e);
+    for (const p of this.players) if (!p.dead) g.add(p);
+    for (const m of this.awake) if (!m.dead && !m.asleep) g.add(m);
 
-    if (this.tickN % 5 === 0) for (const p of this.players) if (p.bot) bots.think(this, p);
+    if (this.tickN % 5 === 0) for (const p of this.players) if (p.bot) { bots.think(this, p); if (!p.dead) chat.botChatter(this, p); }
     for (const p of this.players) this.tickPlayer(p);
     mon.tickWake(this);
-    for (const m of this.monsters) mon.think(this, m);
+    for (const m of this.awake) mon.think(this, m);
     lairs.tick(this);
+    delves.tick(this);
     if (this.tickN % 2 === 0) mon.separate(this);
     combat.tickProjectiles(this);
+    combat.tickZones(this);
     combat.tickTraps(this);
     eco.tickCaches(this);
     eco.tickNodes(this);
@@ -521,6 +588,8 @@ export class Sim {
     if (p.dead) return;
     const t = this.time;
     p.atkCd -= DT; p.dodgeCd -= DT; p.iframes -= DT; p.rootT -= DT; p.draughtCd -= DT;
+    if (p.beguileT > 0) p.beguileT -= DT;
+    combat.tickAp(this, p);
     for (let i = 0; i < 3; i++) p.cds[i] = Math.max(0, p.cds[i] - DT);
     if (p.shieldT > 0) { p.shieldT -= DT; if (p.shieldT <= 0) p.shield = 0; }
     if (p.wounded > 0) { p.wounded -= DT; if (p.wounded <= 0) { combat.recalc(this, p); this.toast(p, 'Your wounds have healed'); } }
@@ -537,8 +606,8 @@ export class Sim {
     this.movePlayer(p);
     combat.autoAttack(this, p);
 
-    // zone transitions
-    const rel = relZone(p.faction, p.z);
+    // zone transitions (below ground, the rules of the band above hold)
+    const rel = this.relOf(p);
     if (rel !== p.rel) this.onZoneChange(p, p.rel, rel);
     // hinterland camps bank your bag and heal you like home
     if (this.tickN % 5 === p.id % 5) {
@@ -548,7 +617,7 @@ export class Sim {
       if (at !== p.atCamp) p.invDirty = true;
       p.atCamp = at;
     }
-    if (this.tickN % 10 === p.id % 10) this.discover(p);
+    if (this.tickN % 10 === p.id % 10 && !p.inst) this.discover(p);
 
     // first sight of an enemy player (for "Never Saw Them Coming")
     if (this.tickN % 10 === p.id % 10 && p.ledger.firstSight == null && rel >= 1) {
@@ -594,7 +663,8 @@ export class Sim {
       if (p.recallT > 0 && Math.hypot(p.input.mx, p.input.mz) > 0.3) { p.recallT = 0; p.travelTo = null; this.toast(p, 'Recall interrupted', 'warn'); }
       return;
     }
-    const sp = p.speed;
+    // trackers range ahead: quicker on the move while no one is fighting them
+    const sp = p.speed * (p.affinity === 'tracker' && this.time - p.inCombat > 4 ? 1.12 : 1);
     const mag = Math.hypot(p.input.mx, p.input.mz);
     let dx = 0, dz = 0, moving = false;
     if (mag > 0.15) {
@@ -605,14 +675,24 @@ export class Sim {
     } else if (p.moveTo) {
       const vx = p.moveTo.x - p.x, vz = p.moveTo.z - p.z, d = Math.hypot(vx, vz);
       if (d < 0.35) p.moveTo = null;
-      else { dx = vx / d; dz = vz / d; moving = true; p.manualT = this.time; }
+      else {
+        const w = p.inst ? delves.steer(this, p, p.moveTo.x, p.moveTo.z) : null;
+        const sx = w ? w.x - p.x : vx, sz = w ? w.z - p.z : vz, sd = Math.hypot(sx, sz) || 1;
+        dx = sx / sd; dz = sz / sd; moving = true; p.manualT = this.time;
+      }
     } else if (p.approach) {
       const vx = p.approach.x - p.x, vz = p.approach.z - p.z, d = Math.hypot(vx, vz);
-      if (d > p.approach.stop) { dx = vx / d; dz = vz / d; moving = true; }
+      if (d > p.approach.stop) {
+        const w = p.inst ? delves.steer(this, p, p.approach.x, p.approach.z) : null;
+        const sx = w ? w.x - p.x : vx, sz = w ? w.z - p.z : vz, sd = Math.hypot(sx, sz) || 1;
+        dx = sx / sd; dz = sz / sd; moving = true;
+      }
     }
     if (moving) {
-      p.x += dx * sp * DT;
-      p.z += dz * sp * DT;
+      const w = this.wade(p);
+      p.wading = w < 0.99;
+      p.x += dx * sp * w * DT;
+      p.z += dz * sp * w * DT;
       if (!p.target || p.manualT === this.time) p.rot = Math.atan2(dx, dz);
       this.clampPlayer(p, ox, oz);
     }
@@ -631,6 +711,7 @@ export class Sim {
 
   /** Keep a player inside the valley walls and out of enemy wards. */
   clampPlayer(p, ox = p.x, oz = p.z) {
+    if (p.inst) { delves.clamp(this, p, ox, oz); return; }
     const lim = VALLEY.half - 2;
     // Enemy havens are warded: you cannot walk in.
     if (p.faction === 'witch') p.z = Math.max(-lim, Math.min(VALLEY.havenEdge - 0.5, p.z));
@@ -647,14 +728,50 @@ export class Sim {
       const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz);
       if (d < b.r && d > 0.001) { p.x = b.x + (dx / d) * b.r; p.z = b.z + (dz / d) * b.r; }
     }
+    this.unblock(p, ox, oz);
   }
+
+  /** Slide anything out of (and around) the rock outcrops and spires it walked into. */
+  unblock(e, ox = e.x, oz = e.z) {
+    if (e.inst) { delves.clamp(this, e, ox, oz); return; }
+    const out = this.world.pushOut(e.x, e.z, (e.r || 0.5) * 0.8, e.x - ox, e.z - oz);
+    if (out) { e.x = out[0]; e.z = out[1]; }
+  }
+
+  /**
+   * Movement factor for wading: rivers and marsh pools slow everyone (deep
+   * water most), except on a bridge. Sampled a few times a second per entity.
+   */
+  wade(e) {
+    if (e.inst) return 1;
+    if ((this.tickN + e.id) % 4 === 0 || e.wadeK == null) {
+      const d = this.world.waterAt(e.x, e.z);
+      let k = 1;
+      if (d > 0.02 && !this.onBridge(e.x, e.z)) k = 1 - 0.2 - 0.35 * d;
+      e.wadeK = k;
+    }
+    return e.wadeK;
+  }
+
+  onBridge(x, z) {
+    for (const b of this.world.bridges) if (Math.abs(z - b.z) < b.len / 2 + 0.5 && Math.abs(x - b.x) < 2.4) return true;
+    return false;
+  }
+
+  /** Where the rules come from: the delve's mouth while below, else your feet. */
+  effZ(p) {
+    if (!p.inst) return p.z;
+    const inst = this.instances.get(p.inst);
+    return inst ? inst.ez : p.z;
+  }
+  relOf(p) { return relZone(p.faction, this.effZ(p)); }
 
   onZoneChange(p, from, to) {
     p.rel = to;
-    p.zone = zoneAt(p.z);
+    p.zone = zoneAt(this.effZ(p));
     if (!p.bot) {
       const z = ZONES[p.zone];
-      const ruling = deathRuling(p.faction, p.z);
+      const ruling = deathRuling(p.faction, this.effZ(p));
       this.emit({ e: 'zone', to: p.id, zone: p.zone, ruling });
       void z;
     }
@@ -669,12 +786,16 @@ export class Sim {
 
   /** Teleport arrival (recall, waystone travel, being knocked out). */
   arrive(p, to, msg) {
+    // every teleport lands in the valley: leaving a delve is just arriving
+    if (p.inst) { p.inst = null; p.instFrom = null; p.invDirty = true; }
+    // wake the monsters where they land straight away
+    this.wake = null;
     p.x = to.x;
     p.z = to.z;
     if (msg === undefined && to.name) msg = `You arrive at ${to.name}`;
     p.moveTo = null; p.target = null; p.manual = false; p.recallT = 0; p.approach = null; p.travelTo = null;
     p.dashT = 0;
-    const rel = relZone(p.faction, p.z);
+    const rel = this.relOf(p);
     if (rel !== p.rel) this.onZoneChange(p, p.rel, rel);
     this.emit({ e: 'fx', k: 'arrive', id: p.id, x: p.x, z: p.z });
     if (msg) this.toast(p, msg);
@@ -709,6 +830,10 @@ export class Sim {
       p.ledger.level = p.level;
       p.ledger.peak = Math.max(p.ledger.peak, p.level);
       p.pendingBoons++;
+      if (p.level === AFFINITY_LVL && !p.affinity) {
+        if (p.bot) p.affinity = this.rng.pick(affinityKeys(p.faction));
+        else this.emit({ e: 'affinity', to: p.id });
+      }
       combat.recalc(this, p);
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.3);
       this.emit({ e: 'fx', k: 'levelup', id: p.id, x: p.x, z: p.z });
@@ -733,7 +858,7 @@ export class Sim {
       return;
     }
 
-    const ruling = deathRuling(victim.faction, victim.z);
+    const ruling = deathRuling(victim.faction, this.effZ(victim));
     const t = this.time;
     // everyone who bloodied the victim recently shares the credit
     const contrib = Object.entries(victim.dmgLog)
@@ -779,7 +904,8 @@ export class Sim {
       this.emit({ e: 'fx', k: 'pk', id: killerP.id, x: killerP.x, z: killerP.z });
     }
 
-    const where = ZONES[zoneAt(victim.z)].name;
+    const inst = victim.inst ? this.instances.get(victim.inst) : null;
+    const where = inst ? `the ${inst.name}` : ZONES[zoneAt(victim.z)].name;
     eco.dropCache(this, victim, ruling === 'slain');
 
     if (ruling === 'fallen') {
@@ -801,7 +927,8 @@ export class Sim {
     L.status = 'slain';
     L.died = t;
     L.level = victim.level;
-    L.zone = zoneAt(victim.z);
+    L.zone = zoneAt(this.effZ(victim));
+    if (inst) L.delve = inst.name;
     L.killer = killerInfo;
     L.pile = victim.recentKills.filter((x) => t - x < 60).length;
     L.lastStand = victim.recentPk.filter((x) => t - x.t < 45).map((x) => ({ name: x.name, level: x.level }));
@@ -866,6 +993,7 @@ export class Sim {
   /** Whether an event should be delivered to a given player. */
   visibleTo(ev, p) {
     if (ev.to !== undefined) return ev.to === p.id;
+    if (ev.only && ev.only !== p.faction) return false;
     if (ev.all) return true;
     if (ev.x === undefined) return true;
     return Math.abs(ev.x - p.x) < INTEREST_RADIUS && Math.abs(ev.z - p.z) < INTEREST_RADIUS;

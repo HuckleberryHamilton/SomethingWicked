@@ -27,33 +27,152 @@ export const ABILITIES = {
   ],
 };
 
-/** Every ability by key. */
-export const ABILITY_BY_KEY = Object.fromEntries(Object.values(ABILITIES).flat().map((a) => [a.key, a]));
+/**
+ * Class affinities: at level 3 every heir chooses a calling. Each gives a
+ * passive, two abilities that join the faction's six in the arc, and boons
+ * of its own. Each side has its own four, mirrored role for role:
+ * support, power/frontline, control, and creatures.
+ */
+/** @type {Record<string, {faction:string, role:string, name:string, icon:string, color:string, tag:string, passive:string, abilities:any[]}>} */
+export const AFFINITIES = {
+  healer: {
+    faction: 'witch', role: 'support',
+    name: 'Dark Healer', icon: 'heart', color: '#ff6f8a', tag: 'buffs and medicine',
+    passive: 'Your heals and shields are 25% stronger; a draught you drink also mends kin within 6 m.',
+    abilities: [
+      { key: 'blood_mend', name: 'Blood Mend', kind: 'mend', cd: 14, frac: 0.2, hot: 0.18, dur: 5, r: 9, lvl: 3, icon: 'heart', desc: 'Mend you and nearby kin at once, then over five seconds.' },
+      { key: 'covenant', name: 'Dark Covenant', kind: 'buff', cd: 22, dmg: 0.2, haste: 0.15, dur: 8, r: 10, lvl: 8, icon: 'curse', desc: 'You and nearby kin strike 20% harder and 15% faster for 8s.' },
+    ],
+  },
+  warlock: {
+    faction: 'witch', role: 'power',
+    name: 'Warlock', icon: 'fire', color: '#ff8a3c', tag: 'damage and destruction',
+    passive: 'Your abilities hit 12% harder and their blasts reach 15% wider.',
+    abilities: [
+      { key: 'doombolt', name: 'Doombolt', kind: 'bomb', cd: 9, mult: 2.3, r: 3.2, range: 9, lvl: 3, icon: 'stake', desc: 'A slow black bolt that bursts where it lands.' },
+      { key: 'cinders', name: 'Rain of Cinders', kind: 'zone', cd: 16, mult: 0.34, r: 3.6, dur: 5, range: 9, lvl: 8, icon: 'fire', desc: 'Burning ash falls on the ground at your target for 5s.' },
+    ],
+  },
+  siren: {
+    faction: 'witch', role: 'control',
+    name: 'Siren', icon: 'eye', color: '#7fd8ff', tag: 'illusion and coercion',
+    passive: 'Foes that strike you may be beguiled, forgetting to fight for a moment.',
+    abilities: [
+      { key: 'mirror', name: 'Mirror Self', kind: 'decoy', cd: 20, n: 2, dur: 7, hp: 0.3, r: 10, lvl: 3, icon: 'swap', desc: 'Two illusions of you draw the foes’ eyes, then shatter and beguile.' },
+      { key: 'call', name: 'Siren’s Call', kind: 'charm', cd: 18, dur: 7, range: 9, lvl: 8, icon: 'crow', desc: 'Charm a creature to fight for you for 7s. A player is beguiled instead.' },
+    ],
+  },
+  druid: {
+    faction: 'witch', role: 'wild',
+    name: 'Druid', icon: 'herb', color: '#8fe07a', tag: 'the wild at your side',
+    passive: 'Wild beasts leave you be unless you strike first; your creatures stay 30% longer.',
+    abilities: [
+      { key: 'pack', name: 'Call the Pack', kind: 'summon', pet: 'spirit_wolf', n: 2, cd: 20, dur: 15, lvl: 3, icon: 'fang', desc: 'Two spirit wolves run with you and hunt what you hunt.' },
+      { key: 'bear', name: 'Wild Bear', kind: 'summon', pet: 'bear', n: 1, cd: 26, dur: 12, taunt: 6, lvl: 8, icon: 'shield', desc: 'A great bear guards you, drawing every foe nearby to it.' },
+    ],
+  },
+  purifier: {
+    faction: 'hunter', role: 'support',
+    name: 'Purifier', icon: 'heart', color: '#ffe08a', tag: 'support and cleansing',
+    passive: 'Your heals and shields are 25% stronger; a draught you drink also mends kin within 6 m.',
+    abilities: [
+      { key: 'cleansing_light', name: 'Cleansing Light', kind: 'mend', cd: 14, frac: 0.2, hot: 0.18, dur: 5, r: 9, cleanse: true, fx: 'purify', lvl: 3, icon: 'heart', desc: 'Mend you and nearby kin, and burn away rot, roots and beguiling.' },
+      { key: 'sanctify', name: 'Sanctify', kind: 'buff', cd: 22, dmg: 0.2, haste: 0.15, dur: 8, r: 10, fx: 'sanctify', lvl: 8, icon: 'star', desc: 'You and nearby kin strike 20% harder and 15% faster for 8s.' },
+    ],
+  },
+  templar: {
+    faction: 'hunter', role: 'frontline',
+    name: 'Templar', icon: 'shield', color: '#d9dde8', tag: 'frontline and defence',
+    passive: 'You have 15% more health and take 10% less harm.',
+    abilities: [
+      { key: 'challenge', name: 'Challenge', kind: 'taunt', cd: 14, r: 7, frac: 0.25, dur: 6, lvl: 3, icon: 'shield', desc: 'Nearby creatures turn on you, and a shield of faith takes the first blows.' },
+      { key: 'judgement', name: 'Judgement', kind: 'aoe_self', cd: 12, mult: 1.9, r: 3.8, root: 1.2, fx: 'judgement', lvl: 8, icon: 'stake', desc: 'Smite every foe around you and pin them for a moment.' },
+    ],
+  },
+  inquisitor: {
+    faction: 'hunter', role: 'control',
+    name: 'Inquisitor', icon: 'eye', color: '#ff7a5c', tag: 'control and detection',
+    passive: 'You cannot be beguiled, and you strike illusions twice as hard.',
+    abilities: [
+      { key: 'writ', name: 'Binding Writ', kind: 'bind', cd: 13, mult: 0.9, r: 3.2, root: 2.5, range: 9, lvl: 3, icon: 'snare', desc: 'Chains rise at your target, rooting every foe there.' },
+      { key: 'witch_eye', name: 'Witchfinder\u2019s Eye', kind: 'reveal', cd: 18, r: 12, amp: 0.2, dur: 7, lvl: 8, icon: 'eye', desc: 'Shatter enemy illusions far around you; every foe revealed takes 20% more harm.' },
+    ],
+  },
+  tracker: {
+    faction: 'hunter', role: 'wild',
+    name: 'Tracker', icon: 'fang', color: '#c8a46a', tag: 'pets and scouting',
+    passive: 'Out of a fight you move 12% faster; your creatures stay 30% longer.',
+    abilities: [
+      { key: 'hounds', name: 'Loose the Hounds', kind: 'summon', pet: 'hound', n: 2, cd: 20, dur: 15, lvl: 3, icon: 'fang', desc: 'Two hunting hounds run with you and take down what you hunt.' },
+      { key: 'mastiff', name: 'War Mastiff', kind: 'summon', pet: 'mastiff', n: 1, cd: 26, dur: 12, taunt: 6, lvl: 8, icon: 'shield', desc: 'A great mastiff guards you, drawing every foe nearby to it.' },
+    ],
+  },
+};
+export const AFFINITY_KEYS = Object.keys(AFFINITIES);
+/** The callings open to a side. */
+export const affinityKeys = (faction) => AFFINITY_KEYS.filter((k) => AFFINITIES[k].faction === faction);
+
+// Before the hunters had callings of their own they walked the witches'.
+// Saves from then move across role for role.
+const HUNTER_CALLINGS = { healer: 'purifier', warlock: 'templar', siren: 'inquisitor', druid: 'tracker' };
+const HUNTER_SKILLS = { blood_mend: 'cleansing_light', covenant: 'sanctify', doombolt: 'challenge', cinders: 'judgement', mirror: 'writ', call: 'witch_eye', pack: 'hounds', bear: 'mastiff' };
+const HUNTER_BOONS = { sanguine: 'grace', devotion: 'zeal', hellfire: 'bulwark', pyre: 'crusader', echo: 'chains', thrall: 'truesight', packleader: 'kennelmaster', ursine: 'fangs' };
+
+/** A saved calling as this side knows it, or null. */
+export function affinityFor(faction, key) {
+  const k = faction === 'hunter' ? HUNTER_CALLINGS[key] || key : key;
+  return k && AFFINITIES[k]?.faction === faction ? k : null;
+}
+/** Saved boons with any old witch-calling boons turned into the hunter ones. */
+export function boonsFor(faction, boons) {
+  if (faction !== 'hunter') return boons;
+  return Object.fromEntries(Object.entries(boons).map(([k, n]) => [HUNTER_BOONS[k] || k, n]));
+}
+/** Level at which an heir chooses an affinity. */
+export const AFFINITY_LVL = 3;
+
+/** Every ability by key, faction and affinity alike. */
+export const ABILITY_BY_KEY = Object.fromEntries([...Object.values(ABILITIES).flat(), ...Object.values(AFFINITIES).flatMap((a) => a.abilities)].map((a) => [a.key, a]));
+/** Which affinity an ability belongs to (or none). */
+export const AFFINITY_OF = Object.fromEntries(Object.entries(AFFINITIES).flatMap(([k, a]) => a.abilities.map((x) => [x.key, k])));
+
+/** AP an ability costs: bigger cooldowns, bigger costs. */
+export const apCost = (ab) => ab.ap ?? Math.round(8 + ab.cd * 1.7);
+export const AP_MAX = 100;
 
 /** The starting loadout of a faction. */
 export const defaultLoadout = (faction) => ABILITIES[faction].slice(0, 3).map((a) => a.key);
 
+/** Abilities an heir may slot: the faction's six and their affinity's two. */
+export function abilityPool(faction, affinity) {
+  return [...ABILITIES[faction], ...(affinity && AFFINITIES[affinity]?.faction === faction ? AFFINITIES[affinity].abilities : [])];
+}
+
 /**
- * Validate a stored loadout against the faction's pool: three distinct keys
- * of that faction, or the default.
+ * Validate a stored loadout: three distinct keys, each the faction's or one
+ * of its affinities' (the House remembers an affinity slot for the next heir who
+ * walks that path), or the default.
  * @param {string} faction @param {any} keys
  */
 export function cleanLoadout(faction, keys) {
-  const pool = ABILITIES[faction].map((a) => a.key);
-  if (!Array.isArray(keys) || keys.length !== 3 || new Set(keys).size !== 3 || !keys.every((k) => pool.includes(k))) return defaultLoadout(faction);
-  return keys.slice();
+  const pool = [...ABILITIES[faction], ...affinityKeys(faction).flatMap((k) => AFFINITIES[k].abilities)].map((a) => a.key);
+  if (!Array.isArray(keys)) return defaultLoadout(faction);
+  const now = faction === 'hunter' ? keys.map((k) => HUNTER_SKILLS[k] || k) : keys.slice();
+  if (now.length !== 3 || new Set(now).size !== 3 || !now.every((k) => pool.includes(k))) return defaultLoadout(faction);
+  return now;
 }
 
 /**
  * The three abilities an heir actually carries: the House loadout, with any
- * ability the heir has not reached the level for swapped back to an unlocked
- * one (a fresh heir of a veteran House still has a full arc).
- * @param {string} faction @param {string[]} loadout @param {number} level
+ * ability the heir cannot use yet (too low, or another affinity's) swapped
+ * for an unlocked one (a fresh heir of a veteran House still has a full arc).
+ * @param {string} faction @param {string[]} loadout @param {number} level @param {string|null} [affinity]
  */
-export function effectiveLoadout(faction, loadout, level) {
+export function effectiveLoadout(faction, loadout, level, affinity = null) {
   const pool = ABILITIES[faction];
   const keys = cleanLoadout(faction, loadout);
-  const out = keys.map((k) => ((ABILITY_BY_KEY[k].lvl || 1) <= level ? k : null));
+  const usable = (k) => (ABILITY_BY_KEY[k].lvl || 1) <= level && (!AFFINITY_OF[k] || AFFINITY_OF[k] === affinity);
+  const out = keys.map((k) => (usable(k) ? k : null));
   for (let i = 0; i < 3; i++) {
     if (out[i]) continue;
     const fill = pool.find((a) => (a.lvl || 1) <= level && !out.includes(a.key));
@@ -89,6 +208,24 @@ export const BOONS = {
   silversmith: { name: 'Silversmith', fac: 'hunter', desc: '+15% damage to players and the undead' },
   marksman: { name: 'Marksman', fac: 'hunter', desc: '+1.5 range with ranged weapons', max: 2 },
   trapper: { name: 'Trapper', fac: 'hunter', desc: 'Iron Trap +40% damage, roots 1s longer' },
+  // affinity boons
+  sanguine: { name: 'Sanguine', aff: 'healer', desc: 'Blood Mend heals 30% more' },
+  devotion: { name: 'Devotion', aff: 'healer', desc: 'Dark Covenant lasts 4s longer', max: 2 },
+  hellfire: { name: 'Hellfire', aff: 'warlock', desc: 'Doombolt bursts 30% wider' },
+  pyre: { name: 'Pyre', aff: 'warlock', desc: 'Rain of Cinders lasts 2s longer', max: 2 },
+  echo: { name: 'Echo', aff: 'siren', desc: 'Mirror Self makes one more illusion', max: 2 },
+  thrall: { name: 'Thrall', aff: 'siren', desc: 'Siren\u2019s Call holds 3s longer', max: 2 },
+  packleader: { name: 'Packleader', aff: 'druid', desc: 'Call the Pack brings one more wolf', max: 2 },
+  ursine: { name: 'Ursine Might', aff: 'druid', desc: 'Your creatures hit 30% harder' },
+  grace: { name: 'Grace', aff: 'purifier', desc: 'Cleansing Light heals 30% more' },
+  zeal: { name: 'Zeal', aff: 'purifier', desc: 'Sanctify lasts 4s longer', max: 2 },
+  bulwark: { name: 'Bulwark', aff: 'templar', desc: 'Challenge shields 40% more' },
+  crusader: { name: 'Crusader', aff: 'templar', desc: 'Judgement hits 25% harder', max: 2 },
+  chains: { name: 'Cold Chains', aff: 'inquisitor', desc: 'Binding Writ holds 1s longer', max: 2 },
+  truesight: { name: 'Truesight', aff: 'inquisitor', desc: 'Witchfinder\u2019s Eye lasts 3s longer', max: 2 },
+  kennelmaster: { name: 'Kennelmaster', aff: 'tracker', desc: 'Loose the Hounds brings one more', max: 2 },
+  fangs: { name: 'Iron Collars', aff: 'tracker', desc: 'Your creatures hit 30% harder' },
+  wellspring: { name: 'Wellspring', desc: '+20 maximum AP and faster AP recovery', max: 2 },
 };
 
 /** Bloodline perks. cost(rank) in renown. */

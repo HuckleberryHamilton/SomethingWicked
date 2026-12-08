@@ -12,6 +12,16 @@ import { edges, hinterlandAt, outlinePoly } from '../../shared/shape.js';
 import { roadX } from '../../shared/world.js';
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { modelOf, scaleOf } from '../../shared/data/monsters.js';
+import { AFFINITIES } from '../../shared/data/progression.js';
+import { regionAt, REGION_BY_ID } from '../../shared/regions.js';
+import { Vial } from './vials.js';
+
+const AP_PAL = {
+  witch: { liquid: '#a184ff', deep: '#3a1f8a', glow: '#e3d8ff', ghost: 'rgba(230, 220, 255, .55)' },
+  hunter: { liquid: '#ffb85c', deep: '#8a3e0c', glow: '#ffe8c4', ghost: 'rgba(255, 238, 210, .55)' },
+};
+const HP_PAL = { liquid: '#ff4f63', deep: '#5c0a18', glow: '#ffd0d6', ghost: 'rgba(255, 236, 214, .62)', shield: 'rgba(140, 236, 255, .9)' };
+const icon = (n) => `<svg><use href="#i-${n}"/></svg>`;
 
 /** Band colors for maps: witch haven → hunter haven. */
 const BAND = ['#3d5a3a', '#4a5236', '#3e3843', '#5c4f33', '#56643a'];
@@ -102,6 +112,13 @@ export class Hud {
     this.splashQ = [];
     this.splashBusy = false;
     this.badgeAt = 0;
+    this.vhp = new Vial(/** @type {HTMLCanvasElement} */ ($('vial-hp')), HP_PAL, { gurgle: true });
+    this.vap = new Vial(/** @type {HTMLCanvasElement} */ ($('vial-ap')), AP_PAL.witch, {});
+    this.vialAt = performance.now();
+    /** the region the camera was last in, for the area banner */
+    this.regionId = null;
+    this.regionAt = 0;
+    window.addEventListener('resize', () => { this.vhp.resize(); this.vap.resize(); });
     /** @type {Map<string, HTMLElement>} */
     this.els = new Map();
     /** @type {Map<string, any>} last values written to the DOM */
@@ -129,6 +146,7 @@ export class Hud {
 
   setFaction(f) {
     this.faction = f;
+    this.vap.setPalette(AP_PAL[f] || AP_PAL.witch);
     document.body.classList.toggle('hunter', f === 'hunter');
     document.body.classList.toggle('witch', f === 'witch');
     const boot = document.querySelector('#boot h1 span');
@@ -159,11 +177,20 @@ export class Hud {
   update(snap, inv) {
     const me = snap.me;
     this.txt('heir-name', inv?.name || '');
-    this.txt('heir-lvl', String(me.l));
-    this.width('hp-fill', me.hp / me.mh);
-    this.width('sh-fill', me.sh / me.mh);
-    this.txt('hp-txt', `${me.hp} / ${me.mh}`);
-    this.width('xp-fill', me.l >= 25 ? 1 : me.xp / me.need);
+    this.txt('heir-lvl-n', String(me.l));
+    this.vhp.set(me.hp / me.mh, me.sh / me.mh, String(me.hp));
+    this.vap.set((me.ap ?? 0) / (me.mx || 100), 0, String(me.ap ?? 0));
+    const xpf = me.l >= 25 ? 1 : me.xp / me.need;
+    const off = (97.4 * (1 - Math.max(0, Math.min(1, xpf)))).toFixed(1);
+    if (this.vals.get('xpr') !== off) { this.vals.set('xpr', off); this.el('xp-ring').style.strokeDashoffset = off; this.el('heir-lvl').title = `Level ${me.l}: ${Math.round(xpf * 100)}% to the next`; }
+    // the calling
+    const A = me.aff ? AFFINITIES[me.aff] : null;
+    const affHtml = A ? `<b style="color:${A.color}">${esc(A.name)}</b>` : me.affOffer ? '<b>choose a calling</b>' : me.l < 3 ? 'no calling yet' : '';
+    this.html('heir-aff', affHtml);
+    if (this.vals.get('affbtn') !== !!me.affOffer) { this.vals.set('affbtn', !!me.affOffer); this.el('btn-aff').hidden = !me.affOffer; }
+    this.buffs(me, inv);
+    this.targetFrame(snap);
+    this.areaBanner(me);
 
     const zoneCls = 'r' + Math.min(3, me.rel);
     if (this.vals.get('zone:c') !== zoneCls) { this.vals.set('zone:c', zoneCls); this.el('zone').className = zoneCls; this.vals.delete('zone:hl'); }
@@ -175,7 +202,15 @@ export class Hud {
 
     if (me.ab) this.setLoadout(me.ab);
     this.abBtns ||= /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.ab[data-ab]')]);
-    for (let i = 0; i < this.abBtns.length; i++) this.cooldown(this.abBtns[i], i, me.cds[i], me.cdm[i]);
+    for (let i = 0; i < this.abBtns.length; i++) {
+      this.cooldown(this.abBtns[i], i, me.cds[i], me.cdm[i]);
+      const c = me.apc ? me.apc[i] : 0;
+      const pip = String(c || '');
+      const el = /** @type {HTMLElement} */ (this.abBtns[i].querySelector('.apc'));
+      if (el && el.textContent !== pip) el.textContent = pip;
+      const poor = (me.ap ?? 999) < c;
+      if (this.vals.get('noap' + i) !== poor) { this.vals.set('noap' + i, poor); this.abBtns[i].classList.toggle('noap', poor); }
+    }
     this.cooldown(this.el('btn-dodge'), 3, Math.max(0, me.dg), me.dgm);
     this.flag('btn-auto', 'on', !!me.auto);
     this.txt('draught-n', String(me.dr));
@@ -205,6 +240,68 @@ export class Hud {
     this.lastHp = me.hp;
     this.snap = snap;
     if (performance.now() > this.badgeAt) { this.badgeAt = performance.now() + 700; this.badges(snap, inv); }
+  }
+
+  /** Small effect chips under the name: shield, empowered, beguiled, rooted, wounded, wading. */
+  buffs(me, inv) {
+    const chips = [];
+    if (me.sh > 0) chips.push(['shield', 'cool', `Shield ${me.sh}`]);
+    if (me.emp > 0) chips.push(['curse', 'good', `Empowered ${Math.ceil(me.emp)}s`]);
+    if (me.bg > 0) chips.push(['eye', 'bad', 'Beguiled']);
+    if (me.wnd) chips.push(['heart', 'bad', `Wounded ${me.wnd}s`]);
+    if (me.wd) chips.push(['gel', 'cool', 'Wading: slowed']);
+    if (me.dl) chips.push(['skull', 'gold', 'Below ground']);
+    const nb = inv ? Object.values(inv.boons || {}).reduce((a, n) => a + n, 0) : 0;
+    if (nb) chips.push(['star', 'gold', `${nb} boon${nb > 1 ? 's' : ''}`]);
+    const html = chips.map(([ic, cls, t]) => `<i class="${cls}" title="${esc(t)}">${icon(ic)}</i>`).join('');
+    this.html('buffs', html);
+  }
+
+  /** What you are fighting: name, level, health and what is wrong with it. */
+  targetFrame(snap) {
+    const el = this.el('target');
+    const id = snap.me.tgt;
+    const v = id != null ? this.scene.views.get(id) : null;
+    if (!v || v.gone || snap.me.dead) { if (!el.hidden) el.hidden = true; return; }
+    if (el.hidden) el.hidden = false;
+    const isP = v.kind === 'p';
+    const name = isP ? (this.meta[v.id]?.n || 'Someone') : (MONSTERS[v.extra]?.name || v.extra);
+    this.txt('tgt-name', name);
+    this.txt('tgt-lvl', 'lvl ' + v.level);
+    this.width('tgt-fill', v.hp / 100);
+    const tags = [];
+    if (v.flags & F.MARKED) tags.push('marked');
+    if (v.flags & F.ROOTED) tags.push('rooted');
+    if (v.flags & F.BEGUILED) tags.push('beguiled');
+    if (v.flags & F.ENRAGED) tags.push('enraged');
+    if (v.flags & F.SHIELD) tags.push('shielded');
+    if (!isP && scaleOf(v.extra) > 1 && MONSTERS[v.extra]?.elite) tags.push('elite');
+    if (v.extra === 'gorb_mother') tags.push('the Mother');
+    this.html('tgt-tags', tags.map((t) => `<span>${t}</span>`).join(''));
+    this.flag('target', 'ally', !!(v.flags & F.ALLY) && v.wk === this.faction);
+  }
+
+  /** Walking into a new region: its name and a line about it, on the rail. */
+  areaBanner(me) {
+    const now = performance.now();
+    if (now < this.regionAt) return;
+    this.regionAt = now + 600;
+    if (me.dl) { this.regionId = 'delve:' + me.dl.id; return; }
+    const r = regionAt(me.x, me.z);
+    if (!r || r.id === this.regionId) return;
+    const first = this.regionId == null;
+    this.regionId = r.id;
+    if (first) return;
+    const R = REGION_BY_ID[r.id] || r;
+    const col = R.side === 'witch' ? '#c9a6ff' : R.side === 'hunter' ? '#ffb27a' : '#ff8a7a';
+    const band = Math.abs(me.z) >= VALLEY.havenEdge ? 'Haven' : Math.abs(me.z) >= VALLEY.frontierEdge ? (R.biome === 'hollows' || R.biome === 'reach' ? 'Hinterland' : 'Frontier') : 'Contested';
+    const host = $('banner');
+    const d = document.createElement('div');
+    d.className = 'area';
+    d.style.setProperty('--bc', col);
+    d.innerHTML = `<small>${esc(band)}</small><b>${esc(R.name)}</b><span>${esc(R.line || '')}</span>`;
+    host.replaceChildren(d);
+    setTimeout(() => d.remove(), 5600);
   }
 
   /**
@@ -256,6 +353,11 @@ export class Hud {
   /** Per-frame: labels follow entities; minimap redraws a few times a second. */
   frame(snap, selfId) {
     if (!snap) return;
+    const now0 = performance.now();
+    const vdt = Math.min(0.1, (now0 - this.vialAt) / 1000);
+    this.vialAt = now0;
+    this.vhp.frame(vdt);
+    this.vap.frame(vdt);
     const sc = this.scene;
     const H = sc.world.heightAt;
     const seen = new Set();
@@ -292,8 +394,13 @@ export class Hud {
       } else {
         const d = MONSTERS[v.extra];
         const gap = v.level - myLvl;
-        cls += boss ? 'mon boss' : scaleOf(v.extra) > 1 ? 'mon elite' : 'mon' + (gap >= 4 ? ' hi' : gap <= -6 ? ' lo' : '');
-        text = `${esc(d?.name || v.extra)}<em>${v.level}</em>`;
+        if (v.flags & F.ALLY) {
+          cls += v.flags & F.MINE ? 'mine-pet' : 'ally-pet';
+          text = esc(d?.name || v.extra);
+        } else {
+          cls += boss ? 'mon boss' : scaleOf(v.extra) > 1 ? 'mon elite' : 'mon' + (gap >= 4 ? ' hi' : gap <= -6 ? ' lo' : '');
+          text = `${esc(d?.name || v.extra)}<em>${v.level}</em>`;
+        }
       }
       if (el.className !== cls) el.className = cls;
       if (el._t !== text) { /** @type {HTMLElement} */ (el.firstChild).innerHTML = text; el._t = text; }
@@ -304,7 +411,7 @@ export class Hud {
     }
     // gatherable nodes close by get a small name tag
     const me = snap.me;
-    for (const n of sc.world.nodes) {
+    for (const n of sc.delve ? [] : sc.nearNodes()) {
       if (Math.abs(n.x - me.x) > 7 || Math.abs(n.z - me.z) > 7 || sc.nodesDown.has(n.id)) continue;
       if (Math.hypot(n.x - me.x, n.z - me.z) > 7) continue;
       const p = sc.project(n.x, H(n.x, n.z) + (n.k === 'moonshard' ? 1.7 : 1.4), n.z);
@@ -319,6 +426,27 @@ export class Hud {
         this.labelRoot.appendChild(el);
         this.labels.set(key, el);
       }
+      el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`;
+    }
+    // delve mouths: name, level and how long until they collapse
+    for (const d of sc.delve ? [] : sc.delves) {
+      if (Math.abs(d.x - me.x) > 26 || Math.abs(d.z - me.z) > 26) continue;
+      const p = sc.project(d.x, H(d.x, d.z) + 4.6, d.z);
+      if (!p) continue;
+      const key = 'd' + d.id;
+      seen.add(key);
+      let el = this.labels.get(key);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'lbl delve';
+        el.innerHTML = '<b></b><small></small>';
+        this.labelRoot.appendChild(el);
+        this.labels.set(key, el);
+        /** @type {HTMLElement} */ (el.firstChild).textContent = d.name;
+      }
+      const t = `level ${d.lvl} · collapses in ${fmtTime(Math.max(0, d.closes - snap.time))}`;
+      const sm = /** @type {HTMLElement} */ (el.lastChild);
+      if (sm.textContent !== t) sm.textContent = t;
       el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`;
     }
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
@@ -350,16 +478,41 @@ export class Hud {
     g.clearRect(0, 0, W, Hh);
     g.fillStyle = '#17121c';
     g.fillRect(0, 0, W, Hh);
-    g.setTransform(k * rx, -k * fx, -k * rz, k * fz, cx, cy);
-    g.translate(-(me.x + VALLEY.maxX), -(VALLEY.half - me.z));
-    g.imageSmoothingEnabled = true;
-    g.drawImage(this.valley, 0, 0);
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    const D = this.scene.delve;
+    if (D) {
+      // below ground: the delve's own floor plan, torches and portals
+      const L = D.layout, ox = D.info.ox, oz = D.info.oz;
+      g.fillStyle = 'rgba(150,130,110,.85)';
+      for (let tz = 0; tz < L.N; tz++) for (let tx = 0; tx < L.N; tx++) {
+        if (!L.tiles[tz * L.N + tx]) continue;
+        const x = ox + tx * 2 + 1, z = oz + tz * 2 + 1;
+        if (Math.abs(x - me.x) > span || Math.abs(z - me.z) > span) continue;
+        g.beginPath();
+        const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b2]) => [toX(x + a * 1.05, z + b2 * 1.05), toY(x + a * 1.05, z + b2 * 1.05)]);
+        g.moveTo(c[0][0], c[0][1]); for (let i = 1; i < 4; i++) g.lineTo(c[i][0], c[i][1]); g.fill();
+      }
+      g.fillStyle = '#ffcf7a';
+      for (const t of D.torches) g.fillRect(toX(t.x, t.z) - u, toY(t.x, t.z) - u, 2 * u, 2 * u);
+      for (const p of D.portals) { if (p.hall && !D.info.cleared) continue; g.fillStyle = '#9fd0ff'; g.beginPath(); g.arc(toX(p.x, p.z), toY(p.x, p.z), 3.5 * u, 0, 7); g.fill(); }
+    } else {
+      g.setTransform(k * rx, -k * fx, -k * rz, k * fz, cx, cy);
+      g.translate(-(me.x + VALLEY.maxX), -(VALLEY.half - me.z));
+      g.imageSmoothingEnabled = true;
+      g.drawImage(this.valley, 0, 0);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    // delve mouths nearby
+    if (!D) for (const d of this.scene.delves) {
+      if (Math.abs(d.x - me.x) > span || Math.abs(d.z - me.z) > span) continue;
+      const X = toX(d.x, d.z), Y = toY(d.x, d.z);
+      g.fillStyle = d.kind === 'glade' ? '#8fffc0' : '#c9a6ff'; g.strokeStyle = '#120e16'; g.lineWidth = u;
+      g.beginPath(); g.moveTo(X - 4 * u, Y + 3 * u); g.lineTo(X, Y - 4 * u); g.lineTo(X + 4 * u, Y + 3 * u); g.closePath(); g.fill(); g.stroke();
+    }
     const w = this.scene.world;
     const vis = (x, z) => Math.abs(x - me.x) < span && Math.abs(z - me.z) < span;
     // gatherable nodes nearby: tiny green-gold glints
     g.fillStyle = 'rgba(190,255,150,.8)';
-    for (const n of w.nodes) {
+    for (const n of D ? [] : this.scene.nearNodes()) {
       if (Math.abs(n.x - me.x) > 40 || Math.abs(n.z - me.z) > 40 || this.scene.nodesDown.has(n.id)) continue;
       g.fillRect(toX(n.x, n.z) - u, toY(n.x, n.z) - u, 2 * u, 2 * u);
     }
@@ -569,6 +722,12 @@ export class Hud {
       g.beginPath(); g.moveTo(X, Y - 6); g.lineTo(X + 4.5, Y); g.lineTo(X, Y + 6); g.lineTo(X - 4.5, Y); g.fill();
       g.strokeStyle = '#3a2a10'; g.lineWidth = 1; g.stroke();
     }
+    for (const d of this.scene.delves) {
+      const X = toX(d.x), Y = toY(d.z);
+      g.fillStyle = d.kind === 'glade' ? '#8fffc0' : '#c9a6ff'; g.strokeStyle = '#120e16'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(X - 4.5, Y + 3.5); g.lineTo(X, Y - 5); g.lineTo(X + 4.5, Y + 3.5); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#e8dcff'; g.font = '700 8px sans-serif'; g.fillText(String(d.lvl), X, Y + 12);
+    }
     for (const [x, z] of extra?.allies || []) dot(x, z, 1.8, '#9fd2ff');
     for (const [x, z] of extra?.foes || []) dot(x, z, 2.4, '#ff6b6b');
     for (const m of snap.party) dot(m.x, m.z, 2.6, '#8ff09a');
@@ -599,13 +758,20 @@ export class Hud {
     if (this.trackerHtml !== html) { el.innerHTML = html; this.trackerHtml = html; }
   }
 
-  /** Lair banner (wave / timer) and the contextual action button. */
+  /** Lair or delve banner (wave / timer) and the contextual action button. */
   context(snap) {
     const me = snap.me;
     const w = this.scene.world;
     const bar = $('lairbar');
     const mine = (snap.obj.lr || []).find((x) => x[1] && x[5]);
-    if (mine) {
+    const dl = me.dl;
+    if (dl) {
+      bar.hidden = false;
+      const left = Math.max(0, dl.closes - snap.time);
+      const txt = `${dl.name} · lvl ${dl.lvl} · ${dl.cleared ? 'cleared' : dl.keeper ? `keeper ${dl.keeper}%` : 'keeper waits'} · ${fmtTime(left)}`;
+      if (bar.textContent !== txt) bar.textContent = txt;
+      bar.classList.toggle('urgent', left < 60);
+    } else if (mine) {
       const L = w.lairs[mine[0]];
       bar.hidden = false;
       const txt = `${L.name} · wave ${mine[2]}/${mine[3]} · ${fmtTime(mine[4])}`;
@@ -613,7 +779,14 @@ export class Hud {
     } else bar.hidden = true;
     const btn = $('btn-ctx');
     let label = '', act = '';
-    if (me.lair >= 0 && !me.dead) {
+    if (dl && !me.dead) {
+      const D = this.scene.delve;
+      const near = D && D.portals.some((p) => (!p.hall || dl.cleared) && Math.hypot(p.x - me.x, p.z - me.z) < 3.5);
+      if (near) { label = 'Climb out of the delve'; act = 'dexit'; }
+    } else if (me.dv >= 0 && !me.dead) {
+      const d = this.scene.delves.find((x) => x.id === me.dv);
+      if (d) { label = `Enter the ${d.name} · lvl ${d.lvl}`; act = 'delve:' + d.id; }
+    } else if (me.lair >= 0 && !me.dead) {
       const L = w.lairs[me.lair];
       const st = (snap.obj.lr || []).find((x) => x[0] === me.lair);
       if (st && !st[1]) {

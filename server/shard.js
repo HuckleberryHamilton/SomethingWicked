@@ -4,11 +4,17 @@
 import { Sim } from '../shared/sim/sim.js';
 import { addBot } from '../shared/sim/bots.js';
 import { DT, SNAPSHOT_EVERY, FACTIONS } from '../shared/constants.js';
+import { playerKey } from '../shared/player.js';
 import { buildSnapshot, newSession, townData, answerQuery, PROTOCOL, S } from '../shared/protocol.js';
 
 const LINGER_SECONDS = 12;
 const MAX_MSGS_PER_SEC = 60;
 const SNAPSHOT_BACKLOG_LIMIT = 256 * 1024;
+/** How long a departed player's House stays loaded (and keeps its plot). */
+const OFFLINE_KEEP_MS = 30 * 60 * 1000;
+/** New Houses one address may found per window. */
+const FOUNDINGS_PER_IP = 4;
+const FOUNDING_WINDOW_MS = 15 * 60 * 1000;
 
 const cleanName = (s, max) => (typeof s === 'string' ? s.normalize('NFC').replace(/[^\p{L} '-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
@@ -32,7 +38,9 @@ export class Shard {
     }
     sim.memorial = this.store.recentMemorial(200);
     /** @type {Set<any>} */ this.sessions = new Set();
-    this.stats = { ticks: 0, slowTicks: 0, lastTickMs: 0, maxTickMs: 0 };
+    this.stats = { ticks: 0, slowTicks: 0, lastTickMs: 0, maxTickMs: 0, errors: 0, lastTickAt: Date.now() };
+    /** recent House foundings per IP, to stop one client filling the towns */
+    /** @type {Map<string, number[]>} */ this.foundings = new Map();
     this.backfill();
   }
 
@@ -43,7 +51,15 @@ export class Shard {
       let n = 0;
       while (now >= next && n < 4) {
         const t0 = performance.now();
-        this.tick();
+        // A bug in one tick must never stop the valley: log it, count it, and
+        // keep the loop scheduled. /healthz reports the error count and fails
+        // if ticks stop arriving.
+        try { this.tick(); }
+        catch (e) {
+          this.stats.errors++;
+          if (this.stats.errors <= 20 || this.stats.errors % 100 === 0) this.log('error', 'tick_failed', { err: String(/** @type {any} */ (e)?.stack || e), n: this.stats.errors });
+        }
+        this.stats.lastTickAt = Date.now();
         const ms = performance.now() - t0;
         this.stats.lastTickMs = ms;
         this.stats.maxTickMs = Math.max(this.stats.maxTickMs * 0.999, ms);
@@ -87,6 +103,7 @@ export class Shard {
         p.house.offlineHeir = sim.heirState(p);
         sim.removePlayer(p);
         p.house.offline = true;
+        p.house.offlineAt = Date.now();
         this.log('info', 'linger_expired', { house: p.house.name });
       }
     }
@@ -105,9 +122,26 @@ export class Shard {
     return p && p.human ? p : null;
   }
 
+  /**
+   * Houses whose players left a while ago are saved and unloaded, so the
+   * towns' plots and the shard's memory belong to people who still play.
+   * They reload from the store (and reclaim a plot) when they come back.
+   */
+  unloadAbsent() {
+    const sim = this.sim, now = Date.now();
+    for (const h of [...sim.houses.values()]) {
+      if (!h.human || !h.offline || now - (h.offlineAt || 0) < OFFLINE_KEEP_MS) continue;
+      if (sim.ents.get(h.heirId)?.human) continue;
+      this.saveHouse(h, null);
+      sim.houses.delete(h.id);
+      this.log('info', 'house_unloaded', { house: h.name });
+    }
+  }
+
   /** Keep the valley populated: bots fill toward a target, leave as humans arrive. */
   backfill() {
     const sim = this.sim;
+    this.unloadAbsent();
     const all = [...sim.players];
     const humans = all.filter((p) => p.human).length;
     const bots = all.filter((p) => p.bot);
@@ -162,6 +196,12 @@ export class Shard {
       case 'q':
         this.reply(s, { t: S.REPLY, id: m.id, res: answerQuery(sim, p, String(m.q)) });
         break;
+      case 'chat': {
+        const res = sim.chat(p, String(m.ch), m.msg);
+        if (!res.ok && res.msg) this.reply(s, { t: S.REPLY, id: m.id, res });
+        if (res.ok) this.log('info', 'chat', { house: p.house.name, ch: m.ch, len: String(m.msg || '').length });
+        break;
+      }
       case 'ping':
         this.reply(s, { t: S.PONG, at: m.at });
         break;
@@ -174,22 +214,40 @@ export class Shard {
     const sim = this.sim;
     let house = null;
     let heirState = null;
-    if (typeof m.token === 'string' && /^[a-f0-9]{32}$/.test(m.token)) {
+    // A player name finds its House from any device. Without one on file, a
+    // device's old House token still works, and the name then claims it.
+    const player = playerKey(m.player);
+    const owned = player ? this.store.getMeta('player:' + player) : null;
+    let token = owned || (typeof m.token === 'string' && /^[a-f0-9]{32}$/.test(m.token) ? m.token : null);
+    if (player && m.fresh && m.found) token = null; // "Start a new House"
+    /** another player's House is not claimable with a leftover token */
+    const mine = (h) => !player || !h.player || h.player === player;
+    if (token) {
       // reconnect to a lingering heir, or load from storage
-      house = [...sim.houses.values()].find((h) => h.token === m.token) || null;
-      if (house) {
-        for (const o of this.sessions) if (o !== s && o.house === house) { o.house = null; o.conn.close(4002); }
-      } else {
-        const row = this.store.loadHouse(m.token);
-        if (row) { house = sim.addHouse(row.house); heirState = row.heir; }
+      house = [...sim.houses.values()].find((h) => h.token === token) || null;
+      if (house && !mine(house)) house = null;
+      else if (!house) {
+        const row = this.store.loadHouse(token);
+        if (row && mine(row.house)) { house = sim.addHouse(row.house); heirState = row.heir; }
       }
+      // one player, one seat: the newest sign-in wins
+      if (house) for (const o of this.sessions) if (o !== s && o.house === house) { o.house = null; o.conn.close(4002); }
     }
+    // the cap counts everyone playing, returning players included (a heir
+    // still lingering from this House does not count twice)
+    const lingering = house && sim.ents.get(house.heirId)?.human;
+    if (!lingering && this.humans.length >= this.maxPlayers) { this.reply(s, { t: S.ERROR, msg: 'This valley is full. Try again soon.' }); s.conn.close(4003); return; }
     if (!house) {
       const f = m.found || {};
       const faction = FACTIONS.includes(f.faction) ? f.faction : null;
       const given = cleanName(f.given, 14), name = cleanName(f.name, 16);
       if (!faction || !given || !name) { this.reply(s, { t: S.ERROR, msg: 'Found a House first.', found: true }); return; }
-      if (this.humans.length >= this.maxPlayers) { this.reply(s, { t: S.ERROR, msg: 'This valley is full. Try again soon.' }); s.conn.close(4003); return; }
+      const now = Date.now();
+      const recent = (this.foundings.get(s.conn.ip) || []).filter((t) => now - t < FOUNDING_WINDOW_MS);
+      if (recent.length >= FOUNDINGS_PER_IP) { this.reply(s, { t: S.ERROR, msg: 'Too many new Houses from here. Try again later.' }); s.conn.close(4009); return; }
+      recent.push(now);
+      this.foundings.set(s.conn.ip, recent);
+      if (this.foundings.size > 5000) this.foundings.clear();
       house = sim.createHouse({ name, given, faction, human: true });
       this.log('info', 'house_founded', { house: name, faction });
     }
@@ -206,6 +264,11 @@ export class Shard {
     }
     s.house = house;
     s.net = newSession();
+    if (player) {
+      house.player = player;
+      if (this.store.getMeta('player:' + player) !== house.token) this.store.setMeta('player:' + player, house.token);
+    }
+    this.saveHouse(house, p);
     this.reply(s, { t: S.WELCOME, you: p.id, token: house.token, seed: sim.opts.seed, house: { id: house.id, faction: house.faction, name: house.name, given: house.given }, mode: 'server' });
     this.reply(s, townData(sim));
     this.backfill();
@@ -224,8 +287,11 @@ export class Shard {
   saveHouse(house, p) {
     if (!house.human) return;
     const { heirId, offlineHeir, ...rest } = house;
-    void heirId; void offlineHeir;
-    try { this.store.saveHouse(rest, p && !p.dead ? this.sim.heirState(p) : null); }
+    void heirId;
+    // an absent player's heir is no longer in the sim: keep the state they
+    // left with, or the next periodic save would erase it
+    const heir = p ? this.sim.heirState(p) : offlineHeir ?? null;
+    try { this.store.saveHouse(rest, heir); }
     catch (e) { this.log('error', 'save_failed', { house: house.name, err: String(e) }); }
   }
 

@@ -5,12 +5,14 @@ import { ITEMS, QUALITY, RESOURCES, RECIPES, recipeAllowed, DECOR, HOME_TIERS, T
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
 import { shareCard } from './card.js';
-import { BOONS, PERKS, ABILITIES } from '../../shared/data/progression.js';
+import { BOONS, PERKS, ABILITIES, AFFINITIES, ABILITY_BY_KEY, apCost, affinityKeys } from '../../shared/data/progression.js';
 import { BAG_SLOTS } from '../../shared/constants.js';
 import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
 import { houseFootprint } from '../../shared/sim/economy.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
+import { cleanPlayer, PLAYER_MAX } from '../../shared/player.js';
+import { LocalTransport } from '../net/local.js';
 import { esc, fmtTime, gearScore, DECOR_ICON } from './hud.js';
 import { sfx } from '../audio.js';
 
@@ -78,6 +80,8 @@ export class Sheets {
     /** which ability slot the Skills tab is filling */
     this.skillSlot = 0;
     this.craftFilter = 'all';
+    /** a save file waiting for the player to confirm it */
+    this.pending = null;
     this.panel = $('sheet-panel');
     this.panelHtmlLast = '';
     this.memFilter = 'all';
@@ -289,22 +293,44 @@ export class Sheets {
     const keys = me.ab || ABILITIES[f].slice(0, 3).map((a) => a.key);
     const safe = me.rel === 0 || me.camp;
     const slot = this.skillSlot;
+    const A = me.aff ? AFFINITIES[me.aff] : null;
     const slots = keys.map((k, i) => {
-      const a = ABILITIES[f].find((x) => x.key === k);
-      return `<button class="ldslot${i === slot ? ' on' : ''}" data-act="lslot" data-i="${i}"><small>Slot ${i + 1}</small>${icon(a?.icon || 'star')}<b>${esc(a?.name || k)}</b><span>${a ? a.cd + 's' : ''}</span></button>`;
+      const a = ABILITY_BY_KEY[k];
+      return `<button class="ldslot${i === slot ? ' on' : ''}" data-act="lslot" data-i="${i}"><small>Slot ${i + 1}</small>${icon(a?.icon || 'star')}<b>${esc(a?.name || k)}</b><span>${a ? `${a.cd}s · ${apCost(a)} AP` : ''}</span></button>`;
     }).join('');
-    const rows = ABILITIES[f].map((a) => {
+    const row = (a) => {
       const at = keys.indexOf(a.key);
       const locked = (a.lvl || 1) > me.l;
       const btn = locked ? `<span class="lockd">${icon('lock')}Level ${a.lvl}</span>`
         : at === slot ? '<span class="pill up">In this slot</span>'
           : `<button class="btn${at >= 0 ? ' ghost' : ''}" data-act="ready" data-k="${a.key}">${at >= 0 ? `${icon('swap')}Swap` : 'Ready'}</button>`;
-      return `<div class="item ab-row${locked ? ' locked' : ''}${at >= 0 ? ' inuse' : ''}">${icon(a.icon)}<div><h4>${esc(a.name)}${at >= 0 ? `<small class="slotno">slot ${at + 1}</small>` : ''}</h4><p>${esc(a.desc)}</p><p class="abmeta">${a.cd}s cooldown${a.lvl > 1 ? ` · from level ${a.lvl}` : ''}</p></div>${btn}</div>`;
-    }).join('');
-    return `<p class="note">Pick a slot, then the ability for it. Your House remembers the arc for every heir. ${safe ? 'You are home: swaps are free.' : 'Out in the field a newly readied ability starts on full cooldown.'} Hold an ability button in play to come straight here.</p>
+      return `<div class="item ab-row${locked ? ' locked' : ''}${at >= 0 ? ' inuse' : ''}">${icon(a.icon)}<div><h4>${esc(a.name)}${at >= 0 ? `<small class="slotno">slot ${at + 1}</small>` : ''}</h4><p>${esc(a.desc)}</p><p class="abmeta">${a.cd}s cooldown · ${apCost(a)} AP${a.lvl > 1 ? ` · from level ${a.lvl}` : ''}</p></div>${btn}</div>`;
+    };
+    const calling = A
+      ? `<div class="sec" style="color:${A.color}">${esc(A.name)} <small style="font:600 12px var(--ui);color:var(--faint)">${esc(A.tag)}</small></div>
+         <p class="note">${esc(A.passive)}</p><div class="list">${A.abilities.map(row).join('')}</div>
+         ${safe ? `<div class="row-btns" style="margin-top:8px"><button class="btn ghost" data-act="affinity">Walk another path…</button></div>` : ''}`
+      : me.affOffer ? `<div class="row-btns" style="margin-top:12px"><button class="btn gold wide" data-act="affinity">Choose your calling</button></div>`
+        : `<p class="note">At level 3 this heir chooses a calling: ${affinityKeys(f).map((k) => AFFINITIES[k].name).join(', ')}. Each adds two abilities here.</p>`;
+    return `<p class="note">Pick a slot, then the ability for it. Abilities spend AP, which comes back over time and with every blow you land. Your House remembers the arc for every heir. ${safe ? 'You are home: swaps are free.' : 'Out in the field a newly readied ability starts on full cooldown.'}</p>
       <div class="loadout">${slots}</div>
+      ${calling}
       <div class="sec">${esc(FACTION_INFO[f].single)} abilities</div>
-      <div class="list">${rows}</div>`;
+      <div class="list">${ABILITIES[f].map(row).join('')}</div>`;
+  }
+
+  /** Choose (or change) the heir's calling. */
+  affinity() {
+    const me = this.snap?.me;
+    if (!me) return;
+    const cost = me.aff ? 60 + me.l * 6 : 0;
+    this.modal(`<h2>Choose a calling</h2>
+      <p class="lead">${me.aff ? `Walking a new path costs ${cost} gold, and the old path's boons fall away.` : 'Every heir walks one path. It brings a gift, two abilities for your arc, and boons of its own.'}</p>
+      <div class="affs">${Object.entries(AFFINITIES).filter(([, A]) => A.faction === this.app.faction).map(([k, A]) => `<button class="affc${me.aff === k ? ' on' : ''}" style="--c:${A.color}" data-m="aff" data-k="${k}">
+        <div class="h">${icon(A.icon)}<div><b>${esc(A.name)}</b><small>${esc(A.tag)}</small></div></div>
+        <p>${esc(A.passive)}</p>
+        <ul>${A.abilities.map((a) => `<li><b>${esc(a.name)}</b> (lvl ${a.lvl}): ${esc(a.desc)}</li>`).join('')}</ul></button>`).join('')}</div>
+      <div class="row-btns" style="margin-top:10px"><button class="btn ghost" data-m="close" style="flex:1">${me.aff ? 'Keep my path' : 'Later'}</button></div>`, 'affinity');
   }
 
   // ── Craft ──
@@ -572,6 +598,7 @@ export class Sheets {
       case 'boon': this.boons(this.snap?.me.bo); return;
       case 'lslot': this.skillSlot = +(/** @type {string} */ (b.dataset.i)); this.render(false); return;
       case 'ready': await C({ c: 'loadout', slot: this.skillSlot, key: b.dataset.k }); break;
+      case 'affinity': this.affinity(); return;
       case 'cf': this.craftFilter = b.dataset.k || 'all'; break;
       case 'recall': await C({ c: 'recall' }); this.close(); return;
       case 'psel': { const i = +(/** @type {string} */ (b.dataset.i)); this.plotSel = this.plotSel === i ? null : i; this.decorPick = null; this.render(false); return; }
@@ -612,7 +639,7 @@ export class Sheets {
 
   async onModalClick(e) {
     const t = /** @type {HTMLElement} */ (e.target);
-    if (t.id === 'modal' && this.modalOpen !== 'founding' && this.modalOpen !== 'death') { this.closeModal(); return; }
+    if (t.id === 'modal' && !['founding', 'death', 'login', 'replaced'].includes(this.modalOpen)) { this.closeModal(); return; }
     const b = /** @type {HTMLElement|null} */ (t.closest('[data-m]'));
     if (!b) return;
     const a = b.dataset.m;
@@ -620,6 +647,7 @@ export class Sheets {
     switch (a) {
       case 'close': this.closeModal(); break;
       case 'boon': this.closeModal(); await this.app.cmd({ c: 'boon', key: b.dataset.k }); break;
+      case 'aff': this.closeModal(); await this.app.cmd({ c: 'affinity', key: b.dataset.k }); break;
       case 'raise': this.closeModal(); await this.app.cmd({ c: 'raise' }); break;
       case 'fac':
         document.querySelectorAll('.fac').forEach((x) => x.classList.toggle('on', x === b));
@@ -642,10 +670,94 @@ export class Sheets {
       case 'install': this.installHelp(); break;
       case 'reset1': b.outerHTML = '<button class="btn warn" data-m="reset2">Yes, burn it all down</button>'; break;
       case 'reset2': this.app.resetHouse(); break;
+      case 'login': this.submitLogin(); break;
+      case 'switch': this.app.switchPlayer(); break;
+      case 'reload': location.reload(); break;
+      case 'export': await this.exportSave(b); break;
+      case 'import': this.pickSave(); break;
+      case 'import2': if (this.pending) this.app.loadSave(this.pending.player, this.pending.save); break;
       case 'map': this.map(); break;
       case 'card': if (this.cardRec) { b.textContent = 'Drawing…'; const r = await shareCard(this.cardRec); b.textContent = r === 'shared' ? 'Shared' : r === 'saved' ? 'Saved to your device' : 'Could not share'; } break;
       case 'travel': this.closeModal(); await this.app.cmd({ c: 'travel', id: +(/** @type {string} */ (b.dataset.id)) }); break;
     }
+  }
+
+  /** Ask who is playing. Resolves with the cleaned player name. */
+  login(mode) {
+    return new Promise((done) => {
+      this.modal(`<h2>Who plays?</h2>
+        <p class="lead">${mode === 'server' ? 'Your name brings back your House on any device.' : 'Your name brings back your House on this device.'}</p>
+        <label class="field">Player name<input id="f-player" maxlength="${PLAYER_MAX}" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="go"></label>
+        <p class="note" id="login-err" hidden>At least two letters or numbers.</p>
+        <div class="row-btns" style="margin-top:10px"><button class="btn" data-m="login" style="flex:1">Play</button></div>
+        <p class="note">${mode === 'server' ? 'There is no password yet: anyone who types your name plays your House.' : `This is the offline valley, so saves stay in this browser. To move a House between PC and phone, download its save file in Settings and load it here.${LocalTransport.unclaimed() ? ' The House already on this device will be filed under the name you enter.' : ''}`}</p>
+        ${mode === 'local' ? '<div class="row-btns"><button class="btn ghost" data-m="import" style="flex:1">Load a save file…</button></div>' : ''}`, 'login');
+      this.modalData = { done };
+      $('f-player').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.submitLogin(); });
+    });
+  }
+
+  submitLogin() {
+    const name = cleanPlayer(/** @type {HTMLInputElement} */ ($('f-player')).value);
+    if (!name) { $('login-err').hidden = false; return; }
+    const done = this.modalData.done;
+    this.closeModal();
+    done(name);
+  }
+
+  /** Another sign-in under this name took over. */
+  replaced() {
+    this.modal(`<h2>Signed in elsewhere</h2>
+      <p class="lead">Your name is now playing on another screen.</p>
+      <div class="row-btns"><button class="btn ghost" data-m="switch">Switch player</button><button class="btn" data-m="reload" style="flex:1">Play here instead</button></div>`, 'replaced');
+  }
+
+  /** Hand the House to the player as a file: share sheet on phones, download elsewhere. */
+  async exportSave(btn) {
+    this.app.transport.save();
+    const text = LocalTransport.exportSave(this.app.player);
+    if (!text) { btn.textContent = 'Nothing to save yet'; return; }
+    const name = `something-wicked-${this.app.player.toLowerCase().replace(/ /g, '-')}.json`;
+    const file = new File([text], name, { type: 'application/json' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); btn.textContent = 'Shared'; return; }
+      catch (e) { if (/** @type {any} */ (e).name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    btn.textContent = 'Downloaded';
+  }
+
+  /** Choose a save file and load it, asking first if that would replace a House. */
+  pickSave() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const got = LocalTransport.readSave(await file.text());
+      const player = got && (cleanPlayer(got.player) || cleanPlayer(this.app.player));
+      if (!got || !player) { this.cardNote('That is not a Something Wicked save file.'); return; }
+      if (!LocalTransport.hasSave(player)) { this.app.loadSave(player, got.save); return; }
+      this.pending = { player, save: got.save };
+      const back = this.modalOpen === 'login' ? '<button class="btn ghost" data-m="reload">Cancel</button>' : '<button class="btn ghost" data-m="close">Cancel</button>';
+      this.modal(`<h2>Replace this House?</h2>
+        <p class="lead">This device already has a save for ${esc(player)}. The file's House ${esc(got.save.house.name)} will replace it.</p>
+        <div class="row-btns">${back}<button class="btn warn" data-m="import2" style="flex:1">Replace it</button></div>`, 'replace');
+    };
+    input.click();
+  }
+
+  /** A line of trouble, on the open card. */
+  cardNote(msg) {
+    const p = document.createElement('p');
+    p.className = 'note';
+    p.textContent = msg;
+    $('modal-card').appendChild(p);
   }
 
   randomGiven(f) { return GIVEN[f][Math.floor(Math.random() * GIVEN[f].length)]; }
@@ -705,16 +817,19 @@ export class Sheets {
       <div class="toggle"><span>Effects<small>Drifting motes and sparkle trails. Lite saves battery</small></span>${seg('fx', [['full', 'Full'], ['lite', 'Lite']])}</div>
       <div class="toggle"><span>Camera<small>How much of the valley you see</small></span>${seg('zoom', [[0.8, 'Near'], [1, 'Mid'], [1.25, 'Far']])}</div>
       <div class="toggle"><span>Names over heads</span>${seg('names', [[true, 'On'], [false, 'Off']])}</div>
+      <div class="toggle"><span>Chat<small>Lines from others fade in bottom-left</small></span>${seg('chat', [[true, 'On'], [false, 'Off']])}</div>
+      <div class="toggle"><span>Wind<small>Grass and trees sway</small></span>${seg('wind', [[true, 'On'], [false, 'Off']])}</div>
       <div class="toggle"><span>Sound</span>${seg('sound', [[true, 'On'], [false, 'Off']])}</div>
       <div class="row-btns" style="margin-top:12px"><button class="btn ghost" data-m="map">Valley map</button><button class="btn ghost" data-m="install">Play full screen</button></div>
-      <p class="note">${this.app.transport.mode === 'local' ? 'Offline valley: your House lives on this device, with bot Houses for company. Run the server for real multiplayer.' : 'Connected to a shard server.'}</p>
+      <div class="toggle"><span>Playing as ${esc(this.app.player)}<small>${this.app.transport.mode === 'local' ? 'Offline valley: saved in this browser, with bot Houses for company' : 'Connected to a shard server: this name works on any device'}</small></span><button class="btn ghost" data-m="switch">Switch player</button></div>
+      ${this.app.transport.mode === 'local' ? '<div class="row-btns" style="margin-top:8px"><button class="btn ghost" data-m="export">Download my save</button><button class="btn ghost" data-m="import">Load a save file…</button></div>' : ''}
       <div class="row-btns"><button class="btn ghost" data-m="reset1">Start a new House…</button><button class="btn" data-m="close" style="margin-left:auto">Done</button></div>`, 'settings');
   }
 
   installHelp() {
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     this.modal(`<h2>Play full screen</h2>
-      ${ios ? '<p class="lead">On iPhone, Safari only hides its bars for installed web apps.</p><p>Tap the Share button, choose <b>Add to Home Screen</b>, then open SomethingWicked from your home screen.</p>' : '<p class="lead">Use the full screen button in the top right corner.</p><p>To install it like an app, open the browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</p>'}
+      ${ios ? '<p class="lead">On iPhone, Safari only hides its bars for installed web apps.</p><p>Tap the Share button, choose <b>Add to Home Screen</b>, then open Something Wicked from your home screen.</p>' : '<p class="lead">Use the full screen button in the top right corner.</p><p>To install it like an app, open the browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</p>'}
       <p class="note">Installed, it opens with no browser chrome, locked to portrait.</p>
       <div class="row-btns"><button class="btn" data-m="close" style="flex:1">Got it</button></div>`, 'install');
   }
