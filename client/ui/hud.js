@@ -223,7 +223,7 @@ export class Hud {
     this.context(snap);
     if (this.vals.get('boon') !== !!me.bo) { this.vals.set('boon', !!me.bo); this.el('btn-boon').hidden = !me.bo; }
 
-    if (me.gat > 0) { this.flag('channel', 'on', true); this.txt('channel-label', 'Gathering'); this.width('channel-fill', me.gat / 1.4); }
+    if (me.gat > 0) { this.flag('channel', 'on', true); this.txt('channel-label', 'Gathering'); this.width('channel-fill', me.gat / (me.gtd || 1.4)); }
     else if (me.rec > 0) { this.flag('channel', 'on', true); this.txt('channel-label', me.tr ? 'Travelling' : 'Recalling to the hearth'); this.width('channel-fill', 1 - me.rec / (me.tr ? 2.5 : 4)); }
     else this.flag('channel', 'on', false);
 

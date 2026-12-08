@@ -225,8 +225,22 @@ export const BOONS = {
   truesight: { name: 'Truesight', aff: 'inquisitor', desc: 'Witchfinder\u2019s Eye lasts 3s longer', max: 2 },
   kennelmaster: { name: 'Kennelmaster', aff: 'tracker', desc: 'Loose the Hounds brings one more', max: 2 },
   fangs: { name: 'Iron Collars', aff: 'tracker', desc: 'Your creatures hit 30% harder' },
+  // gathering boons: each stack cuts the work time by a quarter and adds a little yield
+  prospector: { name: 'Prospector', desc: 'Mine stone, ore and moonshard 25% faster, +1 yield', max: 2, gather: ['stone', 'ore', 'moonshard'] },
+  woodsman: { name: 'Woodsman', desc: 'Fell timber 25% faster, +1 yield', max: 2, gather: ['timber'] },
+  herbalist: { name: 'Herbalist', desc: 'Pick herbs 25% faster, +1 yield', max: 2, gather: ['herb'] },
   wellspring: { name: 'Wellspring', desc: '+20 maximum AP and faster AP recovery', max: 2 },
 };
+
+/** Base seconds to work a resource node. */
+export const GATHER_TIME = 1.4;
+/** Stacks of the gathering boon that covers resource kind k. */
+export function gatherBoon(boons, k) {
+  for (const [key, b] of Object.entries(BOONS)) if (b.gather?.includes(k) && boons[key]) return boons[key];
+  return 0;
+}
+/** Seconds this heir needs to work a node of kind k. */
+export const gatherTime = (boons, k) => GATHER_TIME / (1 + 0.33 * gatherBoon(boons, k));
 
 /** Bloodline perks. cost(rank) in renown. */
 export const PERKS = {

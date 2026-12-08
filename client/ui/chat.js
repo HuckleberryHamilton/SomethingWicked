@@ -4,6 +4,7 @@
 // Party), and a log of the last hundred lines while it is open.
 import { esc } from './hud.js';
 import { sfx } from '../audio.js';
+import { Keyboard } from './keyboard.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const CH_LABEL = { say: 'say', kin: 'kin', party: 'party' };
@@ -23,8 +24,18 @@ export class Chat {
     $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); this.send(); });
     this.root.querySelectorAll('.chans button').forEach((b) => b.addEventListener('click', () => this.channel(/** @type {HTMLElement} */ (b).dataset.ch || 'say')));
     this.input.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.toggle(false); e.stopPropagation(); });
+    this.kbd = new Keyboard(this.root, this.input, () => this.send());
+    this.useKeyboard();
     // the stick and taps must not fire through the open panel
     this.root.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
+
+  /** Game keyboard (default) or the system one, from settings. */
+  useKeyboard() {
+    const game = this.app.settings.kbd !== 'system';
+    this.root.classList.toggle('gamekbd', game);
+    // inputmode none keeps the phone's keyboard down; a real keyboard still types
+    this.input.inputMode = game ? 'none' : 'text';
   }
 
   get open() { return this.root.classList.contains('open'); }

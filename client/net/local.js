@@ -21,6 +21,8 @@ export class LocalTransport {
     /** @type {(m:any)=>void} */
     this.cb = () => {};
     this.acc = 0;
+    /** set while the pause menu is up */
+    this.paused = false;
     this.session = newSession();
     this.saveAt = 0;
     this.townAt = 0;
@@ -58,6 +60,11 @@ export class LocalTransport {
   }
 
   static hasSave(player) { return !!store.get(saveKey(player))?.house; }
+  /** Which House a save holds, for the character list: {name, given, faction} or null. */
+  static info(player) {
+    const s = store.get(saveKey(player));
+    return s?.house ? { name: s.house.name, given: s.house.given, faction: s.house.faction, level: s.heir?.level } : null;
+  }
   static wipe(player) { store.del(saveKey(player)); }
   /** Is there a House from before names that nobody has claimed? */
   static unclaimed() { return !!store.get(OLD_KEY)?.house; }
@@ -121,6 +128,7 @@ export class LocalTransport {
 
   update(dtSec) {
     const sim = this.sim;
+    if (this.paused) { this.acc = 0; return; }
     this.acc += Math.min(0.25, dtSec);
     let steps = 0;
     /** @type {any[]} */

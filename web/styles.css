@@ -707,3 +707,39 @@ body.lefty #chat:not(.open) #chat-log { text-align: right; }
   #heir { max-width: calc(100% - 2 * var(--vw) - 100px); }
   #sub, #season { right: calc(var(--sar) + 236px); }
 }
+
+/* in-game keyboard: tucked under the open chat, about as tall as its log */
+#kbd { display: none; }
+#chat.open.gamekbd #kbd { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; user-select: none; -webkit-user-select: none; touch-action: none; }
+#chat.open.gamekbd #chat-log { max-height: 22vh; }
+#kbd > div { display: flex; gap: 3px; justify-content: center; }
+#kbd button { flex: 1 1 0; max-width: 40px; height: 36px; border-radius: 7px; background: rgba(255,255,255,.09); color: var(--ink); font: 700 15px var(--ui); padding: 0; }
+#kbd button:active { background: rgba(255,255,255,.22); }
+#kbd button.fn { flex: 1.5 1 0; max-width: 60px; font-size: 13px; color: var(--dim); background: rgba(0,0,0,.35); }
+#kbd button.fn.on { background: var(--acc); color: #1a1420; }
+#kbd button.sp { flex: 5 1 0; max-width: 220px; font-size: 12px; color: var(--dim); }
+#kbd > div:last-child button.fn:last-child { background: var(--acc); color: #1a1420; }
+@media (pointer: fine) { #chat.open.gamekbd #kbd { display: none; } #chat.open.gamekbd #chat-log { max-height: 34vh; } }
+
+/* pause menu: Paused, Resume, a pane switched by tab blades on top, Exit */
+#modal .card.pause { padding-top: 0; max-width: 440px; }
+.blades { display: flex; gap: 4px; margin: 0 -16px 10px; padding: 0 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: inherit; z-index: 1; }
+.blades button { flex: 1; padding: 10px 4px 8px; font: 800 12px var(--ui); letter-spacing: 1px; text-transform: uppercase; color: var(--faint); border-radius: 0 0 10px 10px; border-top: 3px solid transparent; }
+.blades button.on { color: var(--ink); border-top-color: var(--acc); background: rgba(255,255,255,.05); }
+#modal .card.pause h2 { font-size: 24px; text-align: center; margin-bottom: 8px; }
+.card.pause .btn.resume { width: 100%; margin-bottom: 8px; }
+.card.pause .btn.exit { width: 100%; margin-top: 10px; }
+.card.pause .pane { min-height: 120px; }
+.card.pause .toggle { min-height: 36px; font-size: 13px; }
+.card.pause .toggle span small { font-size: 11px; }
+.card.pause .seg { border-radius: 9px; padding: 2px; }
+.card.pause .seg button { min-height: 28px; min-width: 40px; padding: 2px 8px; font-size: 12px; border-radius: 7px; }
+.pause-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pause-acts .btn { display: flex; align-items: center; gap: 6px; justify-content: center; font-size: 13px; }
+.pause-acts svg { width: 16px; height: 16px; }
+.slots { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.slot { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: rgba(0,0,0,.25); text-align: left; color: var(--ink); border: 1px solid transparent; }
+.slot.on { border-color: var(--acc); }
+.slot b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); font-size: 12px; flex: none; }
+.slot span { flex: 1; font-size: 13px; } .slot span small { display: block; color: var(--faint); font-size: 11px; }
+.slot em { font: 800 10px var(--ui); letter-spacing: .8px; text-transform: uppercase; color: var(--acc); font-style: normal; }

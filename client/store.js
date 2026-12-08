@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS = {
   fx: 'full',
   chat: true,
   wind: true,
+  kbd: 'game',
   v: 2,
 };
 

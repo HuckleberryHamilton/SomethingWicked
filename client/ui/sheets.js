@@ -11,7 +11,7 @@ import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
 import { houseFootprint } from '../../shared/sim/economy.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
-import { cleanPlayer, PLAYER_MAX } from '../../shared/player.js';
+import { cleanPlayer, PLAYER_MAX, SLOTS, slotName } from '../../shared/player.js';
 import { LocalTransport } from '../net/local.js';
 import { esc, fmtTime, gearScore, DECOR_ICON } from './hud.js';
 import { sfx } from '../audio.js';
@@ -624,6 +624,8 @@ export class Sheets {
 
   // ── modals ──
   modal(html, cls = '') {
+    // leaving the pause menu for another card (map, a save) lets the valley run again
+    if (this.modalOpen === 'pause' && cls !== 'pause') this.app.setPaused(false);
     const m = $('modal');
     $('modal-card').className = 'card ' + cls;
     $('modal-card').innerHTML = html;
@@ -632,6 +634,7 @@ export class Sheets {
   }
 
   closeModal() {
+    if (this.modalOpen === 'pause') this.app.setPaused(false);
     $('modal').hidden = true;
     this.modalOpen = null;
     this.modalData = null;
@@ -667,6 +670,9 @@ export class Sheets {
         break;
       }
       case 'set': this.app.setSetting(b.dataset.k, b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : isNaN(+(/** @type {string} */ (b.dataset.v))) ? b.dataset.v : +(/** @type {string} */ (b.dataset.v))); this.settings(); break;
+      case 'ptab': this.settings(b.dataset.k); break;
+      case 'slot': this.app.switchSlot(+(/** @type {string} */ (b.dataset.k))); break;
+      case 'exit': this.app.switchPlayer(); break;
       case 'install': this.installHelp(); break;
       case 'reset1': b.outerHTML = '<button class="btn warn" data-m="reset2">Yes, burn it all down</button>'; break;
       case 'reset2': this.app.resetHouse(); break;
@@ -805,25 +811,52 @@ export class Sheets {
     this.cardRec = rec;
   }
 
-  settings() {
-    const s = this.app.settings;
+  /** The pause menu: Resume and Exit, with tab blades for game, login and options. */
+  settings(tab = this.pauseTab || 'game') {
+    this.pauseTab = tab;
+    const s = this.app.settings, local = this.app.transport?.mode === 'local';
+    if (this.modalOpen !== 'pause') this.app.setPaused(true);
     const seg = (k, opts) => `<div class="seg">${opts.map(([v, n]) => `<button class="${String(s[k]) === String(v) ? 'on' : ''}" data-m="set" data-k="${k}" data-v="${v}">${n}</button>`).join('')}</div>`;
-    this.modal(`<h2>Settings</h2>
-      <div class="toggle"><span>Thumb<small>Mirror the controls for your hand</small></span>${seg('hand', [['left', 'Left'], ['right', 'Right']])}</div>
-      <div class="toggle"><span>Autobattle<small>Engage monsters in sight, answer attackers</small></span>${seg('auto', [[true, 'On'], [false, 'Off']])}</div>
-      <div class="toggle"><span>Frame rate<small>30 saves battery</small></span>${seg('fps', [[30, '30'], [60, '60']])}</div>
-      <div class="toggle"><span>Sharpness<small>Auto lowers it when frames run slow</small></span>${seg('res', [['auto', 'Auto'], [0.75, 'Low'], [1, 'High']])}</div>
-      <div class="toggle"><span>Shadows<small>Sun shadows. Off saves battery</small></span>${seg('shadows', [[true, 'On'], [false, 'Off']])}</div>
-      <div class="toggle"><span>Effects<small>Drifting motes and sparkle trails. Lite saves battery</small></span>${seg('fx', [['full', 'Full'], ['lite', 'Lite']])}</div>
-      <div class="toggle"><span>Camera<small>How much of the valley you see</small></span>${seg('zoom', [[0.8, 'Near'], [1, 'Mid'], [1.25, 'Far']])}</div>
-      <div class="toggle"><span>Names over heads</span>${seg('names', [[true, 'On'], [false, 'Off']])}</div>
-      <div class="toggle"><span>Chat<small>Lines from others fade in bottom-left</small></span>${seg('chat', [[true, 'On'], [false, 'Off']])}</div>
-      <div class="toggle"><span>Wind<small>Grass and trees sway</small></span>${seg('wind', [[true, 'On'], [false, 'Off']])}</div>
-      <div class="toggle"><span>Sound</span>${seg('sound', [[true, 'On'], [false, 'Off']])}</div>
-      <div class="row-btns" style="margin-top:12px"><button class="btn ghost" data-m="map">Valley map</button><button class="btn ghost" data-m="install">Play full screen</button></div>
-      <div class="toggle"><span>Playing as ${esc(this.app.player)}<small>${this.app.transport.mode === 'local' ? 'Offline valley: saved in this browser, with bot Houses for company' : 'Connected to a shard server: this name works on any device'}</small></span><button class="btn ghost" data-m="switch">Switch player</button></div>
-      ${this.app.transport.mode === 'local' ? '<div class="row-btns" style="margin-top:8px"><button class="btn ghost" data-m="export">Download my save</button><button class="btn ghost" data-m="import">Load a save file…</button></div>' : ''}
-      <div class="row-btns"><button class="btn ghost" data-m="reset1">Start a new House…</button><button class="btn" data-m="close" style="margin-left:auto">Done</button></div>`, 'settings');
+    const row = (label, hint, ctl) => `<div class="toggle"><span>${label}${hint ? `<small>${hint}</small>` : ''}</span>${ctl}</div>`;
+    const onOff = (k) => seg(k, [[true, 'On'], [false, 'Off']]);
+    let body = '';
+    if (tab === 'game') {
+      body = `<div class="pause-acts">
+          <button class="btn ghost" data-m="map">${icon('map')}Valley map</button>
+          <button class="btn ghost" data-m="install">${icon('full')}Full screen</button>
+          ${local ? `<button class="btn ghost" data-m="export">${icon('bag')}Download save</button><button class="btn ghost" data-m="import">${icon('ledger')}Load a save…</button>` : ''}
+        </div>
+        <p class="note">${local ? 'Offline valley: the world waits while this menu is open.' : 'Shard server: the valley keeps moving while this menu is open. Find somewhere safe.'}</p>`;
+    } else if (tab === 'login') {
+      const slots = Array.from({ length: SLOTS }, (_, i) => i + 1).map((n) => {
+        const info = local ? LocalTransport.info(slotName(this.app.playerName, n)) : null;
+        const cur = n === this.app.slot;
+        const what = info ? `House ${esc(info.name)}<small>${esc(info.given || '')}${info.level ? ` · level ${info.level}` : ''} · ${info.faction === 'hunter' ? 'Hunters' : 'Witches'}</small>` : local ? 'Empty<small>Found a new House here</small>' : `Character ${n}<small>${cur ? 'Playing now' : 'Kept on the shard under your name'}</small>`;
+        return `<button class="slot${cur ? ' on' : ''}" data-m="slot" data-k="${n}"><b>${n}</b><span>${what}</span>${cur ? '<em>Playing</em>' : ''}</button>`;
+      }).join('');
+      body = `${row(`Player <b>${esc(this.app.playerName)}</b>`, local ? 'Saved in this browser' : 'This name works on any device', '<button class="btn ghost" data-m="switch">Switch player</button>')}
+        <div class="sec">Characters</div><div class="slots">${slots}</div>
+        <div class="row-btns"><button class="btn ghost" data-m="reset1">Start this slot over…</button></div>`;
+    } else {
+      body = row('Thumb', 'Mirror controls for your hand', seg('hand', [['left', 'Left'], ['right', 'Right']]))
+        + row('Keyboard', 'Game pad stays under chat', seg('kbd', [['game', 'Game'], ['system', 'System']]))
+        + row('Autobattle', 'Engage monsters, answer attackers', onOff('auto'))
+        + row('Frame rate', '30 saves battery', seg('fps', [[30, '30'], [60, '60']]))
+        + row('Sharpness', 'Auto drops it when slow', seg('res', [['auto', 'Auto'], [0.75, 'Low'], [1, 'High']]))
+        + row('Camera', '', seg('zoom', [[0.8, 'Near'], [1, 'Mid'], [1.25, 'Far']]))
+        + row('Shadows', '', onOff('shadows'))
+        + row('Effects', '', seg('fx', [['full', 'Full'], ['lite', 'Lite']]))
+        + row('Wind', '', onOff('wind'))
+        + row('Names', '', onOff('names'))
+        + row('Chat', '', onOff('chat'))
+        + row('Sound', '', onOff('sound'));
+    }
+    const blade = (k, n) => `<button class="${k === tab ? 'on' : ''}" data-m="ptab" data-k="${k}">${n}</button>`;
+    this.modal(`<nav class="blades">${blade('game', 'Game')}${blade('login', 'Login')}${blade('options', 'Options')}</nav>
+      <h2>${local ? 'Paused' : 'Menu'}</h2>
+      <button class="btn resume" data-m="close">Resume</button>
+      <div class="pane">${body}</div>
+      <button class="btn ghost exit" data-m="exit">Exit</button>`, 'pause');
   }
 
   installHelp() {

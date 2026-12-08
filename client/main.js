@@ -12,7 +12,7 @@ import { Radial } from './ui/radial.js';
 import { LocalTransport } from './net/local.js';
 import { SocketTransport } from './net/socket.js';
 import { watchForUpdate } from './net/update.js';
-import { cleanPlayer } from '../shared/player.js';
+import { cleanPlayer, slotName, SLOTS } from '../shared/player.js';
 import { buildWorld } from '../shared/world.js';
 import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
 import { QUALITY, ITEMS, RESOURCES, DECOR, itemName, gearStats } from '../shared/data/items.js';
@@ -69,8 +69,12 @@ class App {
       store.set('player', player);
       boot(true);
     }
+    /** the name typed at login; `player` below is the save the chosen character slot files under */
+    this.playerName = player;
+    this.slot = Math.max(1, Math.min(SLOTS, +store.get('slot') || 1));
+    player = slotName(player, this.slot);
     this.player = player;
-    if (!url) LocalTransport.claim(player);
+    if (!url && this.slot === 1) LocalTransport.claim(player);
 
     const found = () => new Promise((done) => {
       boot(false);
@@ -90,7 +94,23 @@ class App {
   switchPlayer() {
     this.transport?.save();
     store.del('player');
+    store.del('slot');
     location.reload();
+  }
+
+  /** Save and play another character slot under the same name. */
+  switchSlot(n) {
+    if (n === this.slot) return;
+    this.transport?.save();
+    store.set('slot', n);
+    location.reload();
+  }
+
+  /** Stop the offline valley while the pause menu is up. A shard keeps running. */
+  setPaused(on) {
+    if (this.transport?.mode !== 'local') return;
+    /** @type {any} */ (this.transport).paused = on;
+    if (on) this.transport.save();
   }
 
   /** Take a save file's House onto this device and play it. */
@@ -110,6 +130,7 @@ class App {
     if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; }
     if (s.res !== 'auto') this.dynRes = 1;
     if (this.hud) this.hud.settings = s;
+    this.chat?.useKeyboard();
     this.resize();
   }
 

@@ -3,7 +3,7 @@
 import { DT, BAG_SLOTS } from '../constants.js';
 import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, HOME_TIERS, warmthBonus, salvageValue } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
-import { BOONS, PERKS, AFFINITIES } from '../data/progression.js';
+import { BOONS, PERKS, AFFINITIES, gatherTime, gatherBoon } from '../data/progression.js';
 import { PLOT_W, PLOT_D } from '../world.js';
 import { recalc, heal } from './combat.js';
 import * as quests from './quests.js';
@@ -191,8 +191,9 @@ export function tickGather(sim, p) {
   if (p.target != null) { p.gatherT = 0; return; }
   p.gatherT += DT;
   p.rot = Math.atan2(n.x - p.x, n.z - p.z);
-  if (p.gatherT >= 1.4) {
-    const amt = sim.rng.int(2, 4) + (n.k === 'moonshard' ? -1 : 0);
+  p.gatherDur = gatherTime(p.boons, n.k);
+  if (p.gatherT >= p.gatherDur) {
+    const amt = sim.rng.int(2, 4) + (n.k === 'moonshard' ? -1 : 0) + gatherBoon(p.boons, n.k);
     p.bag.res[n.k] = (p.bag.res[n.k] || 0) + amt;
     quests.onGather(sim, p, n.k, amt);
     n.ready = false;
