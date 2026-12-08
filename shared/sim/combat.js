@@ -33,6 +33,9 @@ export function setLoadout(sim, p, slot, key) {
     const c = p.cds[slot]; p.cds[slot] = p.cds[other]; p.cds[other] = c;
   } else {
     next[slot] = key;
+    // a cooldown belongs to the ability, so it leaves the slot with it
+    p.spare[cur[slot]] = p.cds[slot];
+    delete p.spare[key];
     const safe = p.rel === 0 || p.atCamp;
     p.cds[slot] = safe ? 0 : ab.cd / (1 + 0.12 * (p.boons.focus || 0));
   }
@@ -410,10 +413,29 @@ function foesIn(sim, p, x, z, r) {
   return out;
 }
 
-export function cast(sim, p, idx) {
+/** The abilities an heir knows but has not slotted: the quick button and its radial. */
+export function spareAbilities(p) {
+  const slotted = loadoutOf(p);
+  return abilityPool(p.faction, p.affinity).filter((a) => (a.lvl || 1) <= p.level && !slotted.includes(a));
+}
+
+/** Cast an ability by name: its slot if it has one, else straight from the radial. */
+export function castKey(sim, p, key) {
+  const slot = loadoutOf(p).findIndex((a) => a.key === key);
+  if (slot >= 0) { cast(sim, p, slot); return; }
+  const ab = spareAbilities(p).find((a) => a.key === key);
+  if (ab) cast(sim, p, -1, ab);
+}
+
+/**
+ * @param {any} sim @param {any} p
+ * @param {number} idx loadout slot, or -1 with `spare` for an unslotted ability
+ * @param {any} [spare]
+ */
+export function cast(sim, p, idx, spare) {
   if (p.dead || p.recallT > 0) return;
-  const ab = loadoutOf(p)[idx];
-  if (!ab || p.cds[idx] > 0) return;
+  const ab = spare || loadoutOf(p)[idx];
+  if (!ab || (spare ? p.spare[ab.key] : p.cds[idx]) > 0) return;
   if (p.beguileT > 0) { sim.toast(p, 'Beguiled! You cannot gather your will', 'warn'); return; }
   const cost = apCost(ab);
   if ((p.ap ?? 0) < cost) { if (sim.time - (p.apWarn || -9) > 1.5) { p.apWarn = sim.time; sim.toast(p, `Not enough AP for ${ab.name}`, 'warn'); } return; }
@@ -682,7 +704,8 @@ export function cast(sim, p, idx) {
   }
   if (ok) {
     p.ap -= cost;
-    p.cds[idx] = ab.cd * cdMul;
+    if (spare) p.spare[ab.key] = ab.cd * cdMul;
+    else p.cds[idx] = ab.cd * cdMul;
     p.inCombat = sim.time;
     sim.emit({ e: 'cast', id: p.id, k: ab.key, x: p.x, z: p.z });
   }

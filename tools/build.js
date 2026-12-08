@@ -35,6 +35,9 @@ for (const [src, dst] of [['web', ''], ['client', 'client'], ['shared', 'shared'
 const hash = crypto.createHash('sha256');
 for (const f of files.sort()) hash.update(fs.readFileSync(f));
 const build = hash.digest('hex').slice(0, 10);
+// The shard reads this to report which build it serves (/api/info, /healthz),
+// so open pages can tell when the server has moved on and offer a reload.
+fs.writeFileSync(path.join(OUT, 'build.json'), JSON.stringify({ build, at: new Date().toISOString() }) + '\n');
 
 const idx = path.join(OUT, 'index.html');
 fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace('./client/main.js', `./client/main.js?v=${build}`).replace('styles.css', `styles.css?v=${build}`));

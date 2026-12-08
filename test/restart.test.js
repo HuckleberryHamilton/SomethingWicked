@@ -1,0 +1,74 @@
+// Server: a restart (SIGTERM, as systemd sends it) keeps saves and warns players.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { PROTOCOL } from '../shared/protocol.js';
+
+const start = (port, data, extra = {}) => new Promise((resolve, reject) => {
+  const proc = spawn(process.execPath, ['--no-warnings', 'server/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: data, BOTS: '4', ...extra }, stdio: 'pipe' });
+  proc.stdout.on('data', (d) => { if (String(d).includes('listening')) resolve(proc); });
+  proc.on('exit', (c) => reject(new Error('server exited early: ' + c)));
+});
+const exited = (proc) => new Promise((res) => (proc.exitCode !== null ? res(proc.exitCode) : proc.on('exit', res)));
+
+/** open a socket, say hello, resolve once welcomed; keeps collecting messages in `got` */
+const join = (port, hello) => new Promise((resolve, reject) => {
+  const ws = new WebSocket(`ws://localhost:${port}/ws`);
+  const st = { ws, got: [] };
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...hello }));
+  ws.onerror = reject;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    st.got.push(m);
+    if (m.t === 'welcome') { st.welcome = m; resolve(st); }
+  };
+});
+
+test('SIGTERM warns players and a restart keeps the House', { timeout: 30000 }, async (t) => {
+  if (typeof WebSocket === 'undefined') return t.skip('global WebSocket needs Node 22+');
+  const port = 20000 + Math.floor(Math.random() * 2000);
+  const data = mkdtempSync(path.join(tmpdir(), 'wh-restart-'));
+  let proc = await start(port, data);
+  t.after(() => { proc.kill('SIGKILL'); rmSync(data, { recursive: true, force: true }); });
+
+  const info = await (await fetch(`http://localhost:${port}/api/info`)).json();
+  assert.equal(typeof info.build, 'string', '/api/info reports a build id');
+  const health = await (await fetch(`http://localhost:${port}/healthz`)).json();
+  assert.equal(health.build, info.build);
+
+  const a = await join(port, { found: { faction: 'witch', given: 'Morwen', name: 'Thorne' } });
+  const token = a.welcome.token;
+  assert.match(token, /^[a-f0-9]{32}$/);
+  await new Promise((r) => setTimeout(r, 300));
+
+  const done = exited(proc);
+  proc.kill('SIGTERM');
+  assert.equal(await done, 0, 'clean exit on SIGTERM');
+  assert.ok(a.got.some((m) => m.t === 'err' && /restarting/i.test(m.msg)), 'connected players are told the valley is restarting');
+
+  proc = await start(port, data);
+  const b = await join(port, { token });
+  assert.equal(b.welcome.house.name, 'Thorne', 'same House after the restart');
+  assert.equal(b.welcome.token, token);
+  b.ws.close();
+});
+
+test('a stop file makes the server save and exit cleanly (the Windows way to stop)', { timeout: 30000 }, async (t) => {
+  if (typeof WebSocket === 'undefined') return t.skip('global WebSocket needs Node 22+');
+  const port = 22000 + Math.floor(Math.random() * 2000);
+  const data = mkdtempSync(path.join(tmpdir(), 'wh-stop-'));
+  const stopFile = path.join(data, 'stop.request');
+  const proc = await start(port, data, { STOP_FILE: stopFile });
+  t.after(() => { proc.kill('SIGKILL'); rmSync(data, { recursive: true, force: true }); });
+  const health = await (await fetch(`http://localhost:${port}/healthz`)).json();
+  assert.equal(health.pid, proc.pid, '/healthz reports the server process id');
+  const a = await join(port, { found: { faction: 'hunter', given: 'Aric', name: 'Vane' } });
+  const done = exited(proc);
+  writeFileSync(stopFile, 'stop');
+  assert.equal(await done, 0, 'clean exit after the stop file appears');
+  assert.ok(a.got.some((m) => m.t === 'err' && /restarting/i.test(m.msg)), 'players are warned');
+  assert.equal(existsSync(stopFile), false, 'the stop file is consumed');
+});

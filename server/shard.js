@@ -168,6 +168,9 @@ export class Shard {
 
   reply(s, msg) { if (s.conn.open) s.conn.send(JSON.stringify(msg)); }
 
+  /** Toast every connected player (shown as a warning by the client). */
+  notice(msg) { for (const s of this.sessions) this.reply(s, { t: S.ERROR, msg }); }
+
   onMsg(s, str) {
     const now = Date.now();
     if (now - s.rl.t > 1000) { s.rl.t = now; s.rl.n = 0; }

@@ -4,12 +4,12 @@
 // binary encoding only touches encode/decode.
 import { INTEREST_RADIUS, SIGHT_RANGE } from './constants.js';
 import { xpToNext, DODGE, apCost, AFFINITY_LVL } from './data/progression.js';
-import { loadoutOf } from './sim/combat.js';
+import { loadoutOf, spareAbilities } from './sim/combat.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 
-/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names. */
-export const PROTOCOL = 5;
+/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather. */
+export const PROTOCOL = 6;
 
 /** Client → server message types. */
 export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping', CHAT: 'chat' };
@@ -111,6 +111,8 @@ export function buildSnapshot(sim, p, session, events) {
       hp: Math.max(0, Math.round(p.hp)), mh: p.maxHp, sh: Math.round(p.shield), l: p.level, xp: Math.round(p.xp), need: xpToNext(p.level),
       cds: p.cds.map(r1), cdm: ab.map((a) => r1(a.cd / (1 + 0.12 * (p.boons.focus || 0)))), ab: ab.map((a) => a.key),
       ap: Math.floor(p.ap), mx: p.maxAp, apc: ab.map(apCost), aff: p.affinity || null, affOffer: !p.affinity && p.level >= AFFINITY_LVL && !p.bot,
+      sp: spareAbilities(p).map((a) => [a.key, r1(p.spare[a.key] || 0), r1(a.cd / (1 + 0.12 * (p.boons.focus || 0))), apCost(a)]),
+      ag: p.gatherOn,
       bg: r1(Math.max(0, p.beguileT || 0)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), wd: !!p.wading,
       dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, gat: r2(p.gatherT), rec: r1(p.recallT),
       rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,

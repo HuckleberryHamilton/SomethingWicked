@@ -107,7 +107,9 @@ export class Hud {
     /** ability keys currently shown in the arc */
     this.abKeys = '';
     /** last cooldowns, to flash a button the moment it is ready again */
-    this.lastCd = [0, 0, 0, 0];
+    this.lastCd = [0, 0, 0, 0, 0];
+    /** what the quick button does on a tap: 'dodge' or an ability key */
+    this.quick = 'dodge';
     /** @type {any[]} queued splash cards */
     this.splashQ = [];
     this.splashBusy = false;
@@ -178,6 +180,7 @@ export class Hud {
     const me = snap.me;
     this.txt('heir-name', inv?.name || '');
     this.txt('heir-lvl-n', String(me.l));
+    this.txt('heir-house', inv?.house?.name ? `House ${inv.house.name}` : '');
     this.vhp.set(me.hp / me.mh, me.sh / me.mh, String(me.hp));
     this.vap.set((me.ap ?? 0) / (me.mx || 100), 0, String(me.ap ?? 0));
     const xpf = me.l >= 25 ? 1 : me.xp / me.need;
@@ -211,10 +214,11 @@ export class Hud {
       const poor = (me.ap ?? 999) < c;
       if (this.vals.get('noap' + i) !== poor) { this.vals.set('noap' + i, poor); this.abBtns[i].classList.toggle('noap', poor); }
     }
-    this.cooldown(this.el('btn-dodge'), 3, Math.max(0, me.dg), me.dgm);
+    this.quickButton(me);
+    this.cooldown(this.el('btn-draught'), 4, me.drc, 8);
     this.flag('btn-auto', 'on', !!me.auto);
+    this.flag('btn-gather', 'on', !!me.ag);
     this.txt('draught-n', String(me.dr));
-    this.flag('btn-recall', 'hide', me.rel === 0);
     this.tracker(inv);
     this.context(snap);
     if (this.vals.get('boon') !== !!me.bo) { this.vals.set('boon', !!me.bo); this.el('btn-boon').hidden = !me.bo; }
@@ -241,6 +245,26 @@ export class Hud {
     this.snap = snap;
     if (performance.now() > this.badgeAt) { this.badgeAt = performance.now() + 700; this.badges(snap, inv); }
   }
+
+  /** The quick button wears whatever it is set to: the dash, or a spare ability. */
+  quickButton(me) {
+    const b = this.el('btn-dodge');
+    const s = me.sp?.find((x) => x[0] === this.quick);
+    const a = s ? ABILITY_BY_KEY[s[0]] : null;
+    const key = a ? a.key : 'dodge';
+    if (this.vals.get('quick') !== key) {
+      this.vals.set('quick', key);
+      this.lastCd[3] = 0;
+      b.querySelector('use')?.setAttribute('href', '#i-' + (a ? a.icon : 'dodge'));
+      b.setAttribute('aria-label', `${a ? a.name : 'Dash'}. Hold for more`);
+      /** @type {HTMLElement} */ (b.querySelector('.apc')).hidden = !a;
+    }
+    this.txt2(/** @type {HTMLElement} */ (b.querySelector('.apc')), s ? String(s[3]) : '');
+    this.flag('btn-dodge', 'noap', !!s && (me.ap ?? 999) < s[3]);
+    this.cooldown(b, 3, s ? s[1] : Math.max(0, me.dg), s ? s[2] : me.dgm);
+  }
+
+  txt2(el, v) { if (el.textContent !== v) el.textContent = v; }
 
   /** Small effect chips under the name: shield, empowered, beguiled, rooted, wounded, wading. */
   buffs(me, inv) {

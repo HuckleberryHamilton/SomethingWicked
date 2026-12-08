@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SomethingWicked server: install helper</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfaf8; --ink:#1d1a22; --dim:#625b6c; --line:#ddd6e4; --card:#fff; --acc:#6b3fd1; --accink:#fff; --warn:#a85d00; --ok:#1e7b3a; --code:#f2eef7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16121c; --ink:#f2ebdf; --dim:#b9aec2; --line:#3a3046; --card:#201a29; --acc:#b88cff; --accink:#16121c; --warn:#ffb35c; --ok:#86d68f; --code:#2a2234; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width: 780px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--dim); margin-top: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+  label { display:block; font-weight:600; font-size:.9rem; margin: 10px 0 2px; }
+  input[type=text] { width:100%; padding:9px 10px; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-width:560px) { .row { grid-template-columns: 1fr; } }
+  .radio { display:flex; gap:16px; flex-wrap:wrap; margin-top:6px; }
+  .radio label { font-weight:400; display:flex; align-items:center; gap:6px; margin:0; }
+  button { font:inherit; cursor:pointer; background:var(--acc); color:var(--accink); border:0; border-radius:8px; padding:9px 14px; min-height:40px; }
+  button.ghost { background:transparent; color:var(--acc); border:1px solid var(--line); padding:4px 10px; min-height:30px; font-size:.85rem; }
+  textarea { width:100%; min-height: 280px; font: 13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; padding:10px; color:inherit; background:var(--code); border:1px solid var(--line); border-radius:8px; resize: vertical; }
+  code, pre { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.88rem; }
+  pre { background:var(--code); padding:8px 10px; border-radius:8px; overflow:auto; margin:6px 0; }
+  .step { display:flex; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .step:first-child { border-top:0; }
+  .step input { margin-top:5px; width:18px; height:18px; flex:none; accent-color: var(--acc); }
+  .step .body { flex:1; min-width:0; }
+  .step.done .title { text-decoration: line-through; color: var(--dim); }
+  .tag { font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:1px 7px; border-radius:99px; border:1px solid var(--warn); color:var(--warn); margin-left:6px; vertical-align:middle; }
+  .cmd { display:flex; gap:8px; align-items:flex-start; }
+  .cmd pre { flex:1; margin:6px 0; }
+  .bar { height:8px; background:var(--code); border-radius:99px; overflow:hidden; margin: 8px 0 2px; }
+  .bar i { display:block; height:100%; width:0; background:var(--ok); transition:width .2s; }
+  table { border-collapse:collapse; width:100%; font-size:.92rem; }
+  td, th { border-top:1px solid var(--line); text-align:left; padding:7px 8px 7px 0; vertical-align:top; }
+  .ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <h1>SomethingWicked server: install helper</h1>
+  <p class="sub">For the person setting up the always-on machine. About 30 to 60 minutes the first time.</p>
+
+  <div class="card">
+    <p><b>The idea.</b> This machine will run the game server all the time. Players open one web address on their phones. When the game's owner pushes an update to git, this machine notices within a minute, tests it, installs it and restarts the game by itself. If an update is broken it puts the old one back. There is one installer script; everything else is checking that it worked.</p>
+    <p><b>Two ways to do it:</b> follow the checklist below yourself, or let an AI assistant do the typing while you do the human steps (DNS, router, passwords). Either way the checklist is the same.</p>
+  </div>
+
+  <h2>1. Fill in the details</h2>
+  <p class="sub">Ask the game owner if you do not have these. They go into the prompt and the commands below.</p>
+  <div class="card">
+    <div class="row">
+      <div><label for="domain">Web address players will type (no https://)</label><input id="domain" type="text" value="play.example.com" autocomplete="off"></div>
+      <div><label for="ip">This network's static public IP</label><input id="ip" type="text" value="203.0.113.10" autocomplete="off"></div>
+    </div>
+    <div class="row">
+      <div><label for="repo">Repo address</label><input id="repo" type="text" value="https://github.com/HuckleberryHamilton/SomethingWicked" autocomplete="off"></div>
+      <div><label for="branch">Branch to follow</label><input id="branch" type="text" value="main" autocomplete="off"></div>
+    </div>
+    <label id="frontlabel">How do players reach this machine?</label>
+    <div class="radio" role="radiogroup" aria-labelledby="frontlabel">
+      <label><input type="radio" name="front" value="caddy" checked> Router forwards ports 80 and 443 (Caddy does HTTPS)</label>
+      <label><input type="radio" name="front" value="tunnel"> Cloudflare Tunnel (no router changes)</label>
+    </div>
+  </div>
+
+  <h2>2. The AI prompt (optional)</h2>
+  <p class="sub">Open an AI assistant that can run commands on this machine (Augment, Claude Code, Copilot's agent mode, and so on), start it in the repo folder, and paste this as the first message.</p>
+  <div class="card">
+    <textarea id="prompt" readonly aria-label="Prompt for the AI assistant"></textarea>
+    <p><button id="copyprompt" type="button">Copy the prompt</button> <span id="copied" class="ok" aria-live="polite"></span></p>
+  </div>
+
+  <h2>3. The checklist</h2>
+  <div class="bar" aria-hidden="true"><i id="barfill"></i></div>
+  <p class="sub" id="progress"></p>
+  <div class="card" id="steps"></div>
+
+  <h2>4. Day to day</h2>
+  <div class="card">
+    <p><b>Is it healthy?</b></p><div class="cmd"><pre>sudo bash /opt/somethingwicked/LINUXSERV/status.sh</pre><button class="ghost" data-copy="sudo bash /opt/somethingwicked/LINUXSERV/status.sh" type="button">Copy</button></div>
+    <p><b>Game log</b></p><div class="cmd"><pre>sudo journalctl -u wicked -f</pre><button class="ghost" data-copy="sudo journalctl -u wicked -f" type="button">Copy</button></div>
+    <p><b>Change a setting, then restart</b></p><div class="cmd"><pre>sudo nano /etc/somethingwicked/wicked.env
+sudo systemctl restart wicked</pre><button class="ghost" data-copy="sudo nano /etc/somethingwicked/wicked.env&#10;sudo systemctl restart wicked" type="button">Copy</button></div>
+    <p><b>Pause automatic updates</b> (turn back on with <code>start</code>)</p><div class="cmd"><pre>sudo systemctl stop wicked-update.timer</pre><button class="ghost" data-copy="sudo systemctl stop wicked-update.timer" type="button">Copy</button></div>
+  </div>
+
+  <h2>5. If something is wrong</h2>
+  <div class="card">
+    <table>
+      <tr><td><b>No HTTPS certificate</b><br>(<code>journalctl -u caddy</code> complains)</td><td>The DNS record does not point here yet, or ports 80 and 443 are not reaching this machine. Some home internet providers block them: use the tunnel option.</td></tr>
+      <tr><td><b>Page loads, game says "Connecting…" forever</b></td><td>The address in <code>/etc/somethingwicked/wicked.env</code> (<code>ALLOWED_ORIGINS</code>) must be exactly <code>https://</code> plus the address players type. Fix it, then restart the game.</td></tr>
+      <tr><td><b>Works on mobile data, not on home Wi-Fi</b></td><td>Normal for many routers. Test from outside.</td></tr>
+      <tr><td><b>status.sh says ATTENTION</b></td><td>A pushed update failed its tests or would not start, so the old version was put back. Send the game owner <code>/var/lib/somethingwicked/state/test.log</code> and <code>build.log</code>.</td></tr>
+      <tr><td><b>Installer says Node is too old</b></td><td>An old copy (nvm, an old package) is hiding the new one. Remove it and run the installer again. It is safe to repeat.</td></tr>
+      <tr><td><b>Anything else</b></td><td>Run <code>status.sh</code> and send the whole output to the game owner.</td></tr>
+    </table>
+  </div>
+</main>
+
+<script>
+const PROMPT_TEMPLATE = "You are helping me install a small game server (\"SomethingWicked\") on this Linux machine. I am not a Linux expert. You are the hands, I make the decisions.\n\nRULES\n1. Work through the checklist below in order, one step at a time. Before each step, say in one sentence what it does. After it, run the check and tell me the result in plain words. Do not skip ahead and do not batch steps.\n2. Use the scripts in the repo's LINUXSERV/ folder instead of inventing your own commands. Read a script before running it and tell me anything it will change that surprises you.\n3. Never do any of these: turn off or loosen the firewall, expose SSH (port 22) to the internet, run commands from the internet that the scripts do not already run, use chmod 777, edit the game's own code (shared/, client/, server/, web/), or put passwords or tokens into files or into this chat.\n4. Some steps only a human can do (router, DNS, domain registrar, typing the sudo password). When you reach one, stop, tell me exactly what to click or enter, and wait for me to say \"done\".\n5. If a command fails: show me the error, say the most likely cause in one or two sentences, propose ONE fix, and wait for me. Do not try random fixes in a loop.\n6. If something looks different from what this prompt expects (not Debian or Ubuntu, ports 80 or 443 already in use, less than 1 GB free memory), stop and tell me before changing anything.\n\nFACTS\n- Repo: {{REPO}}   Branch to follow: {{BRANCH}}\n- Address players will type: {{DOMAIN}}\n- This network's static public IP: {{IP}}\n- Front end: {{FRONT}}\n- Install is one script: {{INSTALL}}\n- The game listens only on 127.0.0.1:8080. Nothing but ports 80 and 443 should ever be reachable from outside, and only if we are using Caddy.\n- The full guide is LINUXSERV/README.md in the repo. Read it first.\n\nCHECKLIST\n0. Look around, changing nothing: cat /etc/os-release; whoami; sudo -n true (do I have sudo?); df -h /; free -h; git --version; node --version (fine if missing); sudo ss -ltnp | grep -E ':(80|443|8080)\\b' (should print nothing).\n1. Get the code: git clone {{REPO}} ~/SomethingWicked (or git pull if it is already there). If the branch is not main, git checkout it.\n2. Read LINUXSERV/setup.sh and LINUXSERV/README.md. Give me a five-line summary of what the installer will change on this machine.\n3. HUMAN STEP, DNS: the A record for {{DOMAIN}} must point to {{IP}}. Check: getent hosts {{DOMAIN}} prints {{IP}}. If it does not yet, tell me and wait (it can take minutes).\n4. HUMAN STEP, router (skip if using a tunnel): forward TCP 80 and 443 to this machine's LAN address. Find it with hostname -I and give it to me. Remind me to reserve that address in the router so it never changes.\n5. Run the installer: {{INSTALL}}\n6. Check the game answers locally: curl -s http://127.0.0.1:8080/healthz  (expect JSON containing \"ok\":true).\n7. HUMAN STEP, test from outside: I will open https://{{DOMAIN}} on a phone using mobile data with Wi-Fi off. It should load the game. (Testing from this machine or from home Wi-Fi may fail even when all is well.) If it does not load: sudo journalctl -u caddy -n 40 --no-pager, and tell me what it says.\n8. Check auto-update: sudo systemctl list-timers wicked-update.timer ; then sudo bash /opt/somethingwicked/LINUXSERV/update.sh --force . It should finish without errors.\n9. Check backups: sudo systemctl start wicked-backup.service ; ls -la /var/lib/somethingwicked/backups\n10. Ask me before rebooting. If I agree: sudo reboot. After it is back: sudo bash /opt/somethingwicked/LINUXSERV/status.sh . Everything should be running without anyone touching it.\n11. Security check: sudo ss -ltnp . The game must be on 127.0.0.1:8080, not 0.0.0.0:8080. Tell me if SSH is listening, and remind me not to forward port 22 on the router. If ufw is installed, show sudo ufw status but do NOT enable it without asking me.\n\nWHEN DONE, give me this REPORT in one message I can paste to my friend:\n- OS and Node version\n- The output of: sudo bash /opt/somethingwicked/LINUXSERV/status.sh\n- The output of: sudo ss -ltnp\n- Which checklist steps passed, and any step that did not, with the exact error text\n- Anything odd you noticed";
+const $ = (id) => document.getElementById(id);
+const val = (id, d) => ($(id).value.trim() || d);
+const front = () => document.querySelector('input[name=front]:checked').value;
+
+function values() {
+  const domain = val('domain', '<DOMAIN>'), ip = val('ip', '<STATIC IP>'), repo = val('repo', '<REPO URL>'), branch = val('branch', 'main');
+  const tunnel = front() === 'tunnel';
+  const install = 'sudo bash LINUXSERV/setup.sh --domain ' + domain + (branch !== 'main' ? ' --branch ' + branch : '') + (tunnel ? ' --no-caddy' : '');
+  const fr = tunnel ? 'a Cloudflare Tunnel (no router changes; the installer is run with --no-caddy and the tunnel points at http://localhost:8080)' : 'Caddy on this machine (the installer sets it up) with ports 80 and 443 forwarded by the router';
+  return { domain, ip, repo, branch, tunnel, install, fr };
+}
+
+function fill(t, v) {
+  return t.replaceAll('{{DOMAIN}}', v.domain).replaceAll('{{IP}}', v.ip).replaceAll('{{REPO}}', v.repo).replaceAll('{{BRANCH}}', v.branch).replaceAll('{{INSTALL}}', v.install).replaceAll('{{FRONT}}', v.fr);
+}
+
+const STEPS = (v) => [
+  { id: 'look', title: 'Look around', body: 'Check this is Debian or Ubuntu, there is about 1 GB of free memory, and nothing else uses ports 80 and 443.', cmd: 'cat /etc/os-release | head -3; free -h; df -h /; sudo ss -ltnp | grep -E ":(80|443|8080)\\b" || echo "ports free"' },
+  { id: 'clone', title: 'Get the code', body: 'Downloads the game and the installer.', cmd: 'git clone ' + v.repo + ' ~/SomethingWicked' + (v.branch !== 'main' ? ' && cd ~/SomethingWicked && git checkout ' + v.branch : '') },
+  { id: 'dns', human: true, title: 'DNS: point the name at this network', body: 'At the domain registrar or DNS host, add an A record: ' + v.domain + ' to ' + v.ip + '. Then check it from here (it can take a few minutes).', cmd: 'getent hosts ' + v.domain },
+  ...(v.tunnel ? [
+    { id: 'tunnel', human: true, title: 'Cloudflare Tunnel', body: 'In the Cloudflare dashboard: Zero Trust, Networks, Tunnels, create a tunnel. Copy the install command it shows for Debian or Ubuntu and run it here. Add a public hostname ' + v.domain + ' pointing at http://localhost:8080. The domain must use Cloudflare DNS.' },
+  ] : [
+    { id: 'router', human: true, title: 'Router: forward ports 80 and 443', body: 'In the router, forward TCP 80 and TCP 443 to this machine\'s LAN address, and reserve that address so it never changes. Do not forward port 22.', cmd: 'hostname -I' },
+  ]),
+  { id: 'install', title: 'Run the installer', body: 'Installs Node, a locked-down service user, the game, the auto-update timer, the nightly backup' + (v.tunnel ? '' : ', and Caddy for HTTPS') + '. Safe to run again.', cmd: 'cd ~/SomethingWicked && ' + v.install },
+  { id: 'local', title: 'Check the game answers here', body: 'Should print JSON that contains "ok":true.', cmd: 'curl -s http://127.0.0.1:8080/healthz' },
+  { id: 'outside', human: true, title: 'Check from outside', body: 'On a phone with Wi-Fi OFF (mobile data), open https://' + v.domain + '. The game should load and offer to found a House.' },
+  { id: 'update', title: 'Check auto-update', body: 'Should list the timer, and the forced update should end without errors.', cmd: 'sudo systemctl list-timers wicked-update.timer\nsudo bash /opt/somethingwicked/LINUXSERV/update.sh --force' },
+  { id: 'backup', title: 'Check backups', body: 'Should leave a .gz file in the folder.', cmd: 'sudo systemctl start wicked-backup.service; ls -la /var/lib/somethingwicked/backups' },
+  { id: 'reboot', title: 'Reboot test', body: 'Reboot, wait two minutes, then run the status script. Everything should be running again with nobody touching it.', cmd: 'sudo reboot\n# ...two minutes later:\nsudo bash /opt/somethingwicked/LINUXSERV/status.sh' },
+  { id: 'secure', title: 'Security check', body: 'The game must be on 127.0.0.1:8080 (not 0.0.0.0). Only 80 and 443 should be forwarded on the router; never 22.', cmd: 'sudo ss -ltnp' },
+  { id: 'report', title: 'Send the report to the game owner', body: 'Paste the output of the status script and the ss command above into a message.', cmd: 'sudo bash /opt/somethingwicked/LINUXSERV/status.sh' },
+];
+
+function store(k, v) { try { if (v === undefined) return localStorage.getItem('swh-' + k); localStorage.setItem('swh-' + k, v); } catch { return null; } }
+
+function copy(text, done) {
+  const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand('copy'); done(true); } catch { done(false); } ta.remove(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => done(true), fallback); else fallback();
+}
+
+function renderSteps() {
+  const v = values(), box = $('steps');
+  box.textContent = '';
+  const steps = STEPS(v);
+  steps.forEach((s, i) => {
+    const row = document.createElement('div'); row.className = 'step';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = 'cb-' + s.id; cb.checked = store('done-' + s.id) === '1';
+    const body = document.createElement('div'); body.className = 'body';
+    const title = document.createElement('label'); title.className = 'title'; title.htmlFor = cb.id; title.style.margin = '0';
+    title.textContent = (i + 1) + '. ' + s.title;
+    if (s.human) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'a human does this'; title.append(t); }
+    const p = document.createElement('p'); p.textContent = s.body; p.style.margin = '2px 0';
+    body.append(title, p);
+    if (s.cmd) {
+      const wrap = document.createElement('div'); wrap.className = 'cmd';
+      const pre = document.createElement('pre'); pre.textContent = s.cmd;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = 'Copy';
+      b.addEventListener('click', () => copy(s.cmd, (ok) => { b.textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(() => (b.textContent = 'Copy'), 1500); }));
+      wrap.append(pre, b); body.append(wrap);
+    }
+    cb.addEventListener('change', () => { store('done-' + s.id, cb.checked ? '1' : '0'); row.classList.toggle('done', cb.checked); progress(steps); });
+    row.classList.toggle('done', cb.checked);
+    row.append(cb, body); box.append(row);
+  });
+  progress(steps);
+}
+
+function progress(steps) {
+  const n = steps.filter((s) => $('cb-' + s.id)?.checked).length;
+  $('barfill').style.width = Math.round((100 * n) / steps.length) + '%';
+  $('progress').textContent = n + ' of ' + steps.length + ' done' + (n === steps.length ? ': all finished. Send the report.' : '');
+}
+
+function refresh() {
+  const v = values();
+  $('prompt').value = fill(PROMPT_TEMPLATE, v);
+  renderSteps();
+  for (const id of ['domain', 'ip', 'repo', 'branch']) store('f-' + id, $(id).value);
+  store('f-front', front());
+}
+
+for (const id of ['domain', 'ip', 'repo', 'branch']) { const old = store('f-' + id); if (old) $(id).value = old; $(id).addEventListener('input', refresh); }
+const savedFront = store('f-front'); if (savedFront) { const r = document.querySelector('input[name=front][value=' + savedFront + ']'); if (r) r.checked = true; }
+document.querySelectorAll('input[name=front]').forEach((r) => r.addEventListener('change', refresh));
+$('copyprompt').addEventListener('click', () => copy($('prompt').value, (ok) => { $('copied').textContent = ok ? 'Copied. Paste it into the AI assistant.' : 'Could not copy: click in the box, select all, copy.'; setTimeout(() => ($('copied').textContent = ''), 4000); }));
+document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => copy(b.dataset.copy, (ok) => { b.textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(() => (b.textContent = 'Copy'), 1500); })));
+refresh();
+</script>
+</body>
+</html>

@@ -25,10 +25,10 @@ Requires Node 22.5+ (for built-in `node:sqlite` and `WebSocket`). There are no r
 |---|---|
 | Move | Drag anywhere on the world: a stick appears under your thumb. Or tap the ground. |
 | Fight | Autobattle engages monsters within sight. Tap a monster or enemy to focus it. |
-| Abilities | The arc of three buttons; the big one is Dodge (a dash with brief invulnerability). Each shows its cooldown as a draining sweep with the seconds left. Hold one to swap it (Bag, Skills). |
+| Abilities | One arc round the corner: three abilities down the edge, the big quick button (Dodge, a dash with brief invulnerability) at the bend, and potions along the bottom. Each shows its cooldown as a draining sweep with the seconds left. Hold one to swap it (Bag, Skills). |
 | Gear | Tap a piece in the Bag: a panel pins to the bottom with its stats against what you wear. Scroll and tap another to compare that one. ▲ marks upgrades. |
 | Menus | Bottom tabs open half-height sheets: Bag, Craft, House, Errands, Party, Ledger. |
-| Lairs, waystones | Walk into a lair or up to a waystone: a button appears above the thumb arc (Rouse / Travel). |
+| Lairs, waystones | Walk into a lair or up to a waystone: a button appears in the hollow of the thumb arc (Rouse / Travel). |
 | Left-handed | Menu, Thumb: Left mirrors the whole control arc. |
 | Desktop | WASD, click, 1/2/3, Space dodge, F auto, Q draught, R recall, G rouse/travel, B/C/H/E/P/L tabs, M map |
 
@@ -74,6 +74,8 @@ docker run -p 8080:8080 -v wicked-data:/data something-wicked
 Environment: `PORT`, `HOST`, `DATA_DIR`, `BOTS` (backfill target), `MAX_PLAYERS` (100), `SEASON_MINUTES` (720), `FIRST_RAID_MINUTES`, `RAID_EVERY_MINUTES` (45), `RAID_MINUTES` (10), `SEED`, `ALLOWED_ORIGINS`. Put it behind a TLS proxy (Caddy, nginx, a platform load balancer) so the page is served over HTTPS and the socket over WSS. One process is one shard; run more processes for more valleys.
 
 Health check: `GET /healthz` (tick timing, entity count, store kind).
+
+Self-hosting on a spare computer: [WINDOWSSERV/](WINDOWSSERV/README.md) for Windows (start with `Test-Local.cmd` to try the game on your PC) or [LINUXSERV/](LINUXSERV/README.md) for Debian/Ubuntu. Each has an installer, HTTPS, nightly backups and a git-driven auto-deploy with rollback.
 
 ## Publishing
 

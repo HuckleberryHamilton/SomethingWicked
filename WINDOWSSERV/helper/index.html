@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SomethingWicked server: Windows install helper</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfaf8; --ink:#1d1a22; --dim:#625b6c; --line:#ddd6e4; --card:#fff; --acc:#6b3fd1; --accink:#fff; --warn:#a85d00; --ok:#1e7b3a; --code:#f2eef7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16121c; --ink:#f2ebdf; --dim:#b9aec2; --line:#3a3046; --card:#201a29; --acc:#b88cff; --accink:#16121c; --warn:#ffb35c; --ok:#86d68f; --code:#2a2234; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width: 780px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--dim); margin-top: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+  label { display:block; font-weight:600; font-size:.9rem; margin: 10px 0 2px; }
+  input[type=text] { width:100%; padding:9px 10px; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-width:560px) { .row { grid-template-columns: 1fr; } }
+  .radio { display:flex; gap:16px; flex-wrap:wrap; margin-top:6px; }
+  .radio label { font-weight:400; display:flex; align-items:center; gap:6px; margin:0; }
+  button { font:inherit; cursor:pointer; background:var(--acc); color:var(--accink); border:0; border-radius:8px; padding:9px 14px; min-height:40px; }
+  button.ghost { background:transparent; color:var(--acc); border:1px solid var(--line); padding:4px 10px; min-height:30px; font-size:.85rem; }
+  textarea { width:100%; min-height: 280px; font: 13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; padding:10px; color:inherit; background:var(--code); border:1px solid var(--line); border-radius:8px; resize: vertical; }
+  code, pre { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.88rem; }
+  pre { background:var(--code); padding:8px 10px; border-radius:8px; overflow:auto; margin:6px 0; }
+  .step { display:flex; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .step:first-child { border-top:0; }
+  .step input { margin-top:5px; width:18px; height:18px; flex:none; accent-color: var(--acc); }
+  .step .body { flex:1; min-width:0; }
+  .step.done .title { text-decoration: line-through; color: var(--dim); }
+  .tag { font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:1px 7px; border-radius:99px; border:1px solid var(--warn); color:var(--warn); margin-left:6px; vertical-align:middle; }
+  .cmd { display:flex; gap:8px; align-items:flex-start; }
+  .cmd pre { flex:1; margin:6px 0; }
+  .bar { height:8px; background:var(--code); border-radius:99px; overflow:hidden; margin: 8px 0 2px; }
+  .bar i { display:block; height:100%; width:0; background:var(--ok); transition:width .2s; }
+  table { border-collapse:collapse; width:100%; font-size:.92rem; }
+  td, th { border-top:1px solid var(--line); text-align:left; padding:7px 8px 7px 0; vertical-align:top; }
+  .ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <h1>SomethingWicked server: Windows install helper</h1>
+  <p class="sub">For the person setting up the always-on Windows PC. About 30 to 60 minutes the first time. Do step 2 of the checklist (try it locally) before anything else.</p>
+
+  <div class="card">
+    <p><b>The idea.</b> This PC will run the game server all the time. Players open one web address on their phones. When the game's owner pushes an update to git, this PC notices within a minute, tests it, installs it and restarts the game by itself. If an update is broken it puts the old one back. There is one installer script (run from an Administrator PowerShell); everything else is checking that it worked.</p>
+    <p><b>Two ways to do it:</b> follow the checklist below yourself, or let an AI assistant do the typing while you do the human steps (DNS, router, passwords). Either way the checklist is the same.</p>
+  </div>
+
+  <h2>1. Fill in the details</h2>
+  <p class="sub">Ask the game owner if you do not have these. They go into the prompt and the commands below.</p>
+  <div class="card">
+    <div class="row">
+      <div><label for="domain">Web address players will type (no https://). Empty = same Wi-Fi only</label><input id="domain" type="text" value="play.example.com" autocomplete="off"></div>
+      <div><label for="ip">This network's static public IP (skip for Wi-Fi only)</label><input id="ip" type="text" value="203.0.113.10" autocomplete="off"></div>
+    </div>
+    <div class="row">
+      <div><label for="repo">Repo address</label><input id="repo" type="text" value="https://github.com/HuckleberryHamilton/SomethingWicked" autocomplete="off"></div>
+      <div><label for="branch">Branch to follow</label><input id="branch" type="text" value="main" autocomplete="off"></div>
+    </div>
+    <label id="frontlabel">How do players reach this machine?</label>
+    <div class="radio" role="radiogroup" aria-labelledby="frontlabel">
+      <label><input type="radio" name="front" value="caddy" checked> Router forwards ports 80 and 443 (Caddy does HTTPS)</label>
+      <label><input type="radio" name="front" value="tunnel"> Cloudflare Tunnel (no router changes)</label>
+      <label><input type="radio" name="front" value="lan"> Same Wi-Fi only (no domain)</label>
+    </div>
+  </div>
+
+  <h2>2. The AI prompt (optional)</h2>
+  <p class="sub">Open an AI assistant that can run PowerShell on this PC (Augment, Claude Code, Copilot's agent mode, and so on), start it in the repo folder, and paste this as the first message. For the install step it will need an Administrator PowerShell.</p>
+  <div class="card">
+    <textarea id="prompt" readonly aria-label="Prompt for the AI assistant"></textarea>
+    <p><button id="copyprompt" type="button">Copy the prompt</button> <span id="copied" class="ok" aria-live="polite"></span></p>
+  </div>
+
+  <h2>3. The checklist</h2>
+  <div class="bar" aria-hidden="true"><i id="barfill"></i></div>
+  <p class="sub" id="progress"></p>
+  <div class="card" id="steps"></div>
+
+  <h2>4. Day to day</h2>
+  <div class="card">
+    <p><b>Is it healthy?</b></p><div class="cmd"><pre>C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd status</pre><button class="ghost" data-copy="C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd status" type="button">Copy</button></div>
+    <p><b>Game log (live)</b></p><div class="cmd"><pre>C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd logs</pre><button class="ghost" data-copy="C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd logs" type="button">Copy</button></div>
+    <p><b>Change a setting, then restart</b></p><div class="cmd"><pre>notepad C:\SomethingWicked\wicked.env
+C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd restart</pre><button class="ghost" data-copy="notepad C:\SomethingWicked\wicked.env&#10;C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd restart" type="button">Copy</button></div>
+    <p><b>Pause everything</b> (turn back on with <code>resume</code>)</p><div class="cmd"><pre>C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd pause</pre><button class="ghost" data-copy="C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd pause" type="button">Copy</button></div>
+  </div>
+
+  <h2>5. If something is wrong</h2>
+  <div class="card">
+    <table>
+      <tr><td><b>Installer prints STOP:</b></td><td>It tells you why in that line. Send the line to the game owner. The installer is safe to run again.</td></tr>
+      <tr><td><b>"running scripts is disabled"</b></td><td>Run the installer exactly as written: it passes <code>-ExecutionPolicy Bypass</code> for that one run, so nothing system-wide is changed.</td></tr>
+      <tr><td><b>Phones cannot connect (Wi-Fi mode)</b></td><td>Windows Firewall blocked Node. Allow <code>node.exe</code> on Private networks, and make sure the Wi-Fi is set to a Private network.</td></tr>
+      <tr><td><b>No HTTPS certificate</b></td><td>The DNS record does not point here yet, or ports 80 and 443 are not reaching this PC. Some home internet providers block them: use the tunnel option.</td></tr>
+      <tr><td><b>Page loads, game says "Connecting..." forever</b></td><td>The address in <code>C:\SomethingWicked\wicked.env</code> (<code>ALLOWED_ORIGINS</code>) must be exactly <code>https://</code> plus the address players type. Fix it, then <code>wicked restart</code>.</td></tr>
+      <tr><td><b>Works on mobile data, not on home Wi-Fi</b></td><td>Normal for many routers. Test from outside.</td></tr>
+      <tr><td><b>status says ATTENTION</b></td><td>A pushed update failed its tests or would not start, so the old version was put back. Send the game owner <code>C:\SomethingWicked\state\test.log</code> and <code>build.log</code>.</td></tr>
+      <tr><td><b>Anything else</b></td><td>Run <code>wicked status</code> and send the whole output to the game owner.</td></tr>
+    </table>
+  </div>
+</main>
+
+<script>
+const PROMPT_TEMPLATE = "You are helping me install a small game server (\"SomethingWicked\") on this Windows PC. I am not an expert. You are the hands, I make the decisions.\n\nRULES\n1. Work through the checklist below in order, one step at a time. Before each step, say in one sentence what it does. After it, run the check and tell me the result in plain words. Do not skip ahead and do not batch steps.\n2. Use the scripts in the repo's WINDOWSSERV folder instead of inventing your own commands. Read a script before running it and tell me anything it will change that surprises you.\n3. Never do any of these: turn off Windows Defender or the firewall, forward Remote Desktop (3389) or SMB (445) from the router, change the PowerShell execution policy system-wide (the scripts are run with -ExecutionPolicy Bypass for that one run only), run commands from the internet that the scripts do not already run, edit the game's own code (shared, client, server, web), or put passwords or tokens into files or into this chat.\n4. Some steps only a human can do (router, DNS, domain registrar, approving the Administrator prompt). When you reach one, stop, tell me exactly what to click or enter, and wait for me to say \"done\".\n5. If a command fails: show me the error, say the most likely cause in one or two sentences, propose ONE fix, and wait for me. Do not try random fixes in a loop. The installer prints a line beginning STOP: when it gives up; show me that line.\n6. If something looks different from what this prompt expects (not Windows 10 1809 or newer, ports 80 or 443 already in use, less than 1 GB of free memory), stop and tell me before changing anything.\n\nFACTS\n- Repo: {{REPO}}   Branch to follow: {{BRANCH}}\n- Address players will type: {{DOMAIN}}   (empty means friends on the same Wi-Fi only)\n- This network's static public IP: {{IP}}\n- Front end: {{FRONT}}\n- Install is one script, run from an Administrator PowerShell in the repo folder: {{INSTALL}}\n- Everything is installed under C:\\SomethingWicked. The game listens on port 8080.\n- The full guide is WINDOWSSERV\\README.md in the repo. Read it first.\n\nCHECKLIST\n0. Look around, changing nothing: [System.Environment]::OSVersion.Version ; node --version (fine if missing) ; git --version (fine if missing) ; winget --version ; Get-NetTCPConnection -LocalPort 80,443,8080 -State Listen -ErrorAction SilentlyContinue (should print nothing) ; Get-CimInstance Win32_OperatingSystem | Select-Object FreePhysicalMemory (in KB).\n1. Get the code: git clone {{REPO}} $HOME\\SomethingWicked (or git pull if it is already there). If the branch is not main, git checkout it.\n2. Try it first: run WINDOWSSERV\\Test-Local.cmd, confirm the game loads in the browser, then stop it with Ctrl+C. Do not continue until this works.\n3. Read WINDOWSSERV\\setup.ps1 and WINDOWSSERV\\README.md. Give me a five-line summary of what the installer will change on this PC.\n4. HUMAN STEP, DNS (skip for Wi-Fi-only): the A record for {{DOMAIN}} must point to {{IP}}. Check: Resolve-DnsName {{DOMAIN}} -Type A . If it does not match yet, tell me and wait.\n5. HUMAN STEP, router (skip for Wi-Fi-only or a tunnel): give this PC a fixed LAN address, then forward TCP 80 and 443 to it. Find the PC's address with ipconfig and give it to me. Remind me never to forward 3389.\n6. Run the installer from an Administrator PowerShell: {{INSTALL}}\n7. Check the game answers here: Invoke-RestMethod http://127.0.0.1:8080/healthz   (expect ok = True).\n8. HUMAN STEP, test from outside: I will open https://{{DOMAIN}} on a phone using mobile data with Wi-Fi off (or, for Wi-Fi-only, http://<this PC's address>:8080 from a phone on the same Wi-Fi). If it does not load, check Get-ScheduledTask SomethingWicked* | Select TaskName,State and the last lines of C:\\SomethingWicked\\logs\\server.log, and tell me what you see.\n9. Check auto-update: C:\\SomethingWicked\\app\\WINDOWSSERV\\wicked.cmd update . It should finish without errors.\n10. Check backups: C:\\SomethingWicked\\app\\WINDOWSSERV\\wicked.cmd backup , then dir C:\\SomethingWicked\\backups .\n11. Ask me before rebooting. If I agree: Restart-Computer. After it is back, WITHOUT logging in first if possible, run C:\\SomethingWicked\\app\\WINDOWSSERV\\wicked.cmd status . Everything should be running without anyone touching it.\n12. Security check: Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 80,443,8080,3389,445 | Select LocalAddress,LocalPort . For the public setup the game (8080) must be on 127.0.0.1. Tell me if 3389 is listening and remind me not to forward it.\n\nWHEN DONE, give me this REPORT in one message I can paste to my friend:\n- Windows version and Node version\n- The output of: C:\\SomethingWicked\\app\\WINDOWSSERV\\wicked.cmd status\n- The output of the security check in step 12\n- Which checklist steps passed, and any step that did not, with the exact error text\n- Anything odd you noticed";
+const $ = (id) => document.getElementById(id);
+const val = (id, d) => ($(id).value.trim() || d);
+const front = () => document.querySelector('input[name=front]:checked').value;
+
+function values() {
+  const mode = front();
+  const lan = mode === 'lan', tunnel = mode === 'tunnel';
+  const domain = lan ? '' : val('domain', '<DOMAIN>'), ip = lan ? 'n/a' : val('ip', '<STATIC IP>'), repo = val('repo', '<REPO URL>'), branch = val('branch', 'main');
+  const install = 'powershell -ExecutionPolicy Bypass -File .\\WINDOWSSERV\\setup.ps1' + (domain ? ' -Domain ' + domain : '') + (branch !== 'main' ? ' -Branch ' + branch : '') + (tunnel ? ' -NoCaddy' : '') + ' -KeepAwake';
+  const fr = lan ? 'none: friends on the same Wi-Fi connect straight to this PC on port 8080' : tunnel ? 'a Cloudflare Tunnel (no router changes; the installer is run with -NoCaddy and the tunnel points at http://localhost:8080)' : 'Caddy on this PC (the installer sets it up) with ports 80 and 443 forwarded by the router';
+  return { domain, ip, repo, branch, tunnel, lan, install, fr };
+}
+
+function fill(t, v) {
+  return t.replaceAll('{{DOMAIN}}', v.domain).replaceAll('{{IP}}', v.ip).replaceAll('{{REPO}}', v.repo).replaceAll('{{BRANCH}}', v.branch).replaceAll('{{INSTALL}}', v.install).replaceAll('{{FRONT}}', v.fr);
+}
+
+const STEPS = (v) => [
+  { id: 'look', title: 'Look around', body: 'Check the Windows version, whether Node, Git and winget exist, and that nothing else uses ports 80, 443 or 8080. In PowerShell:', cmd: '[System.Environment]::OSVersion.Version; node --version; git --version; winget --version\nGet-NetTCPConnection -LocalPort 80,443,8080 -State Listen -ErrorAction SilentlyContinue' },
+  { id: 'clone', title: 'Get the code', body: 'Downloads the game and the installer. (If git is missing, install it first: winget install Git.Git, then open a new window.)', cmd: 'git clone ' + v.repo + ' $HOME\\SomethingWicked' + (v.branch !== 'main' ? '\ncd $HOME\\SomethingWicked; git checkout ' + v.branch : '') },
+  { id: 'try', title: 'Try it first', body: 'Double-click WINDOWSSERV\\Test-Local.cmd in the folder. The game should open in your browser. Allow Node through the firewall on Private networks if Windows asks. Stop it with Ctrl+C. Do not go on until this works.' },
+  ...(v.lan ? [] : [{ id: 'dns', human: true, title: 'DNS: point the name at this network', body: 'At the domain registrar or DNS host, add an A record: ' + v.domain + ' to ' + v.ip + '. Check it from here (it can take a few minutes):', cmd: 'Resolve-DnsName ' + v.domain + ' -Type A' }]),
+  ...(v.lan ? [] : v.tunnel ? [
+    { id: 'tunnel', human: true, title: 'Cloudflare Tunnel', body: 'After the installer has run (next step): in the Cloudflare dashboard, Zero Trust, Networks, Tunnels, create a tunnel, choose Windows, and run the command it shows in an Administrator PowerShell. Add a public hostname ' + v.domain + ' pointing at http://localhost:8080. The domain must use Cloudflare DNS.' },
+  ] : [
+    { id: 'router', human: true, title: 'Router: forward ports 80 and 443', body: 'First give this PC a fixed LAN address in the router (DHCP reservation). Then forward TCP 80 and TCP 443 to it. Never forward 3389 (Remote Desktop). Find this PC\'s address with:', cmd: 'ipconfig' },
+  ]),
+  { id: 'install', title: 'Run the installer (Administrator)', body: 'Right-click the Start button, choose Terminal (Admin) or Windows PowerShell (Admin), then run this in the repo folder. It installs what is missing, sets up the background tasks' + (v.lan || v.tunnel ? '' : ', Caddy for HTTPS') + ' and checks the game answers. Safe to run again.', cmd: 'cd $HOME\\SomethingWicked\n' + v.install },
+  { id: 'local', title: 'Check the game answers here', body: 'Should show ok = True.', cmd: 'Invoke-RestMethod http://127.0.0.1:8080/healthz' },
+  { id: 'outside', human: true, title: 'Check from outside', body: v.lan ? 'On a phone on the same Wi-Fi open http://<this PC\'s address>:8080 (the address from ipconfig). The game should load and offer to found a House.' : 'On a phone with Wi-Fi OFF (mobile data), open https://' + v.domain + '. The game should load and offer to found a House.' },
+  { id: 'update', title: 'Check auto-update', body: 'Forces an update check. It should finish without errors.', cmd: 'C:\\SomethingWicked\\app\\WINDOWSSERV\\wicked.cmd update' },
+  { id: 'backup', title: 'Check backups', body: 'Should leave a .gz file in the folder.', cmd: 'C:\\SomethingWicked\\app\\WINDOWSSERV\\wicked.cmd backup\ndir C:\\SomethingWicked\\backups' },
+  { id: 'reboot', title: 'Reboot test', body: 'Restart the PC, wait two minutes WITHOUT logging in if you can, then log in and run the status command. Everything should be running again with nobody touching it.', cmd: 'Restart-Computer\n# ...two minutes later:\nC:\\SomethingWicked\\app\\WINDOWSSERV\\wicked.cmd status' },
+  { id: 'secure', title: 'Security check', body: 'For a public setup the game (8080) must be on 127.0.0.1. Never forward 3389 or 445 on the router.', cmd: 'Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 80,443,8080,3389,445 | Select-Object LocalAddress,LocalPort' },
+  { id: 'report', title: 'Send the report to the game owner', body: 'Paste the output of the status command and the security check into a message.', cmd: 'C:\\SomethingWicked\\app\\WINDOWSSERV\\wicked.cmd status' },
+];
+
+function store(k, v) { try { if (v === undefined) return localStorage.getItem('swh-' + k); localStorage.setItem('swh-' + k, v); } catch { return null; } }
+
+function copy(text, done) {
+  const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand('copy'); done(true); } catch { done(false); } ta.remove(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => done(true), fallback); else fallback();
+}
+
+function renderSteps() {
+  const v = values(), box = $('steps');
+  box.textContent = '';
+  const steps = STEPS(v);
+  steps.forEach((s, i) => {
+    const row = document.createElement('div'); row.className = 'step';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = 'cb-' + s.id; cb.checked = store('done-' + s.id) === '1';
+    const body = document.createElement('div'); body.className = 'body';
+    const title = document.createElement('label'); title.className = 'title'; title.htmlFor = cb.id; title.style.margin = '0';
+    title.textContent = (i + 1) + '. ' + s.title;
+    if (s.human) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'a human does this'; title.append(t); }
+    const p = document.createElement('p'); p.textContent = s.body; p.style.margin = '2px 0';
+    body.append(title, p);
+    if (s.cmd) {
+      const wrap = document.createElement('div'); wrap.className = 'cmd';
+      const pre = document.createElement('pre'); pre.textContent = s.cmd;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = 'Copy';
+      b.addEventListener('click', () => copy(s.cmd, (ok) => { b.textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(() => (b.textContent = 'Copy'), 1500); }));
+      wrap.append(pre, b); body.append(wrap);
+    }
+    cb.addEventListener('change', () => { store('done-' + s.id, cb.checked ? '1' : '0'); row.classList.toggle('done', cb.checked); progress(steps); });
+    row.classList.toggle('done', cb.checked);
+    row.append(cb, body); box.append(row);
+  });
+  progress(steps);
+}
+
+function progress(steps) {
+  const n = steps.filter((s) => $('cb-' + s.id)?.checked).length;
+  $('barfill').style.width = Math.round((100 * n) / steps.length) + '%';
+  $('progress').textContent = n + ' of ' + steps.length + ' done' + (n === steps.length ? ': all finished. Send the report.' : '');
+}
+
+function refresh() {
+  const v = values();
+  $('prompt').value = fill(PROMPT_TEMPLATE, v);
+  renderSteps();
+  for (const id of ['domain', 'ip', 'repo', 'branch']) store('f-' + id, $(id).value);
+  store('f-front', front());
+}
+
+for (const id of ['domain', 'ip', 'repo', 'branch']) { const old = store('f-' + id); if (old) $(id).value = old; $(id).addEventListener('input', refresh); }
+const savedFront = store('f-front'); if (savedFront) { const r = document.querySelector('input[name=front][value=' + savedFront + ']'); if (r) r.checked = true; }
+document.querySelectorAll('input[name=front]').forEach((r) => r.addEventListener('change', refresh));
+$('copyprompt').addEventListener('click', () => copy($('prompt').value, (ok) => { $('copied').textContent = ok ? 'Copied. Paste it into the AI assistant.' : 'Could not copy: click in the box, select all, copy.'; setTimeout(() => ($('copied').textContent = ''), 4000); }));
+document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => copy(b.dataset.copy, (ok) => { b.textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(() => (b.textContent = 'Copy'), 1500); })));
+refresh();
+</script>
+</body>
+</html>

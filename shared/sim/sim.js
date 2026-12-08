@@ -232,7 +232,7 @@ export class Sim {
       maxHp: 1,
       shield: 0, shieldT: 0,
       power: 0, armor: 0, crit: 0, speed: MOVE_SPEED, range: 7, kind: 'ranged', atkInterval: 1,
-      atkCd: 0, cds: [0, 0, 0], dodgeCd: 0, dashT: 0, dashVx: 0, dashVz: 0, iframes: 0, rootT: 0,
+      atkCd: 0, cds: [0, 0, 0], spare: {}, dodgeCd: 0, dashT: 0, dashVx: 0, dashVz: 0, iframes: 0, rootT: 0,
       ap: AP_MAX, maxAp: AP_MAX, affinity: affinityFor(house.faction, st?.affinity), beguileT: 0, empowerUntil: 0, empowerDmg: 0, empowerHaste: 0,
       draughtCd: 0, hot: null, dots: [],
       boons: st?.boons ? boonsFor(house.faction, st.boons) : {},
@@ -248,6 +248,7 @@ export class Sim {
       target: null, manual: false, approach: null, moveTo: null, manualT: -9,
       aggressors: {}, dmgLog: {}, recentKills: [], recentPk: [],
       autoOn: st?.autoOn ?? true,
+      gatherOn: st?.gatherOn ?? false, gatherSkip: new Map(), gatherSeek: null,
       lastAct: this.time, idle: false,
       input: { mx: 0, mz: 0 },
       gatherId: null, gatherT: 0, recallT: 0,
@@ -287,7 +288,7 @@ export class Sim {
       pendingBoons: p.pendingBoons + (p.boonOffer ? 0 : 0), equip: p.equip, bag: p.bag,
       ledger: { ...p.ledger, born: p.ledger.born - this.time },
       // an heir saved below ground wakes at the delve's mouth
-      x: p.inst && p.instFrom ? p.instFrom.x : p.x, z: p.inst && p.instFrom ? p.instFrom.z : p.z, wounded: p.wounded, autoOn: p.autoOn, season: this.season.n,
+      x: p.inst && p.instFrom ? p.instFrom.x : p.x, z: p.inst && p.instFrom ? p.instFrom.z : p.z, wounded: p.wounded, autoOn: p.autoOn, gatherOn: p.gatherOn, season: this.season.n,
       quests: p.quests, wg: WORLD_GEN, affinity: p.affinity || null,
     };
   }
@@ -316,6 +317,7 @@ export class Sim {
     const np = this.spawnHeir(house, { human: p.human, bot: p.bot });
     np.brain = p.brain;
     np.autoOn = p.autoOn;
+    np.gatherOn = p.gatherOn;
     if (p.human) this.emit({ e: 'newheir', to: p.id, id: np.id, name: np.name });
     return np;
   }
@@ -349,7 +351,7 @@ export class Sim {
   // ── input & commands ─────────────────────────────────────────────
   /**
    * @param {any} p
-   * @param {{mx?:number, mz?:number, to?:[number,number]|null, tgt?:any, cast?:number, dodge?:boolean, act?:boolean}} inp
+   * @param {{mx?:number, mz?:number, to?:[number,number]|null, tgt?:any, cast?:number, key?:string, dodge?:boolean, act?:boolean}} inp
    */
   setInput(p, inp) {
     if (!p || p.dead) return;
@@ -372,6 +374,7 @@ export class Sim {
       p.lastAct = this.time;
     }
     if (typeof inp.cast === 'number') { combat.cast(this, p, inp.cast | 0); p.lastAct = this.time; }
+    if (typeof inp.key === 'string') { combat.castKey(this, p, inp.key); p.lastAct = this.time; }
     if (inp.dodge) { combat.dodge(this, p); p.lastAct = this.time; }
   }
 
@@ -384,6 +387,7 @@ export class Sim {
     switch (cmd.c) {
       case 'raise': return p.dead ? { ok: true, p: this.raiseHeir(p) } : { ok: false };
       case 'auto': p.autoOn = !!cmd.on; if (!p.autoOn && !p.manual) p.target = null; res = { ok: true }; break;
+      case 'autogather': p.gatherOn = !!cmd.on; if (!p.gatherOn) { p.gatherId = null; p.gatherSeek = null; } res = { ok: true }; break;
       case 'gather': res = eco.startGather(this, p, cmd.id); break;
       case 'recall': res = this.startRecall(p); break;
       case 'travel': res = this.startTravel(p, cmd.id | 0); break;
@@ -591,6 +595,7 @@ export class Sim {
     if (p.beguileT > 0) p.beguileT -= DT;
     combat.tickAp(this, p);
     for (let i = 0; i < 3; i++) p.cds[i] = Math.max(0, p.cds[i] - DT);
+    for (const k in p.spare) if ((p.spare[k] -= DT) <= 0) delete p.spare[k];
     if (p.shieldT > 0) { p.shieldT -= DT; if (p.shieldT <= 0) p.shield = 0; }
     if (p.wounded > 0) { p.wounded -= DT; if (p.wounded <= 0) { combat.recalc(this, p); this.toast(p, 'Your wounds have healed'); } }
     if (p.invite && p.invite.until < t) p.invite = null;

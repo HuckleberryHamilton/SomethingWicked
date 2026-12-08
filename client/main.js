@@ -8,13 +8,15 @@ import { Tutorial } from './ui/tutorial.js';
 import { Sheets } from './ui/sheets.js';
 import { Chat } from './ui/chat.js';
 import { Input } from './input.js';
+import { Radial } from './ui/radial.js';
 import { LocalTransport } from './net/local.js';
 import { SocketTransport } from './net/socket.js';
+import { watchForUpdate } from './net/update.js';
 import { cleanPlayer } from '../shared/player.js';
 import { buildWorld } from '../shared/world.js';
 import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
 import { QUALITY, ITEMS, RESOURCES, DECOR, itemName, gearStats } from '../shared/data/items.js';
-import { ABILITIES } from '../shared/data/progression.js';
+import { ABILITIES, ABILITY_BY_KEY } from '../shared/data/progression.js';
 import { gearScore, esc, DECOR_ICON } from './ui/hud.js';
 import { deathRuling } from '../shared/zones.js';
 import { store, loadSettings } from './store.js';
@@ -45,6 +47,7 @@ class App {
     this.founding = false;
     this.perf = { ema: 0, slowFor: 0, fastFor: 0 };
     this.sheets = new Sheets(this);
+    this.radial = new Radial();
     this.chat = new Chat(this);
     this.tut = new Tutorial();
     this.applySettings();
@@ -54,6 +57,7 @@ class App {
     const params = new URLSearchParams(location.search);
     let url = params.get('server');
     if (!url && !params.has('offline')) url = await probeServer();
+    if (url) watchForUpdate(serverBuild);
     this.wireButtons();
     registerSW();
     const boot = (show) => $('boot').classList.toggle('gone', !show);
@@ -184,6 +188,7 @@ class App {
       this.scene.shadowEvery = this.settings.fps >= 60 ? 2 : 1;
       this.scene.r.wind = this.settings.wind === false ? 0 : 1;
       this.hud = new Hud(this.scene, this.settings);
+      this.hud.quick = store.get('quick.' + this.player) || 'dodge';
       this.input = new Input($('gl'), $('stick'));
       this.input.onTap = (x, y) => this.onTap(x, y);
       this.input.onTouchWorld = () => { unlockAudio(); $('ctx').hidden = true; };
@@ -215,6 +220,7 @@ class App {
     if (this.lastLevel != null && s.me.l > this.lastLevel && !s.me.dead) this.onLevel(s.me.l, this.lastLevel);
     this.lastLevel = s.me.l;
     if (this.inv) { this.hud.update(s, this.inv); this.tut.update(s, this.inv); }
+    if (s.me.dead) this.radial.close(); else this.radial.update();
     if (this.sheets.tab) this.sheets.refresh();
     // invite banner
     this.inviteBanner(s.me.inv);
@@ -440,7 +446,7 @@ class App {
     else if (k === 'g') this.ctxAction();
     else if (k === 'e') this.sheets.toggle('quests');
     else if (k === 'enter' || k === 't') { this.chat.toggle(true); }
-    else if (k === 'escape') { this.sheets.close(); if (!['death', 'founding', 'login', 'replaced'].includes(this.sheets.modalOpen)) this.sheets.closeModal(); }
+    else if (k === 'escape') { this.radial.close(); this.sheets.close(); if (!['death', 'founding', 'login', 'replaced'].includes(this.sheets.modalOpen)) this.sheets.closeModal(); }
     else {
       const tabs = { b: 'bag', c: 'craft', h: 'house', p: 'party', l: 'ledger', e: 'quests' };
       if (tabs[k]) this.sheets.toggle(tabs[k]);
@@ -462,10 +468,10 @@ class App {
       for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(hold));
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     });
-    $('btn-dodge').addEventListener('pointerdown', (e) => { e.preventDefault(); unlockAudio(); this.send({ t: 'in', dodge: true, act: 1 }); });
-    tap('btn-auto', () => { const on = !this.snap?.me.auto; this.cmd({ c: 'auto', on }); this.hud?.toast(on ? 'Autobattle on: you engage monsters in sight and answer attackers' : 'Autobattle off: tap foes to fight', 'info'); });
+    this.wireQuick($('btn-dodge'));
+    tap('btn-auto', () => { const on = !this.snap?.me.auto; this.cmd({ c: 'auto', on }); this.hud?.toast(on ? 'Auto attack on: you engage monsters in sight and answer attackers' : 'Auto attack off: tap foes to fight', 'info'); });
+    tap('btn-gather', () => { const on = !this.snap?.me.ag; this.cmd({ c: 'autogather', on }); this.hud?.toast(on ? 'Auto gather on: you seek out resources nearby' : 'Auto gather off', 'info'); });
     tap('btn-draught', () => this.cmd({ c: 'use' }));
-    tap('btn-recall', () => this.cmd({ c: 'recall' }));
     tap('btn-boon', () => this.sheets.boons(this.snap?.me.bo));
     tap('btn-aff', () => this.sheets.affinity());
     tap('btn-ctx', () => this.ctxAction());
@@ -474,6 +480,83 @@ class App {
     tap('minimap', () => this.sheets.map());
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
+  }
+
+  /**
+   * The quick button. A tap does its action (the dash, until you change it).
+   * Held while ready it fans out everything not on your bar; held while it is
+   * cooling down it lets you choose what the tap does.
+   */
+  wireQuick(b) {
+    /** @type {any} */ let timer = 0;
+    let armed = false;
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); unlockAudio();
+      armed = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        armed = false;
+        if (!this.snap || this.snap.me.dead) return;
+        if (this.quickCooling()) this.chooseQuick(b);
+        else if (!this.spareChoices().length) this.hud?.toast('Nothing else to use yet', 'info');
+        else this.radial.open(b, 'Use', () => this.spareChoices(), (k) => this.useQuick(k));
+      }, 350);
+    });
+    // on release, so a hold never spends the action first
+    b.addEventListener('pointerup', (e) => {
+      clearTimeout(timer);
+      if (!armed) return;
+      armed = false;
+      const r = b.getBoundingClientRect();
+      if (Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width) this.useQuick(this.quickKey());
+    });
+    b.addEventListener('pointercancel', () => { clearTimeout(timer); armed = false; });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** The tap action as it stands: a slotted or lost ability falls back to the dash. */
+  quickKey() {
+    const q = this.hud?.quick;
+    return this.snap?.me.sp?.some((x) => x[0] === q) ? q : 'dodge';
+  }
+
+  quickCooling() {
+    const me = this.snap.me, k = this.quickKey();
+    return k === 'dodge' ? me.dg > 0 : me.sp.find((x) => x[0] === k)[1] > 0;
+  }
+
+  useQuick(k) {
+    if (k === 'dodge') this.send({ t: 'in', dodge: true, act: 1 });
+    else if (k === 'home') this.cmd({ c: 'recall' });
+    else this.send({ t: 'in', key: k, act: 1 });
+  }
+
+  /** The dash and every unslotted ability, with timers and costs. */
+  quickChoices() {
+    const me = this.snap?.me;
+    if (!me) return [];
+    return [
+      { key: 'dodge', name: 'Dash', icon: 'dodge', cd: Math.max(0, me.dg) },
+      ...me.sp.map(([key, cd, , ap]) => ({ key, name: ABILITY_BY_KEY[key].name, icon: ABILITY_BY_KEY[key].icon, cd, ap, poor: me.ap < ap })),
+    ];
+  }
+
+  /** The radial: everything the tap does not already do, and the way home. */
+  spareChoices() {
+    const cur = this.quickKey();
+    const list = this.quickChoices().filter((c) => c.key !== cur);
+    if (this.snap?.me.rel > 0) list.push({ key: 'home', name: 'Home', icon: 'recall' });
+    return list;
+  }
+
+  chooseQuick(b) {
+    if (this.quickChoices().length < 2) { this.hud?.toast('No spare abilities to put here yet', 'info'); return; }
+    // timers are dropped here: choosing is not using
+    this.radial.open(b, 'Set the quick button', () => this.quickChoices().map((c) => ({ ...c, cd: 0, poor: false, on: c.key === this.quickKey() })), (k) => {
+      this.hud.quick = k;
+      store.set('quick.' + this.player, k);
+      this.hud.toast(`Quick button: ${k === 'dodge' ? 'Dash' : ABILITY_BY_KEY[k].name}`, 'good');
+    });
   }
 
   /** The contextual button: rouse the lair you stand in, or travel from a waystone. */
@@ -568,6 +651,9 @@ class App {
   }
 }
 
+/** Build id the shard reported when we probed it (null on static hosting). */
+let serverBuild = null;
+
 /** Is there a shard server on this origin? (Absent on static hosting.) */
 async function probeServer() {
   if (location.protocol === 'file:') return null;
@@ -579,6 +665,7 @@ async function probeServer() {
     if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) return null;
     const info = await r.json();
     if (info?.mode !== 'server') return null;
+    serverBuild = typeof info.build === 'string' ? info.build : null;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${location.host}${info.ws || '/ws'}`;
   } catch {

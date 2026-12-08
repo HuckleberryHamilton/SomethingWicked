@@ -91,15 +91,15 @@
   <div id="stick" aria-hidden="true"><div class="knob"></div></div>
 
   <header id="top">
+    <div class="vialbox hp" title="Health"><canvas id="vial-hp" class="vial" aria-label="Health"></canvas><small>HP</small></div>
     <button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-menu"/></svg></button>
     <div id="heir">
-      <div class="vialbox hp" title="Health"><canvas id="vial-hp" class="vial" aria-label="Health"></canvas><small>HP</small></div>
       <div class="heir-mid">
-        <div class="row"><span id="heir-lvl" class="lvl" aria-label="Level"><svg viewBox="0 0 36 36" class="ring"><circle cx="18" cy="18" r="15.5" class="rb"/><circle cx="18" cy="18" r="15.5" class="rf" id="xp-ring"/></svg><b id="heir-lvl-n">1</b></span><div class="nm"><b id="heir-name">—</b><span id="heir-aff" class="aff"></span></div></div>
+        <div class="row"><span id="heir-lvl" class="lvl" aria-label="Level"><svg viewBox="0 0 36 36" class="ring"><circle cx="18" cy="18" r="15.5" class="rb"/><circle cx="18" cy="18" r="15.5" class="rf" id="xp-ring"/></svg><b id="heir-lvl-n">1</b></span><div class="nm"><b id="heir-name">—</b><span id="heir-house" class="house"></span><span id="heir-aff" class="aff"></span></div></div>
         <div id="buffs" aria-label="Effects"></div>
       </div>
-      <div class="vialbox ap" title="AP: abilities spend it"><canvas id="vial-ap" class="vial" aria-label="AP"></canvas><small>AP</small></div>
     </div>
+    <div class="vialbox ap" title="AP: abilities spend it"><canvas id="vial-ap" class="vial" aria-label="AP"></canvas><small>AP</small></div>
     <button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button>
   </header>
   <div id="target" hidden><div class="tn"><b id="tgt-name"></b><em id="tgt-lvl"></em></div><div class="tbar"><i id="tgt-fill"></i></div><div id="tgt-tags"></div></div>
@@ -128,13 +128,18 @@
     <button class="ab ab0" data-ab="0" aria-label="Ability 1"><svg><use href="#i-fire"/></svg><span class="cd"></span><span class="apc"></span></button>
     <button class="ab ab1" data-ab="1" aria-label="Ability 2"><svg><use href="#i-snare"/></svg><span class="cd"></span><span class="apc"></span></button>
     <button class="ab ab2" data-ab="2" aria-label="Ability 3"><svg><use href="#i-shield"/></svg><span class="cd"></span><span class="apc"></span></button>
-    <button class="ab dodge" id="btn-dodge" aria-label="Dodge"><svg><use href="#i-dodge"/></svg><span class="cd"></span></button>
-    <button class="mini" id="btn-auto" aria-label="Toggle autobattle"><svg><use href="#i-auto"/></svg><small>Auto</small></button>
-    <button class="mini" id="btn-draught" aria-label="Drink a healing draught"><svg><use href="#i-flask"/></svg><small id="draught-n">0</small></button>
-    <button class="mini" id="btn-recall" aria-label="Recall to the hearth"><svg><use href="#i-recall"/></svg><small>Home</small></button>
+    <button class="ab dodge" id="btn-dodge" aria-label="Dash. Hold for more"><svg><use href="#i-dodge"/></svg><span class="cd"></span><span class="apc"></span></button>
+    <button class="pot pot0" id="btn-draught" aria-label="Drink a healing draught"><svg><use href="#i-flask"/></svg><span class="cd"></span><small id="draught-n">0</small></button>
+    <button class="pot pot1 empty" aria-label="Empty potion slot" disabled><svg><use href="#i-flask"/></svg></button>
+    <button class="pot pot2 empty" aria-label="Empty potion slot" disabled><svg><use href="#i-flask"/></svg></button>
     <button class="boon-ready" id="btn-boon" hidden>Boon ready</button>
     <button class="boon-ready aff-ready" id="btn-aff" hidden>Choose your calling</button>
     <button class="ctx-act" id="btn-ctx" hidden></button>
+  </div>
+
+  <div id="toggles">
+    <button class="mini" id="btn-auto" aria-label="Toggle auto attack"><svg><use href="#i-auto"/></svg><small>Attack</small></button>
+    <button class="mini" id="btn-gather" aria-label="Toggle auto gather"><svg><use href="#i-herb"/></svg><small>Gather</small></button>
   </div>
 
   <nav id="tabs">

@@ -1,0 +1,9 @@
+[Unit]
+Description=SomethingWicked: pull, test, build and restart if the branch moved
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash /opt/somethingwicked/LINUXSERV/update.sh
+TimeoutStartSec=600

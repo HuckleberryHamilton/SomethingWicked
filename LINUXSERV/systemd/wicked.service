@@ -1,0 +1,28 @@
+[Unit]
+Description=SomethingWicked game server (one shard)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wicked
+Group=wicked
+WorkingDirectory=/opt/somethingwicked
+EnvironmentFile=/etc/somethingwicked/wicked.env
+Environment=NODE_ENV=production NODE_NO_WARNINGS=1 STATIC=dist
+ExecStart=/usr/bin/env node server/index.js --dist
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+# The game only reads its own files and writes saves. Nothing else.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/somethingwicked
+
+[Install]
+WantedBy=multi-user.target

@@ -134,8 +134,30 @@ export function startGather(sim, p, id) {
   return { ok: true };
 }
 
+/** How far an auto-gatherer looks for its next node (metres). */
+const SEEK = 20;
+
+/** The closest ready node an auto-gatherer has not given up on. */
+function nearestNode(sim, p) {
+  const cx = Math.floor(p.x / 8), cz = Math.floor(p.z / 8), reach = Math.ceil(SEEK / 8);
+  let best = null, bd = SEEK;
+  for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) {
+    for (const nd of sim.nodeGrid.get(sim.grid.key(cx + i, cz + j)) || []) {
+      const d = dist(nd, p);
+      if (nd.ready && d < bd && !(p.gatherSkip.get(nd.id) > sim.time)) { best = nd; bd = d; }
+    }
+  }
+  return best;
+}
+
 export function tickGather(sim, p) {
   let n = p.gatherId != null ? sim.nodes[p.gatherId] : null;
+  // Gather turned on: go and find the next node once your hands are off. It
+  // runs on through idleness, so an heir can be left to work.
+  if (!n && p.gatherOn && p.target == null && !p.moveTo && !p.inst && p.recallT <= 0 && sim.time - p.manualT > 1.2 && sim.tickN % 10 === p.id % 10) {
+    n = nearestNode(sim, p);
+    if (n) p.gatherId = n.id;
+  }
   // Auto-gather: standing still next to a node with nothing to fight.
   if (!n && !p.moving && p.target == null && sim.tickN % 10 === p.id % 10) {
     const cx = Math.floor(p.x / 8), cz = Math.floor(p.z / 8);
@@ -149,9 +171,18 @@ export function tickGather(sim, p) {
   if (d > 1.6) {
     if (p.target == null && !p.moveTo && Math.hypot(p.input.mx, p.input.mz) < 0.15) p.approach = { x: n.x, z: n.z, stop: 1.2 };
     // movement happens next tick via approach
-    if (p.approach) {
+    if (p.approach && p.rootT <= 0 && p.dashT <= 0 && p.recallT <= 0) {
       const vx = n.x - p.x, vz = n.z - p.z, dd = Math.hypot(vx, vz);
-      p.x += (vx / dd) * p.speed * DT; p.z += (vz / dd) * p.speed * DT; p.rot = Math.atan2(vx, vz); p.moving = true;
+      const ox = p.x, oz = p.z, step = p.speed * sim.wade(p) * DT;
+      p.x += (vx / dd) * step; p.z += (vz / dd) * step; p.rot = Math.atan2(vx, vz); p.moving = true;
+      sim.clampPlayer(p, ox, oz);
+      // no closer for three seconds (a rock, a ward): leave it for a while
+      const S = p.gatherSeek;
+      if (!S || S.id !== n.id || d < S.best - 0.3 || sim.time - S.seen > 0.5) p.gatherSeek = { id: n.id, best: d, since: sim.time, seen: sim.time };
+      else {
+        S.seen = sim.time;
+        if (p.gatherOn && sim.time - S.since > 3) { p.gatherSkip.set(n.id, sim.time + 60); p.gatherId = null; p.gatherSeek = null; }
+      }
     }
     p.gatherT = 0;
     return;

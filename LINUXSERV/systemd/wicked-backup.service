@@ -1,0 +1,9 @@
+[Unit]
+Description=SomethingWicked: back up the saves
+
+[Service]
+Type=oneshot
+User=wicked
+Group=wicked
+EnvironmentFile=/etc/somethingwicked/wicked.env
+ExecStart=/usr/bin/env bash /opt/somethingwicked/LINUXSERV/backup.sh

@@ -74,7 +74,7 @@ svg { width: 22px; height: 22px; display: block; }
 #tracker span { color: var(--dim); font-weight: 700; }
 #tracker .done { border-left-color: var(--good); opacity: .7; }
 #lairbar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabh) + var(--sab) + 236px); background: rgba(60, 14, 10, .88); border: 1px solid #ff6a4a; color: #ffd9cc; border-radius: 12px; padding: 5px 12px; font: 700 13px var(--ui); white-space: nowrap; pointer-events: none; z-index: 2; }
-.ctx-act { right: 0; bottom: 224px; background: color-mix(in srgb, var(--acc) 35%, var(--panel2)); border: 1px solid var(--acc); color: var(--ink); font-weight: 800; border-radius: 20px; padding: 8px 14px; min-height: 42px; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
+.ctx-act { right: 74px; bottom: 214px; background: color-mix(in srgb, var(--acc) 35%, var(--panel2)); border: 1px solid var(--acc); color: var(--ink); font-weight: 800; border-radius: 20px; padding: 8px 14px; min-height: 42px; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
 .ctx-act.dim { opacity: .65; border-color: var(--line); background: var(--panel); }
 #zone.hl { border-left-color: #6fd3b0; }
 .lbl.mon.elite b { color: #ffb45a; font: 700 13px var(--display); } .lbl.mon.elite .hb { width: 70px; }
@@ -132,7 +132,7 @@ svg { width: 22px; height: 22px; display: block; }
 #stick .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255,255,255,.28); border: 2px solid rgba(255,255,255,.45); }
 
 /* ── thumb arc (bottom right; mirrored for left hands) ── */
-#controls { position: absolute; right: calc(var(--sar) + 6px); bottom: calc(var(--tabh) + var(--sab) + 8px); width: 236px; height: 214px; pointer-events: none; }
+#controls { position: absolute; right: calc(var(--sar) + 6px); bottom: calc(var(--tabh) + var(--sab) + 8px); width: 210px; height: 266px; pointer-events: none; }
 #controls > * { pointer-events: auto; position: absolute; }
 .ab { width: 62px; height: 62px; border-radius: 50%; background: var(--panel2); border: 2px solid var(--acc); display: grid; place-items: center; color: var(--ink); box-shadow: 0 3px 10px rgba(0,0,0,.4); overflow: hidden; }
 .ab svg { width: 28px; height: 28px; position: relative; z-index: 1; }
@@ -144,15 +144,22 @@ svg { width: 22px; height: 22px; display: block; }
 .ab.cooling svg { opacity: .55; }
 .ab.dodge .cd::before { background: conic-gradient(var(--acc2) calc((1 - var(--p, 0)) * 1turn), transparent 0); }
 .ab:active { transform: scale(.94); }
-.ab.dodge { width: 78px; height: 78px; right: 6px; bottom: 6px; border-color: var(--acc2); }
+.ab.dodge { width: 78px; height: 78px; right: 125px; bottom: 66px; border-color: var(--acc2); touch-action: none; }
 .ab.dodge svg { width: 34px; height: 34px; }
-.ab0 { right: 98px; bottom: 10px; } .ab1 { right: 80px; bottom: 84px; } .ab2 { right: 16px; bottom: 102px; }
-.mini { width: 50px; height: 50px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; align-content: center; gap: 0; }
-.mini svg { width: 20px; height: 20px; } .mini small { font-size: 10.5px; font-weight: 700; color: var(--dim); }
-#btn-auto { right: 170px; bottom: 16px; } #btn-auto.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 28%, var(--panel)); } #btn-auto.on small { color: var(--ink); }
-#btn-draught { right: 162px; bottom: 76px; } #btn-recall { right: 128px; bottom: 140px; }
-#btn-recall.hide { visibility: hidden; }
-.boon-ready { right: 6px; bottom: 170px; background: var(--xp); color: #2a1e08; font-weight: 800; border-radius: 22px; padding: 10px 16px; min-height: 44px; box-shadow: 0 0 0 0 rgba(232,195,90,.7); animation: glow 1.6s infinite; }
+/* the arc runs down the edge and curves in to the quick button */
+.ab0 { right: 62px; bottom: 95px; } .ab1 { right: 18px; bottom: 143px; } .ab2 { right: 3px; bottom: 204px; }
+/* potions: a row along the bottom */
+.pot { width: 50px; height: 50px; bottom: 0; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; }
+.pot svg { width: 24px; height: 24px; }
+.pot small { position: absolute; right: 5px; bottom: 2px; z-index: 2; font: 800 12px var(--ui); color: var(--ink); text-shadow: 0 1px 2px #000; }
+.pot .cd { position: absolute; inset: 0; background: conic-gradient(transparent calc((1 - var(--p, 0)) * 1turn), rgba(8,6,12,.8) 0); pointer-events: none; }
+.pot.empty { border-style: dashed; opacity: .45; cursor: default; }
+.pot0 { right: 112px; } .pot1 { right: 56px; } .pot2 { right: 0; }
+#toggles { position: absolute; left: calc(var(--sal) + 48px); bottom: calc(var(--tabh) + var(--sab) + 8px); display: flex; gap: 6px; }
+.mini { width: 46px; height: 46px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; align-content: center; gap: 0; }
+.mini svg { width: 19px; height: 19px; } .mini small { font-size: 10px; font-weight: 700; color: var(--dim); }
+#toggles .on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 28%, var(--panel)); } #toggles .on small { color: var(--ink); }
+.boon-ready { right: 74px; bottom: 262px; background: var(--xp); color: #2a1e08; font-weight: 800; border-radius: 22px; padding: 10px 16px; min-height: 44px; box-shadow: 0 0 0 0 rgba(232,195,90,.7); animation: glow 1.6s infinite; }
 @keyframes glow { 70% { box-shadow: 0 0 0 12px rgba(232,195,90,0); } }
 body.lefty #controls { right: auto; left: calc(var(--sal) + 6px); transform: scaleX(-1); }
 body.lefty #controls > * { transform: scaleX(-1); }
@@ -367,6 +374,12 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 2
 #coach { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--sat) + 300px); width: min(70vw, 340px); background: rgba(34, 27, 42, .94); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 14px; line-height: 1.3; text-align: center; pointer-events: auto; animation: coachin .35s ease-out; }
 @keyframes coachin { from { opacity: 0; transform: translate(-50%, -6px); } }
 
+/* update banner: shown when the server has been redeployed since this page loaded */
+#update-banner { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); top: calc(var(--sat) + 8px); width: min(92vw, 420px); display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px solid rgba(255, 179, 92, .6); border-radius: 12px; padding: 8px 10px 8px 14px; font-size: 15px; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+#update-banner span { flex: 1; }
+#update-banner button { font: inherit; color: var(--ink); background: var(--acc); border: 0; border-radius: 9px; padding: 6px 12px; min-height: 36px; touch-action: manipulation; }
+#update-banner button.later { background: transparent; color: var(--dim); }
+
 /* delve mouths and the delve banner */
 .lbl.delve b { font: 700 13px var(--display); color: #e8dcff; background: rgba(30, 18, 44, .7); border: 1px solid rgba(201, 166, 255, .45); border-radius: 8px; padding: 2px 8px; }
 .lbl.delve small { font: 700 10.5px var(--ui); color: #cbbfe0; text-shadow: 0 1px 2px #000; }
@@ -452,8 +465,8 @@ body.hunter { --ap: #ffb052; --ap2: #b85f12; } body.witch { --ap: #9c7bff; --ap2
 .ab .apc { position: absolute; bottom: 3px; right: 50%; transform: translateX(50%); z-index: 3; font: 800 9.5px/1 var(--ui); padding: 1px 4px; border-radius: 6px; background: rgba(10, 8, 16, .75); color: var(--ap); pointer-events: none; }
 .ab.noap { filter: saturate(.35) brightness(.75); }
 .ab.noap .apc { color: #ff8a7a; }
-.aff-ready { bottom: 222px !important; background: linear-gradient(180deg, #e8c35a, #b88a2a) !important; }
-#btn-boon:not([hidden]) ~ #btn-aff { bottom: 274px !important; }
+.aff-ready { bottom: 312px !important; background: linear-gradient(180deg, #e8c35a, #b88a2a) !important; }
+#btn-boon:not([hidden]) ~ #btn-aff { bottom: 362px !important; }
 
 /* chat: a few faint lines bottom-left; tap the bubble to talk */
 #chat { position: absolute; left: calc(var(--sal) + 6px); bottom: calc(var(--tabh) + var(--sab) + 6px); width: max(150px, calc(100% - 256px)); z-index: 4; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
@@ -525,4 +538,172 @@ body.hunter { --ap: #ffb052; --ap2: #b85f12; } body.witch { --ap: #9c7bff; --ap2
 @media (min-width: 760px) and (orientation: landscape) {
   #sheet { top: calc(var(--sat) + 80px); border-top: 1px solid rgba(201, 164, 99, .28); border-radius: 0 18px 18px 0; }
   #heir { justify-self: center; width: min(100%, 460px); }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   0.5 HUD: big vials in the corners, a slim name plate between them, the
+   quick button's radial, and chat beside the two auto toggles.
+   ════════════════════════════════════════════════════════════════════ */
+:root { --vw: 92px; --vh: 116px; }
+#top { display: flex; justify-content: center; align-items: flex-start; height: var(--vh); }
+#top > .vialbox { position: absolute; top: 0; width: var(--vw); pointer-events: none; }
+#top > .vialbox.hp { left: 0; } #top > .vialbox.ap { right: 0; }
+.vialbox .vial { width: var(--vw); height: var(--vh); }
+.vialbox small { font-size: 11px; bottom: 0; }
+/* the corner buttons stay tucked in, above the glass */
+#btn-menu, #btn-full { position: absolute; top: 0; z-index: 2; width: 38px; height: 38px; }
+#btn-menu { left: 0; } #btn-full { right: 0; }
+#heir { display: block; width: auto; padding: 6px 9px; max-width: calc(100% - 2 * var(--vw) - 8px); }
+#heir .house { font: 600 11.5px/1.2 var(--ui); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#buffs { min-height: 0; justify-content: center; } #buffs:not(:empty) { margin-top: 3px; }
+#target { width: min(250px, calc(100% - 2 * var(--vw) - 24px)); top: calc(var(--sat) + 78px); }
+#lairbar { max-width: calc(100% - 2 * var(--vw) - 24px); }
+#sub { top: calc(var(--sat) + 130px); }
+#leftcol { top: calc(var(--sat) + 188px); }
+#season { top: calc(var(--sat) + 258px); }
+#toasts { bottom: calc(var(--tabh) + var(--sab) + 340px); }
+#channel, .invite { bottom: calc(var(--tabh) + var(--sab) + 300px); }
+#chat-log { padding-left: 0; margin-bottom: 54px; }
+#chat.open #chat-log { margin-bottom: 0; }
+body.lefty #toggles { left: auto; right: calc(var(--sar) + 48px); }
+body.lefty #chat:not(.open) { left: auto; right: calc(var(--sar) + 6px); }
+body.lefty #chat:not(.open) #chat-btn { left: auto; right: 0; }
+body.lefty #chat:not(.open) #chat-log { text-align: right; }
+#radial { position: absolute; inset: 0; z-index: 7; background: rgba(8, 6, 12, .68); touch-action: none; }
+#radial .rad-title { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 700 18px var(--display); text-shadow: 0 1px 4px #000; }
+#radial button { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: var(--panel2); border: 2px solid var(--acc); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.5); touch-action: none; }
+#radial button svg { width: 26px; height: 26px; }
+#radial button small { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 700 10.5px var(--ui); text-shadow: 0 1px 2px #000, 0 0 5px #000; pointer-events: none; }
+#radial button i { position: absolute; top: -5px; right: -5px; font: 800 10px/1 var(--ui); font-style: normal; padding: 2px 5px; border-radius: 7px; background: rgba(10, 8, 16, .9); color: var(--ap); }
+#radial button i:empty { display: none; }
+#radial button.wait { filter: brightness(.55); } #radial button.wait i, #radial button.poor i { color: #ff8a7a; }
+#radial button.poor { filter: saturate(.35) brightness(.75); }
+#radial button.on { box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 55%, transparent); }
+@media (min-width: 760px) and (orientation: landscape) { #sheet { top: calc(var(--sat) + 130px); } }
+/* short screens (a phone on its side): smaller glass, a tighter arc */
+@media (max-height: 520px) {
+  :root { --vw: 62px; --vh: 78px; }
+  #controls { transform: scale(.82); transform-origin: bottom right; }
+  body.lefty #controls { transform: scale(-.82, .82); transform-origin: bottom left; }
+  /* the map and the season step inward, clear of the arc */
+  #sub { top: calc(var(--sat) + 90px); right: calc(var(--sar) + 196px); }
+  #season { top: calc(var(--sat) + 218px); right: calc(var(--sar) + 196px); }
+  body.lefty #sub, body.lefty #season { right: calc(var(--sar) + 8px); }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   0.6 visual pass: one thumb arc (abilities down the side, curving into
+   potions along the bottom, the quick button at its heart), a brass
+   nameplate for the heir, corked flasks, and a tidier frame around them.
+   ════════════════════════════════════════════════════════════════════ */
+:root { --brass-hi: #f3dca0; --brass-lo: #5a3e1c; --plate: linear-gradient(180deg, rgba(48, 37, 60, .94), rgba(24, 18, 30, .92)); --plate-edge: rgba(201, 164, 99, .5); }
+
+/* ── the heir's nameplate ── */
+#heir { position: relative; margin-top: 2px; padding: 7px 14px 7px 8px; border-radius: 14px; background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 60%), var(--plate); border: 1px solid var(--plate-edge); box-shadow: inset 0 0 0 2px rgba(16, 11, 20, .85), inset 0 0 0 3px rgba(201, 164, 99, .18), inset 0 1px 0 4px rgba(255, 240, 210, .03), 0 6px 18px rgba(0, 0, 0, .45); overflow: visible; }
+/* brass studs riveted to either end */
+#heir::before, #heir::after { content: ''; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; transform: rotate(45deg); background: linear-gradient(135deg, var(--brass-hi), var(--brass) 45%, var(--brass-lo)); box-shadow: 0 0 0 1.5px #1a1218, 0 2px 4px rgba(0,0,0,.6); }
+#heir::before { left: -5px; } #heir::after { right: -5px; }
+/* a thread of the faction's colour along the foot of the plate */
+#heir .heir-mid::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: -1px; height: 1.5px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--acc), transparent); opacity: .8; }
+#heir .row { gap: 9px; }
+#heir .nm { display: flex; flex-wrap: wrap; column-gap: 6px; align-items: baseline; }
+#heir-name { flex: 1 0 100%; font: 700 20px/1 var(--display); color: #fbf0dc; letter-spacing: .4px; text-shadow: 0 1px 0 rgba(0,0,0,.6), 0 0 12px color-mix(in srgb, var(--acc) 35%, transparent); }
+#heir .house { font: italic 600 11.5px/1.3 var(--ui); color: #cbbda8; margin-top: 3px; }
+#heir .aff { margin-top: 3px; overflow: visible; font-size: 9.5px; letter-spacing: 1.1px; color: var(--faint); }
+#heir .aff:not(:empty)::before { content: '\2726'; margin-right: 5px; color: var(--brass); letter-spacing: 0; }
+/* the level: a brass-bound seal with the XP ring inside */
+#heir-lvl { width: 38px; height: 38px; background: radial-gradient(circle at 38% 30%, color-mix(in srgb, var(--acc) 40%, #3a2d48), #120d17 75%); box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px var(--brass), 0 0 0 4px var(--brass-lo), 0 3px 8px rgba(0,0,0,.6), 0 0 14px color-mix(in srgb, var(--acc) 40%, transparent); margin: 2px 2px 2px 3px; }
+#heir-lvl .ring { inset: 2px; width: 34px; height: 34px; }
+#heir-lvl b { font: 800 15px var(--ui); color: #fff3dc; text-shadow: 0 1px 2px #000; }
+#buffs i { border-radius: 50%; background: radial-gradient(circle at 40% 35%, rgba(60, 48, 72, .9), rgba(10, 8, 14, .9)); }
+
+/* ── the flasks in the corners ── */
+:root { --vw: 88px; --vh: 118px; }
+#top > .vialbox.hp { left: 10px; } #top > .vialbox.ap { right: 10px; }
+.vialbox small { bottom: 0; padding: 1px 7px 0; border-radius: 4px; font: 800 9px/1.35 var(--ui); letter-spacing: 1.6px; color: #2a1a0a; text-shadow: 0 1px 0 rgba(255, 240, 200, .5); background: linear-gradient(180deg, var(--brass-hi), var(--brass) 55%, #8a6430); box-shadow: inset 0 0 0 1px rgba(60, 36, 12, .55), 0 2px 5px rgba(0, 0, 0, .55); }
+#btn-menu, #btn-full { width: 36px; height: 36px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #3b2e4a, #16111b 75%); border: 0; box-shadow: 0 0 0 1.5px #140e18, 0 0 0 2.5px rgba(201, 164, 99, .7), 0 3px 8px rgba(0,0,0,.5); color: #ecdcc0; }
+#btn-menu svg, #btn-full svg { width: 18px; height: 18px; }
+
+/* ── the frame: zone plate, minimap, season card ── */
+#zone { border: 1px solid rgba(201, 164, 99, .32); border-left: 3px solid var(--good); box-shadow: inset 0 1px 0 rgba(255, 240, 210, .06), 0 4px 12px rgba(0,0,0,.35); }
+#zone.r1 { border-left-color: var(--warn); } #zone.r2, #zone.r3 { border-left-color: var(--bad); } #zone.hl { border-left-color: #6fd3b0; }
+#zone b { font-size: 15px; color: #fbf0dc; }
+#minimap { position: relative; border: 1px solid var(--plate-edge); box-shadow: inset 0 0 0 2px rgba(16, 11, 20, .9), 0 4px 12px rgba(0,0,0,.4); }
+#minimap::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 14px 2px rgba(10, 7, 14, .8); }
+#season { gap: 1px; padding: 5px 9px 6px; border-radius: 10px; background: var(--plate); border: 1px solid rgba(201, 164, 99, .32); box-shadow: 0 4px 12px rgba(0,0,0,.35); align-items: flex-end; }
+#season span { background: none; border: 0; padding: 0; border-radius: 0; }
+#season-name { font: 700 11.5px var(--ui); color: var(--dim); }
+#season-score { font: 700 17px/1.05 var(--display); letter-spacing: .5px; color: var(--faint); }
+#season-raid { font: 700 11px var(--ui); color: #cbbda8; }
+#season-raid.on { margin-top: 2px; padding: 1px 7px; border-radius: 7px; background: #6a1f2c; color: #ffe0e0; }
+#tracker div, .pf { border-color: rgba(201, 164, 99, .2); }
+
+/* ── the thumb arc ──
+   One path round the corner: the abilities run down the edge, the path
+   bends through the quick button, and the potions run along the bottom.
+   Each button's centre (--x from the right, --y from the bottom) sits on
+   that path; tools-free numbers so the left-hand mirror stays exact. */
+#controls { --s: 44px; width: 246px; height: 246px; }
+#controls::before { content: ''; position: absolute; right: 0; bottom: 0; width: 246px; height: 246px; border: 0 solid rgba(14, 10, 18, .46); border-right-width: 56px; border-bottom-width: 56px; border-bottom-right-radius: 166px; pointer-events: none;
+  box-shadow: 1px 1px 0 0 rgba(201, 164, 99, .45), inset -1px -1px 0 0 rgba(201, 164, 99, .45);
+  -webkit-mask: linear-gradient(to bottom, transparent, #000 70px), linear-gradient(to right, transparent, #000 70px); -webkit-mask-composite: source-in; mask: linear-gradient(to bottom, transparent, #000 70px) intersect, linear-gradient(to right, transparent, #000 70px); }
+#controls .ab:not(.dodge), #controls .pot { width: var(--s); height: var(--s); right: calc(var(--x) - var(--s) / 2); bottom: calc(var(--y) - var(--s) / 2); }
+.ab2 { --x: 28px; --y: 219.6px; } .ab1 { --x: 28px; --y: 170.6px; } .ab0 { --x: 35.1px; --y: 122.4px; }
+.pot0 { --x: 122.4px; --y: 35.1px; } .pot1 { --x: 170.6px; --y: 28px; } .pot2 { --x: 219.6px; --y: 28px; }
+
+/* abilities: brass-bound medallions with a ring of the faction's colour */
+.ab { border: 0; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--acc) 26%, #2e2439), #130e18 74%); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--acc) 85%, transparent), inset 0 0 0 3.5px rgba(0,0,0,.55), inset 0 6px 10px rgba(255,255,255,.06), 0 0 0 1.5px #160f1a, 0 0 0 3px var(--brass2), 0 5px 12px rgba(0,0,0,.55); color: #fff3e2; transition: transform .08s; }
+.ab svg { width: 23px; height: 23px; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--acc) 80%, transparent)) drop-shadow(0 1px 1px rgba(0,0,0,.8)); margin-top: -4px; }
+.ab .cd::before { inset: 0; -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
+.ab .cd::after { font-size: 16px; }
+.ab .apc { bottom: 4px; font-size: 9px; padding: 1px 4px; background: rgba(8, 6, 12, .82); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ap) 40%, transparent); }
+.ab .apc:empty { display: none; }
+/* the quick button: the arc's heart, larger, in the second colour */
+.ab.dodge { --acc: var(--acc2); width: 68px; height: 68px; right: 34.4px; bottom: 34.4px; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--acc2) 30%, #2a2a38), #0f0d15 72%), repeating-conic-gradient(from 0deg, rgba(201, 164, 99, .2) 0 2deg, transparent 2deg 15deg); box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--acc2) 90%, transparent), inset 0 0 0 5px rgba(0,0,0,.5), inset 0 0 0 6px rgba(201, 164, 99, .35), inset 0 8px 14px rgba(255,255,255,.07), 0 0 0 2px #160f1a, 0 0 0 4px var(--brass), 0 0 0 5px var(--brass-lo), 0 0 22px color-mix(in srgb, var(--acc2) 30%, transparent), 0 6px 14px rgba(0,0,0,.6); }
+.ab.dodge svg { width: 32px; height: 32px; margin-top: 0; }
+.ab.dodge .apc { bottom: 7px; }
+.ab.dodge .cd::after { font-size: 22px; }
+/* potions: small stoppered sockets along the bottom of the arc */
+.pot { border: 0; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #2f2538, #120d16 74%); box-shadow: inset 0 0 0 1.5px rgba(201, 164, 99, .55), inset 0 0 0 3px rgba(0,0,0,.5), 0 0 0 1.5px #160f1a, 0 0 0 2.5px var(--brass2), 0 5px 12px rgba(0,0,0,.5); color: #f4e8dc; }
+.pot svg { width: 22px; height: 22px; margin-top: -3px; }
+.pot .cd { border-radius: 50%; }
+#btn-draught { background: radial-gradient(circle at 50% 108%, rgba(255, 79, 99, .75), rgba(120, 14, 30, .55) 45%, transparent 70%), radial-gradient(circle at 50% 30%, #3a2430, #140d12 74%); box-shadow: inset 0 0 0 1.5px rgba(255, 120, 130, .7), inset 0 0 0 3px rgba(0,0,0,.5), 0 0 0 1.5px #160f1a, 0 0 0 2.5px var(--brass2), 0 5px 12px rgba(0,0,0,.5), 0 0 14px rgba(255, 79, 99, .25); }
+#btn-draught svg { color: #ffd6dc; filter: drop-shadow(0 0 4px rgba(255, 79, 99, .8)); }
+.pot small { right: 50%; transform: translateX(50%); bottom: 3px; font: 800 9.5px/1 var(--ui); padding: 1px 5px; border-radius: 6px; background: rgba(8, 6, 12, .82); color: #ffd6dc; box-shadow: 0 0 0 1px rgba(255, 120, 130, .35); }
+.pot.empty { opacity: .55; background: radial-gradient(circle at 50% 30%, rgba(40, 32, 48, .6), rgba(14, 10, 18, .6) 74%); box-shadow: inset 0 0 0 1.5px rgba(201, 164, 99, .25), 0 3px 8px rgba(0,0,0,.35); border: 1px dashed rgba(201, 164, 99, .35); }
+.pot.empty svg { opacity: .45; margin-top: 0; }
+.pot:active:not(:disabled) { transform: scale(.92); }
+
+/* things that turn up in the hollow of the arc: the context action and the ready calls */
+.ctx-act { right: 74px; bottom: 120px; max-width: 200px; min-height: 38px; padding: 7px 15px 7px 13px; font-size: 14.5px; border: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 42%, #2c2236), color-mix(in srgb, var(--acc) 18%, #18121e)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 80%, transparent), inset 0 1px 0 1px rgba(255,255,255,.08), 0 0 0 1.5px #160f1a, 0 0 0 2.5px var(--brass2), 0 4px 12px rgba(0,0,0,.5); text-shadow: 0 1px 2px rgba(0,0,0,.6); animation: ctxin .3s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes ctxin { from { transform: translateY(8px) scale(.9); opacity: 0; } }
+.ctx-act.dim { box-shadow: inset 0 0 0 1px var(--line), 0 4px 12px rgba(0,0,0,.4); background: var(--panel); }
+.boon-ready { right: 74px; bottom: 168px; min-height: 38px; padding: 8px 15px; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(90, 60, 10, .6), 0 0 0 1.5px #160f1a, 0 0 0 2.5px var(--brass2); }
+.aff-ready, #btn-boon:not([hidden]) ~ #btn-aff { bottom: 216px !important; }
+#btn-boon[hidden] ~ #btn-aff { bottom: 168px !important; }
+
+/* attack / gather toggles match the arc */
+.mini { border-radius: 50%; width: 46px; height: 46px; border: 0; background: radial-gradient(circle at 50% 30%, #2f2538, #120d16 74%); box-shadow: inset 0 0 0 1.5px rgba(201, 164, 99, .4), 0 0 0 1.5px #160f1a, 0 4px 10px rgba(0,0,0,.45); }
+.mini small { font-size: 9px; letter-spacing: .4px; }
+#toggles .on { background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--acc) 45%, #2f2538), #160f1c 76%); box-shadow: inset 0 0 0 1.5px var(--acc), 0 0 0 1.5px #160f1a, 0 0 0 2.5px var(--brass2), 0 0 12px color-mix(in srgb, var(--acc) 35%, transparent); }
+#toggles { left: calc(var(--sal) + 44px); gap: 5px; }
+#chat-btn { border: 0; background: radial-gradient(circle at 50% 30%, #2f2538, #120d16 74%); box-shadow: inset 0 0 0 1.5px rgba(201, 164, 99, .35), 0 3px 8px rgba(0,0,0,.45); }
+#tabs button.on svg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--acc) 70%, transparent)); }
+
+/* world name tags: the level rides in a little pill */
+.lbl b em { font: 800 9.5px/1 var(--ui); opacity: 1; margin-left: 4px; padding: 1px 4px; border-radius: 5px; background: rgba(10, 8, 14, .62); color: inherit; vertical-align: 1px; }
+.lbl .hb { height: 5px; background: rgba(10, 8, 14, .7); box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.5); }
+.lbl .hb i { background: linear-gradient(180deg, #ff7f8c, #c4283a); }
+.lbl.party .hb i, .lbl.ally .hb i { background: linear-gradient(180deg, #9ff0a8, #3a9a4a); }
+
+/* narrow phones: a slightly tighter arc */
+@media (max-width: 370px) { #controls { transform: scale(.9); transform-origin: bottom right; } body.lefty #controls { transform: scale(-.9, .9); transform-origin: bottom left; } }
+/* short screens (a phone on its side): smaller glass, the arc scaled */
+@media (max-height: 520px) {
+  :root { --vw: 60px; --vh: 80px; }
+  #heir-name { font-size: 17px; }
+  /* the small glass steps inward, clear of the corner buttons */
+  #top > .vialbox.hp { left: 42px; } #top > .vialbox.ap { right: 42px; }
+  #heir { max-width: calc(100% - 2 * var(--vw) - 100px); }
+  #sub, #season { right: calc(var(--sar) + 236px); }
 }

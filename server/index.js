@@ -6,6 +6,7 @@
 //   ALLOWED_ORIGINS=https://play.example.com   (comma list; empty = any)
 //   TRUST_PROXY=1   (believe X-Forwarded-For; only behind your own proxy)
 //   STATIC=dist   (serve the built bundle instead of the source tree)
+//   STOP_FILE=path   (creating this file makes the server save and exit; used on Windows)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,6 +61,18 @@ function resolveFile(urlPath) {
   return full;
 }
 
+/** Build id of the bundle being served (dist/build.json, written by the build). Re-read when the file changes. */
+let buildCache = { mtime: -1, build: cfg.static === 'dist' ? 'unknown' : 'dev' };
+function currentBuild() {
+  if (cfg.static !== 'dist') return 'dev';
+  const file = path.join(ROOT, 'dist', 'build.json');
+  try {
+    const m = fs.statSync(file).mtimeMs;
+    if (m !== buildCache.mtime) buildCache = { mtime: m, build: String(JSON.parse(fs.readFileSync(file, 'utf8')).build || 'unknown') };
+  } catch { /* mid-rebuild or never built */ }
+  return buildCache.build;
+}
+
 const store = await openStore(cfg.data);
 const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers });
 
@@ -68,7 +81,7 @@ const server = http.createServer((req, res) => {
   const base = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' };
   if (url.startsWith('/api/info')) {
     res.writeHead(200, { ...base, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ mode: 'server', ws: '/ws', version: VERSION, players: shard.humans.length, season: shard.sim.season.n }));
+    res.end(JSON.stringify({ mode: 'server', ws: '/ws', version: VERSION, build: currentBuild(), players: shard.humans.length, season: shard.sim.season.n }));
     return;
   }
   if (url.startsWith('/healthz')) {
@@ -76,7 +89,7 @@ const server = http.createServer((req, res) => {
     const stale = Date.now() - shard.stats.lastTickAt;
     const ok = stale < 2000;
     res.writeHead(ok ? 200 : 503, { ...base, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ ok, staleMs: stale, store: store.kind, tick: shard.sim.tickN, humans: shard.humans.length, entities: shard.sim.ents.size, ...shard.stats }));
+    res.end(JSON.stringify({ ok, staleMs: stale, version: VERSION, build: currentBuild(), pid: process.pid, store: store.kind, tick: shard.sim.tickN, humans: shard.humans.length, entities: shard.sim.ents.size, ...shard.stats }));
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, base); res.end(); return; }
@@ -111,10 +124,19 @@ function shutdown(sig) {
   log('info', 'shutdown', { sig });
   shard.stop();
   try { shard.saveAll(); } catch (e) { log('error', 'final_save_failed', { err: String(e) }); }
+  shard.notice('The valley is restarting for an update. Hold on: you will reconnect by yourself.');
   store.close();
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 3000).unref();
+  server.close();
+  // open sockets would keep server.close() waiting; give the notice a moment to flush, then go
+  setTimeout(() => process.exit(0), 400);
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+// Windows cannot send SIGTERM: a supervisor (or an update) can ask for a clean stop by creating this file.
+if (env.STOP_FILE) {
+  const stopFile = path.resolve(env.STOP_FILE);
+  setInterval(() => {
+    try { if (fs.existsSync(stopFile)) { fs.unlinkSync(stopFile); shutdown('stop-file'); } } catch { /* ignore */ }
+  }, 1000).unref();
+}
 process.on('uncaughtException', (e) => { log('error', 'uncaught', { err: String(e?.stack || e) }); });
