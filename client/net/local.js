@@ -117,7 +117,7 @@ export class LocalTransport {
       const res = sim.command(p, msg.cmd);
       this.player();
       this.cb({ t: S.REPLY, id: msg.id, res: { ok: res?.ok, msg: res?.msg } });
-      if (msg.cmd.c === 'raise' || msg.cmd.c === 'place' || msg.cmd.c === 'unplace' || msg.cmd.c === 'upgrade') this.cb(townData(sim));
+      if (msg.cmd.c === 'raise' || msg.cmd.c === 'place' || msg.cmd.c === 'unplace' || msg.cmd.c === 'turn' || msg.cmd.c === 'move' || msg.cmd.c === 'upgrade') this.cb(townData(sim));
     } else if (msg.t === 'chat') {
       const res = sim.chat(p, String(msg.ch), msg.msg);
       if (!res.ok && res.msg) this.cb({ t: S.REPLY, id: msg.id, res });

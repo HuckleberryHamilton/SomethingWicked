@@ -1,7 +1,7 @@
 // @ts-check
 // Bottom tabs open half-height sheets with sub-tabs, so the world stays
 // visible behind them and every control stays in thumb reach.
-import { ITEMS, QUALITY, RESOURCES, RECIPES, recipeAllowed, DECOR, HOME_TIERS, TIER_CAP, gearStats, salvageValue, warmthBonus, itemName } from '../../shared/data/items.js';
+import { ITEMS, QUALITY, RESOURCES, RECIPES, recipeAllowed, DECOR, HOME_TIERS, decorLinks, TIER_CAP, gearStats, salvageValue, warmthBonus, itemName } from '../../shared/data/items.js';
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
 import { shareCard } from './card.js';
@@ -77,6 +77,10 @@ export class Sheets {
     this.decorPick = null;
     /** a placed decor piece selected on the plot */
     this.plotSel = null;
+    /** moving the selected piece: the next empty square tapped receives it */
+    this.plotMove = false;
+    /** quarter turns for the next piece placed (0 faces the road) */
+    this.pickRot = 0;
     /** which ability slot the Skills tab is filling */
     this.skillSlot = 0;
     this.craftFilter = 'all';
@@ -416,8 +420,24 @@ export class Sheets {
     if (this.decorPick && !(inv.stash.decor[this.decorPick] > 0)) this.decorPick = null;
     if (this.plotSel != null && !h.home.decor[this.plotSel]) this.plotSel = null;
     const full = h.home.decor.length >= T.slots;
+    if (this.plotSel == null) this.plotMove = false;
+    const Q = Math.PI / 2;
+    /** One placed piece drawn as seen from above: turned the way it faces, fences joined to their neighbours. */
+    const piece = (d) => {
+      const links = decorLinks(h.home.decor, d);
+      const join = DECOR[d.k]?.join;
+      if (join) {
+        const arms = !links ? (Math.round(d.rot / Q) % 2 === 0 ? 'e w' : 'n s')
+          : !(links & 5) ? 'e w' : !(links & 10) ? 'n s'
+          : ['n', 'e', 's', 'w'].filter((_, j) => links & (1 << j)).join(' ');
+        return `<i class="fen">${arms.split(' ').map((a) => `<b class="fa ${a}"></b>`).join('')}<b class="fp"></b></i>`;
+      }
+      const deg = -Math.round((d.rot || 0) / Q) * 90;
+      return `<i class="face" style="transform:rotate(${deg}deg)">${icon(DECOR_ICON[d.k] || 'house')}<b class="front"></b></i>`;
+    };
     let cells = '';
     let fx0 = 9, fx1 = -1, fz0 = 9, fz1 = -1;
+    const aiming = home && ((this.decorPick && !full) || this.plotMove);
     for (let cz = 5; cz >= 0; cz--) {
       for (let cx = 0; cx < 6; cx++) {
         const key = cx + ',' + cz;
@@ -425,17 +445,34 @@ export class Sheets {
         if (foot.has(key)) { fx0 = Math.min(fx0, cx); fx1 = Math.max(fx1, cx); fz0 = Math.min(fz0, cz); fz1 = Math.max(fz1, cz); continue; }
         const di = h.home.decor.findIndex((d) => d.cx === cx && d.cz === cz);
         if (di >= 0) {
-          const k = h.home.decor[di].k;
-          cells += `<button class="cell has${this.plotSel === di ? ' sel' : ''}" style="${pos}" data-act="psel" data-i="${di}">${icon(DECOR_ICON[k] || 'house')}<span>${esc(DECOR[k].name)}</span></button>`;
-        } else cells += `<button class="cell${this.decorPick && home && !full ? ' target' : ''}" style="${pos}" data-act="place" data-cx="${cx}" data-cz="${cz}"></button>`;
+          const d = h.home.decor[di];
+          cells += `<button class="cell has${DECOR[d.k]?.join ? ' joins' : ''}${this.plotSel === di ? ' sel' : ''}" style="${pos}" data-act="psel" data-i="${di}" title="${esc(DECOR[d.k].name)}">${piece(d)}</button>`;
+        } else {
+          // ghost of what would land here, already lined up with any fence it touches
+          let ghost = '';
+          if (aiming && this.decorPick && !this.plotMove && DECOR[this.decorPick]?.join) {
+            const g = { k: this.decorPick, cx, cz, rot: this.pickRot * Q };
+            const near = decorLinks([...h.home.decor, g], g);
+            if (near) ghost = piece({ ...g, rot: 0 });
+          }
+          cells += `<button class="cell${aiming ? ' target' : ''}" style="${pos}" data-act="${this.plotMove ? 'moveto' : 'place'}" data-cx="${cx}" data-cz="${cz}">${ghost ? `<span class="ghost">${ghost}</span>` : ''}</button>`;
+        }
       }
     }
     cells += `<div class="cell house t${tier}" style="grid-column:${fx0 + 1}/${fx1 + 2};grid-row:${6 - fz1}/${7 - fz0}">${icon('house')}<span>${T.name}</span></div>`;
     const warm = Math.round(warmthBonus(h.comfort) * 100);
     const sel = this.plotSel != null ? h.home.decor[this.plotSel] : null;
-    const selBar = sel ? `<div class="plotbar">${icon(DECOR_ICON[sel.k] || 'house')}<div><b>${esc(DECOR[sel.k].name)}</b><span>+${DECOR[sel.k].comfort} comfort</span></div><button class="btn ghost" data-act="unplace" data-i="${this.plotSel}" ${home ? '' : 'disabled'}>Put away</button></div>` : '';
+    const selBar = sel ? `<div class="plotbar">${icon(DECOR_ICON[sel.k] || 'house')}<div><b>${esc(DECOR[sel.k].name)}</b><span>${this.plotMove ? 'Tap an empty square to move it' : `+${DECOR[sel.k].comfort} comfort${DECOR[sel.k].join ? ' · joins fences beside it' : ''}`}</span></div>
+        <div class="pb-acts">
+          <button class="btn ghost" data-act="turn" data-i="${this.plotSel}" ${home ? '' : 'disabled'} title="Turn a quarter">⟳ Turn</button>
+          <button class="btn ghost${this.plotMove ? ' on' : ''}" data-act="pmove" ${home ? '' : 'disabled'}>${this.plotMove ? 'Cancel' : 'Move'}</button>
+          <button class="btn ghost" data-act="unplace" data-i="${this.plotSel}" ${home ? '' : 'disabled'}>Put away</button>
+        </div></div>` : '';
+    const pickJoin = this.decorPick && DECOR[this.decorPick]?.join;
+    const pickBar = this.decorPick && home && !full ? `<div class="plotbar pick"><i class="face" style="transform:rotate(${-this.pickRot * 90}deg)">${icon(DECOR_ICON[this.decorPick] || 'house')}<b class="front"></b></i><div><b>Placing: ${esc(DECOR[this.decorPick].name)}</b><span>${pickJoin ? 'Lines up with any fence it touches' : ['Faces the road', 'Faces east', 'Faces the house', 'Faces west'][this.pickRot]}</span></div>
+        <div class="pb-acts"><button class="btn ghost" data-act="pickturn">⟳ Turn</button></div></div>` : '';
     const pal = decorStash.map(([k, n]) => `<button class="dtile${this.decorPick === k ? ' on' : ''}" data-act="pick" data-k="${k}">${icon(DECOR_ICON[k] || 'house')}<b>${esc(DECOR[k].name)}</b><small>×${n} · +${DECOR[k].comfort}</small></button>`).join('');
-    const hint = !home ? 'Decorating happens at home, in your Haven.' : full ? 'Every slot is used. Build a bigger home for more room.' : this.decorPick ? `Tap a glowing square to place the ${esc(DECOR[this.decorPick].name.toLowerCase())}.` : decorStash.length ? 'Pick a piece above, then tap a square. Tap a placed piece to move it back to the stash.' : 'Make decor under Craft › Decor, then place it here. Comfort warms every future heir.';
+    const hint = !home ? 'Decorating happens at home, in your Haven.' : this.plotMove ? 'Tap an empty square to move the piece there.' : full ? 'Every slot is used. Build a bigger home for more room, or tap a piece to turn or move it.' : this.decorPick ? `Tap a glowing square to place the ${esc(DECOR[this.decorPick].name.toLowerCase())}.` : decorStash.length ? 'Pick a piece above, then tap a square. Tap a placed piece to turn, move or put it away.' : h.home.decor.length ? 'Tap a placed piece to turn, move or put it away. Make more under Craft › Decor.' : 'Make decor under Craft › Decor, then place it here. Comfort warms every future heir.';
     return `<div class="homehead">
         <div class="hh-ic">${icon('house')}</div>
         <div class="hh-main"><b>${T.name} of House ${esc(h.name)}</b>
@@ -446,8 +483,9 @@ export class Sheets {
       <div class="sec">Decorate</div>
       ${pal ? `<div class="dpal">${pal}</div>` : ''}
       <p class="note">${hint}</p>
-      <div class="plot">${cells}</div>
-      <div class="road">the road</div>
+      ${pickBar}
+      <div class="plotwrap"><div class="back">the house side</div><div class="plot">${cells}</div>
+      <div class="road">the road</div></div>
       ${selBar}`;
   }
 
@@ -601,11 +639,15 @@ export class Sheets {
       case 'affinity': this.affinity(); return;
       case 'cf': this.craftFilter = b.dataset.k || 'all'; break;
       case 'recall': await C({ c: 'recall' }); this.close(); return;
-      case 'psel': { const i = +(/** @type {string} */ (b.dataset.i)); this.plotSel = this.plotSel === i ? null : i; this.decorPick = null; this.render(false); return; }
+      case 'psel': { const i = +(/** @type {string} */ (b.dataset.i)); this.plotSel = this.plotSel === i ? null : i; this.plotMove = false; this.decorPick = null; this.render(false); return; }
+      case 'turn': await C({ c: 'turn', i: +(/** @type {string} */ (b.dataset.i)) }); break;
+      case 'pmove': this.plotMove = !this.plotMove; this.render(false); return;
+      case 'moveto': if (this.plotMove && this.plotSel != null) { await C({ c: 'move', i: this.plotSel, cx: +(/** @type {string} */ (b.dataset.cx)), cz: +(/** @type {string} */ (b.dataset.cz)) }); this.plotMove = false; } break;
+      case 'pickturn': this.pickRot = (this.pickRot + 1) % 4; this.render(false); return;
       case 'craft': await C({ c: 'craft', id: b.dataset.id }); break;
       case 'upgrade': await C({ c: 'upgrade' }); break;
       case 'pick': this.decorPick = this.decorPick === b.dataset.k ? null : b.dataset.k; this.plotSel = null; this.render(false); return;
-      case 'place': if (this.decorPick) await C({ c: 'place', k: this.decorPick, cx: +(/** @type {string} */ (b.dataset.cx)), cz: +(/** @type {string} */ (b.dataset.cz)) }); break;
+      case 'place': if (this.decorPick) await C({ c: 'place', k: this.decorPick, cx: +(/** @type {string} */ (b.dataset.cx)), cz: +(/** @type {string} */ (b.dataset.cz)), rot: this.pickRot * (Math.PI / 2) }); break;
       case 'unplace': await C({ c: 'unplace', i: +(/** @type {string} */ (b.dataset.i)) }); this.plotSel = null; break;
       case 'perk': await C({ c: 'perk', key: b.dataset.key }); break;
       case 'invite': await C({ c: 'invite', id: +(/** @type {string} */ (b.dataset.id)) }); this.cache.nearbyAt = 0; break;

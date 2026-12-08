@@ -743,3 +743,52 @@ body.lefty #chat:not(.open) #chat-log { text-align: right; }
 .slot b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); font-size: 12px; flex: none; }
 .slot span { flex: 1; font-size: 13px; } .slot span small { display: block; color: var(--faint); font-size: 11px; }
 .slot em { font: 800 10px var(--ui); letter-spacing: .8px; text-transform: uppercase; color: var(--acc); font-style: normal; }
+
+/* ── yard builder: top-down pieces, facing, joined fences ── */
+.plotwrap { max-width: 330px; margin: 6px auto 0; }
+.plotwrap .plot { margin-top: 0; }
+.plotwrap .back { text-align: center; font-size: 10.5px; color: var(--dim); opacity: .7; margin-bottom: 2px; }
+.cell .face { position: relative; display: grid; place-items: center; width: 30px; height: 30px; transition: transform .18s ease; }
+.cell .face svg, .plotbar .face svg { width: 22px; height: 22px; color: var(--xp); }
+.face .front { position: absolute; left: 50%; bottom: -3px; width: 12px; height: 4px; margin-left: -6px; border-radius: 3px; background: var(--xp); box-shadow: 0 0 6px rgba(232,195,90,.6); }
+.plotbar .face { position: relative; display: grid; place-items: center; width: 30px; height: 30px; transition: transform .18s ease; }
+.cell.joins { position: relative; background: rgba(120, 160, 90, .16); border: 1px dashed rgba(255,255,255,.12); padding: 0; overflow: visible; }
+.cell { position: relative; }
+.cell.joins.sel { border: 1px solid var(--xp); box-shadow: 0 0 0 2px rgba(232, 195, 90, .5); }
+.fen { position: absolute; inset: 0; display: block; pointer-events: none; }
+.fen .fp { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 2px; background: #b08a5a; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+/* arms run to the cell edge and 2px past it, across the grid gap, so runs read as one line */
+.fen .fa { position: absolute; background: repeating-linear-gradient(90deg, #d6b07a 0 4px, #8d6a42 4px 6px); box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+.fen .fa.e, .fen .fa.w { top: 50%; height: 5px; margin-top: -2.5px; width: calc(50% + 3px); }
+.fen .fa.e { left: 50%; } .fen .fa.w { right: 50%; }
+.fen .fa.n, .fen .fa.s { left: 50%; width: 5px; margin-left: -2.5px; height: calc(50% + 3px); background: repeating-linear-gradient(0deg, #d6b07a 0 4px, #8d6a42 4px 6px); }
+.fen .fa.n { bottom: 50%; } .fen .fa.s { top: 50%; }
+.cell .ghost { position: absolute; inset: 0; opacity: .45; }
+.plotbar { grid-template-columns: 30px minmax(0, 1fr); }
+.plotbar .pb-acts { grid-column: 1 / -1; display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.plotbar .btn.on { border-color: var(--xp); color: var(--xp); }
+.plotbar.pick { margin: 6px auto; border-style: dashed; }
+
+/* where the last blow came from: a wedge at the edge of a ring round the heir */
+#hitdirs { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#hitdirs i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--a)) translateX(min(42vw, 38vh)); }
+#hitdirs i::before { content: ''; position: absolute; left: -14px; top: -22px; border-left: 28px solid rgba(235, 40, 50, .85); border-top: 22px solid transparent; border-bottom: 22px solid transparent; filter: drop-shadow(0 0 8px rgba(255, 40, 40, .8)); }
+#hitdirs i.near { transform: rotate(var(--a)) translateX(64px); }
+#hitdirs i.near::before { left: -8px; top: -11px; border-left-width: 14px; border-top-width: 11px; border-bottom-width: 11px; }
+
+/* one thing on the rail at a time: a hint steps aside while an area banner shows */
+#rail.busy #coach { display: none; }
+
+/* short choices (boons) size to their content instead of filling the drawer */
+#modal .card.boon { height: auto; align-self: center; }
+@media (min-width: 760px) and (orientation: landscape) {
+  #modal .card.boon { max-width: 520px; height: auto; align-self: center; }
+  /* the name plate stays slim so it does not sit over the fight */
+  #heir { width: auto; max-width: min(100%, 340px); }
+}
+.boon { min-height: 112px; }
+/* phones held sideways: the name plate drops its sub-lines and leaves the view */
+@media (max-height: 480px) and (orientation: landscape) {
+  #heir-house, #heir-aff { display: none; }
+  #heir-name { font-size: 15px; }
+}

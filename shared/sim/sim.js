@@ -156,7 +156,8 @@ export class Sim {
       gen: 1,
       renown: 0,
       perks: {},
-      stash: { gold: 30, res: {}, items: [], draughts: 0, decor: {} },
+      // a founding chest: enough for one first craft at the workbench (a weapon, or a fence and a bit)
+      stash: { gold: 30, res: { timber: 6, herb: 3 }, items: [], draughts: 0, decor: {} },
       home: { tier: 1, decor: [] },
       plot: -1,
       heirloom: null,
@@ -276,7 +277,7 @@ export class Sim {
     this.ents.set(p.id, p);
     this.players.add(p);
     house.heirId = p.id;
-    if (!p.bot) quests.refreshOffers(this, p);
+    if (!p.bot) { quests.refreshOffers(this, p); if (!st) quests.starter(this, p); }
     return p;
   }
 
@@ -405,7 +406,9 @@ export class Sim {
       case 'salvage': res = eco.salvage(this, p, cmd.u); break;
       case 'craft': res = eco.craft(this, p, cmd.id); break;
       case 'upgrade': res = eco.upgradeHome(this, p); break;
-      case 'place': res = eco.placeDecor(this, p, cmd.k, cmd.cx | 0, cmd.cz | 0); break;
+      case 'place': res = eco.placeDecor(this, p, cmd.k, cmd.cx | 0, cmd.cz | 0, +cmd.rot || 0); break;
+      case 'turn': res = eco.rotateDecor(this, p, cmd.i | 0); break;
+      case 'move': res = eco.moveDecor(this, p, cmd.i | 0, cmd.cx | 0, cmd.cz | 0); break;
       case 'unplace': res = eco.removeDecor(this, p, cmd.i | 0); break;
       case 'perk': res = eco.buyPerk(this, p, cmd.key); break;
       case 'invite': res = this.invite(p, cmd.id); break;

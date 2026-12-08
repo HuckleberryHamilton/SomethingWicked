@@ -291,6 +291,7 @@ class App {
         if (mine || tgt || Math.hypot(ev.x - me.x, ev.z - me.z) < 14) {
           hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, String(ev.amt), (ev.crit ? 'crit ' : '') + (mine ? 'me' : ''));
           if (mine) sfx('hurt'); else if (tgt) sfx(ev.crit ? 'crit' : 'hit');
+          if (mine && ev.sx != null) hud.hitFrom(ev.sx, ev.sz);
         }
         break;
       }

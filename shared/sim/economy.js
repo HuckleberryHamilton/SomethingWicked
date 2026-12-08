@@ -1,7 +1,7 @@
 // @ts-check
 // Items, loot, gathering, banking, crafting, home building, boons and perks.
 import { DT, BAG_SLOTS } from '../constants.js';
-import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, HOME_TIERS, warmthBonus, salvageValue } from '../data/items.js';
+import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, HOME_TIERS, decorRot, warmthBonus, salvageValue } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { BOONS, PERKS, AFFINITIES, gatherTime, gatherBoon } from '../data/progression.js';
 import { PLOT_W, PLOT_D } from '../world.js';
@@ -401,18 +401,65 @@ export function recomputeComfort(house) {
   house.warmth = warmthBonus(c);
 }
 
-export function placeDecor(sim, p, k, cx, cz) {
+/** A quarter turn, wrapped to [0, 2π). @param {number} r */
+const quarter = (r) => (((Math.round((r || 0) / (Math.PI / 2)) % 4) + 4) % 4) * (Math.PI / 2);
+
+/** Fences that touch the piece at cx,cz settle into a line with it. */
+function settleJoins(h, cx, cz) {
+  for (const o of h.home.decor) {
+    if (!DECOR[o.k]?.join || Math.abs(o.cx - cx) + Math.abs(o.cz - cz) !== 1) continue;
+    o.rot = decorRot(h.home.decor, o.k, o.cx, o.cz, o.rot);
+  }
+}
+
+function canSit(h, cx, cz, skip) {
+  if (!Number.isInteger(cx) || !Number.isInteger(cz) || cx < 0 || cz < 0 || cx >= PLOT_W || cz >= PLOT_D) return { ok: false };
+  if (houseFootprint(h.home.tier).has(cx + ',' + cz)) return { ok: false, msg: 'The house is there' };
+  if (h.home.decor.some((d) => d !== skip && d.cx === cx && d.cz === cz)) return { ok: false, msg: 'Something is already there' };
+  return { ok: true };
+}
+
+/** @param {number} [rot] radians, snapped to quarter turns; 0 faces the road */
+export function placeDecor(sim, p, k, cx, cz, rot = 0) {
   const h = p.house;
   if (p.rel !== 0) return { ok: false, msg: 'Decorate at home' };
   if (!DECOR[k]) return { ok: false };
   if (!(h.stash.decor[k] > 0)) return { ok: false, msg: 'Craft it first' };
-  if (cx < 0 || cz < 0 || cx >= PLOT_W || cz >= PLOT_D) return { ok: false };
-  if (houseFootprint(h.home.tier).has(cx + ',' + cz)) return { ok: false, msg: 'The house is there' };
-  if (h.home.decor.some((d) => d.cx === cx && d.cz === cz)) return { ok: false, msg: 'Something is already there' };
+  const sit = canSit(h, cx, cz, null);
+  if (!sit.ok) return sit;
   if (h.home.decor.length >= HOME_TIERS[h.home.tier].slots) return { ok: false, msg: 'No room. Upgrade your home for more.' };
   h.stash.decor[k]--;
-  h.home.decor.push({ k, cx, cz, rot: ((cx * 7 + cz * 3) % 4) * (Math.PI / 2) });
+  h.home.decor.push({ k, cx, cz, rot: decorRot(h.home.decor, k, cx, cz, quarter(rot)) });
+  settleJoins(h, cx, cz);
   recomputeComfort(h);
+  p.invDirty = true;
+  return { ok: true };
+}
+
+/** Turn a placed piece a quarter turn. */
+export function rotateDecor(sim, p, i) {
+  const h = p.house;
+  if (p.rel !== 0) return { ok: false, msg: 'Decorate at home' };
+  const d = h.home.decor[i];
+  if (!d) return { ok: false };
+  d.rot = quarter(d.rot + Math.PI / 2);
+  p.invDirty = true;
+  return { ok: true };
+}
+
+/** Move a placed piece to another empty square, keeping its turn. */
+export function moveDecor(sim, p, i, cx, cz) {
+  const h = p.house;
+  if (p.rel !== 0) return { ok: false, msg: 'Decorate at home' };
+  const d = h.home.decor[i];
+  if (!d) return { ok: false };
+  const sit = canSit(h, cx, cz, d);
+  if (!sit.ok) return sit;
+  const ox = d.cx, oz = d.cz;
+  d.cx = cx; d.cz = cz;
+  d.rot = decorRot(h.home.decor, d.k, cx, cz, d.rot);
+  settleJoins(h, ox, oz);
+  settleJoins(h, cx, cz);
   p.invDirty = true;
   return { ok: true };
 }
@@ -424,6 +471,7 @@ export function removeDecor(sim, p, i) {
   if (!d) return { ok: false };
   h.home.decor.splice(i, 1);
   h.stash.decor[d.k] = (h.stash.decor[d.k] || 0) + 1;
+  settleJoins(h, d.cx, d.cz);
   recomputeComfort(h);
   p.invDirty = true;
   return { ok: true };

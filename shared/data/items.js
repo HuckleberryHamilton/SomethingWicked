@@ -79,7 +79,7 @@ export const DECOR = {
   bench: { name: 'Bench', comfort: 1, cost: { timber: 4, gold: 10 } },
   lantern: { name: 'Lantern post', comfort: 1, cost: { timber: 2, ore: 1, gold: 12 } },
   flowerbed: { name: 'Flower bed', comfort: 2, cost: { herb: 4, stone: 2, gold: 8 } },
-  fence: { name: 'Picket fence', comfort: 0.5, cost: { timber: 2 } },
+  fence: { name: 'Picket fence', comfort: 0.5, cost: { timber: 2 }, join: true },
   well: { name: 'Stone well', comfort: 3, cost: { stone: 10, timber: 3, gold: 40 } },
   cauldron: { name: 'Cauldron', fac: 'witch', comfort: 3, cost: { ore: 4, gel: 2, gold: 30 } },
   herb_rack: { name: 'Drying rack', fac: 'witch', comfort: 2, cost: { timber: 3, herb: 6, gold: 15 } },
@@ -91,6 +91,44 @@ export const DECOR = {
   banner: { name: 'House banner', fac: 'hunter', comfort: 1, cost: { hide: 2, gold: 6 } },
   mother_eye: { name: "Mother's Eye", comfort: 8, cost: null, trophy: true },
 };
+
+/** Link bits for joining decor (fences): which neighbours of the same kind touch a cell. */
+export const LINK = { N: 1, E: 2, S: 4, W: 8 };
+
+/**
+ * Which same-kind neighbours a joining piece connects to. N is toward the back
+ * of the plot (cz + 1), E is cx + 1. Returns 0 for pieces that do not join.
+ * @param {{k: string, cx: number, cz: number}[]} decor
+ * @param {{k: string, cx: number, cz: number}} d
+ */
+export function decorLinks(decor, d) {
+  if (!DECOR[d.k]?.join) return 0;
+  let m = 0;
+  for (const o of decor) {
+    if (o === d || o.k !== d.k) continue;
+    if (o.cx === d.cx && o.cz === d.cz + 1) m |= LINK.N;
+    else if (o.cx === d.cx + 1 && o.cz === d.cz) m |= LINK.E;
+    else if (o.cx === d.cx && o.cz === d.cz - 1) m |= LINK.S;
+    else if (o.cx === d.cx - 1 && o.cz === d.cz) m |= LINK.W;
+  }
+  return m;
+}
+
+/**
+ * The rotation a newly placed piece should take. Joining pieces line up with
+ * whatever they touch: a fence next to an east or west fence runs east-west,
+ * next to a north or south one it runs north-south. Everything else keeps the
+ * rotation the player chose (0 = facing the road).
+ * @param {{k: string, cx: number, cz: number, rot?: number}[]} decor
+ * @param {string} k @param {number} cx @param {number} cz @param {number} rot
+ */
+export function decorRot(decor, k, cx, cz, rot) {
+  if (!DECOR[k]?.join) return rot;
+  const m = decorLinks(decor, { k, cx, cz });
+  if (m & (LINK.E | LINK.W)) return 0;
+  if (m & (LINK.N | LINK.S)) return Math.PI / 2;
+  return rot;
+}
 
 export const HOME_TIERS = [
   null,

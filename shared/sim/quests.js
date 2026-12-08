@@ -112,6 +112,26 @@ export function refreshOffers(sim, p, force = false) {
   p.invDirty = true;
 }
 
+/**
+ * The very first heir of a new House walks out with one errand already in
+ * hand: a few gorblets just past the hearth. It gives the first minutes a goal
+ * and a marker to walk toward, and teaches errands by doing one.
+ */
+export function starter(sim, p) {
+  const Q = (p.quests ||= blank());
+  const h = p.house;
+  if (p.bot || Q.done > 0 || Q.active.length || p.level > 2 || (h.heirs?.length || 0) > 0 || h.gen > 1) return;
+  const sp = sim.world.spawns.filter((s) => s.type === 'gorblet' && reachable(p, s.x, s.z, 1)).sort((a, b) => dist(a, p) - dist(b, p))[0];
+  Q.active.push({
+    id: Q.nextId++, have: 0, lvl: p.level, rw: { ...reward(sim, p, 'hunt', 1.5), gear: true },
+    k: 'hunt', key: 'hunt:gorblet', type: 'gorblet', need: 3, first: true,
+    title: 'First blood', desc: 'Slay 3 gorblets just outside the haven. Walk toward one: your heir fights on their own once it is in sight.',
+    x: sp?.x, z: sp?.z,
+  });
+  Q.offers = Q.offers.filter((q) => q.key !== 'hunt:gorblet');
+  p.invDirty = true;
+}
+
 /** On level-up, offers that no longer fit the heir are replaced. */
 export function onLevel(sim, p) {
   const Q = p.quests;

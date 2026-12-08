@@ -527,14 +527,19 @@ export function home(g, f, tier, x, y, z, ry) {
   g.at();
 }
 
-/** Decor items placed on home plots. Unit cell, origin at cell center. */
-export function decor(g, k, x, y, z, ry) {
+/**
+ * Decor items placed on home plots. Unit cell, origin at cell center.
+ * links: for joining pieces (fences), N/E/S/W bits of touching neighbours in
+ * plot space (N = toward the back, -z local); ry is then the plot's own turn.
+ */
+export function decor(g, k, x, y, z, ry, links = 0) {
   g.at(x, y, z, ry, 1);
+  if (k === 'fence' && links) { fenceJoin(g, links); g.at(); return; }
   switch (k) {
     case 'bench': g.box(0, 0.3, 0, 0.8, 0.08, 0.3, C.plank); g.box(-0.32, 0.15, 0, 0.08, 0.3, 0.28, C.wood); g.box(0.32, 0.15, 0, 0.08, 0.3, 0.28, C.wood); break;
     case 'lantern': g.box(0, 0.7, 0, 0.08, 1.4, 0.08, C.wood); g.box(0, 1.45, 0, 0.2, 0.25, 0.2, C.fire); break;
     case 'flowerbed': g.box(0, 0.1, 0, 0.8, 0.2, 0.8, C.wood); g.box(0, 0.22, 0, 0.7, 0.06, 0.7, C.bark); for (let i = 0; i < 6; i++) g.ball(-0.25 + (i % 3) * 0.25, 0.32, -0.18 + Math.floor(i / 3) * 0.36, 0.1, [C.flowerV, C.flowerY, C.flowerR][i % 3], { detail: 0 }); break;
-    case 'fence': for (const fx of [-0.4, 0, 0.4]) g.box(fx, 0.3, 0, 0.08, 0.6, 0.08, C.plank); g.box(0, 0.42, 0, 0.95, 0.06, 0.04, C.plank); break;
+    case 'fence': for (const fx of [-0.4, 0, 0.4]) g.box(fx, 0.3, 0, 0.08, 0.6, 0.08, C.plank); for (const ry of [0.42, 0.2]) g.box(0, ry, 0, 1.0, 0.06, 0.04, C.plank); break;
     case 'well': g.cyl(0, 0, 0, 0.42, 0.42, 0.5, 8, C.stone); g.box(-0.38, 0.8, 0, 0.06, 0.8, 0.06, C.wood); g.box(0.38, 0.8, 0, 0.06, 0.8, 0.06, C.wood); g.roof(0, 1.15, 0, 0.9, 0.7, 0.35, C.slate, 0, 0.05); break;
     case 'cauldron': g.ball(0, 0.32, 0, 0.36, C.black, { detail: 0, sy: 0.8 }); g.cyl(0, 0.5, 0, 0.3, 0.3, 0.03, 8, C.witchBand, { top: true }); break;
     case 'herb_rack': g.box(-0.35, 0.5, 0, 0.06, 1.0, 0.06, C.wood); g.box(0.35, 0.5, 0, 0.06, 1.0, 0.06, C.wood); g.box(0, 0.95, 0, 0.8, 0.05, 0.05, C.wood); for (const hx of [-0.2, 0, 0.2]) g.cyl(hx, 0.6, 0, 0.08, 0.02, 0.3, 4, C.herb); break;
@@ -547,6 +552,29 @@ export function decor(g, k, x, y, z, ry) {
     case 'mother_eye': g.cyl(0, 0, 0, 0.35, 0.25, 0.4, 6, C.stone); g.ball(0, 0.75, 0, 0.36, C.eye, { detail: 1 }); g.ball(0, 0.75, 0.25, 0.16, C.pupil, { detail: 0 }); break;
   }
   g.at();
+}
+
+/**
+ * A fence piece that meets its neighbours: a post in the middle and a run of
+ * rails and pickets out to each linked edge, so lines, corners and T joins
+ * read as one fence. Straight runs (only E/W or only N/S) span the full cell.
+ */
+function fenceJoin(g, m) {
+  const ew = m & 10, ns = m & 5;
+  const arms = [];
+  if (ew && !ns) arms.push([1, 0, 1], [-1, 0, 1]);
+  else if (ns && !ew) arms.push([0, -1, 1], [0, 1, 1]);
+  else {
+    if (m & 2) arms.push([1, 0, 1]);
+    if (m & 8) arms.push([-1, 0, 1]);
+    if (m & 1) arms.push([0, -1, 1]);
+    if (m & 4) arms.push([0, 1, 1]);
+  }
+  g.box(0, 0.33, 0, 0.11, 0.66, 0.11, C.wood);
+  for (const [dx, dz] of arms) {
+    for (const ry of [0.42, 0.2]) g.box(dx * 0.25, ry, dz * 0.25, dx ? 0.5 : 0.04, 0.06, dz ? 0.5 : 0.04, C.plank);
+    g.box(dx * 0.4, 0.3, dz * 0.4, 0.08, 0.6, 0.08, C.plank);
+  }
 }
 
 // ── terrain ──────────────────────────────────────────────────────────

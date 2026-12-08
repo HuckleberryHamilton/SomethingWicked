@@ -192,7 +192,7 @@ export class Shard {
         if (!m.cmd || typeof m.cmd !== 'object') return;
         const res = sim.command(p, m.cmd) || { ok: false };
         this.reply(s, { t: S.REPLY, id: m.id, res: { ok: !!res.ok, msg: res.msg } });
-        if (['raise', 'place', 'unplace', 'upgrade'].includes(m.cmd.c)) this.reply(s, townData(sim));
+        if (['raise', 'place', 'unplace', 'turn', 'move', 'upgrade'].includes(m.cmd.c)) this.reply(s, townData(sim));
         if (m.cmd.c === 'raise') s.net = newSession();
         break;
       }

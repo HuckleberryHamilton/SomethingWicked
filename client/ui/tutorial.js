@@ -19,7 +19,7 @@ const STEPS = [
   { id: 'loot', text: 'Loot drops where monsters fall. Walk over it, then open Bag to equip gear.',
     show: (_s, _i, t) => t.seen.has('target'), done: (_s, _i, t) => t.seen.has('bag') },
   { id: 'boon', text: 'Level up! Tap "Boon ready" to pick a boon. It lasts as long as this heir does.',
-    show: (s) => s.me.pb > 0, done: (s) => s.me.pb === 0 },
+    show: (s, _i, t) => s.me.pb > 0 && t.seen.has('target') && s.me.tgt == null, done: (s) => s.me.pb === 0 },
   { id: 'errand', text: 'Errands fit your level and pay XP and gold. Open Errands and take one from the board.',
     show: (s, inv, t) => s.me.l >= 2 && t.seen.has('target') && (inv?.quests?.offers?.length || 0) > 0 && !(inv?.quests?.active?.length), done: (_s, inv, t) => (inv?.quests?.active?.length || 0) > 0 || t.seen.has('quest') },
   { id: 'waystone', text: 'A waystone. Your House remembers every one it finds. Tap it, or the button, to travel between them.',
@@ -48,6 +48,9 @@ const STEPS = [
     show: (_s, _i, t) => t.seen.has('chat-in'), done: (_s, _i, t) => t.seen.has('chat-open') },
 ];
 
+/** How long a hint stays up before it retires itself (ms). */
+const HOLD = 14000;
+
 export class Tutorial {
   constructor() {
     /** @type {Set<string>} */
@@ -57,6 +60,8 @@ export class Tutorial {
     this.start = null;
     this.faction = 'witch';
     this.cur = /** @type {Step|null} */ (null);
+    /** when the current hint went up; hints retire on their own after HOLD ms */
+    this.shownAt = 0;
     this.el = /** @type {HTMLElement|null} */ (document.getElementById('coach'));
     this.el?.addEventListener('click', () => this.cur && this.finish(this.cur));
   }
@@ -89,11 +94,14 @@ export class Tutorial {
     if (this.cur) {
       if (this.cur.done(s, inv, this)) this.finish(this.cur);
       else if (!this.cur.show(s, inv, this) && this.cur.id !== 'move') this.hide();
+      // a hint has had its say: retire it so it does not sit on the rail all session
+      else if (this.cur.id !== 'move' && performance.now() - this.shownAt > HOLD) this.finish(this.cur);
       else return;
     }
     const next = STEPS.find((st) => !this.finished.has(st.id) && st.show(s, inv, this));
     if (!next) return;
     this.cur = next;
+    this.shownAt = performance.now();
     this.el.textContent = typeof next.text === 'function' ? next.text(this) : next.text;
     this.el.hidden = false;
   }

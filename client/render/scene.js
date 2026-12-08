@@ -11,6 +11,7 @@ import { townOf, cachedHeight } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout } from '../../shared/delves.js';
 import { F } from '../../shared/protocol.js';
+import { decorLinks } from '../../shared/data/items.js';
 
 const CHUNK = 24;
 const ENV = [
@@ -222,7 +223,8 @@ export class Scene {
       for (const d of h.decor) {
         const lx = d.cx - 2.5, lz = 2.5 - d.cz;
         const c = Math.cos(pl.rot), s = Math.sin(pl.rot);
-        M.decor(g, d.k, pl.x + lx * c + lz * s, y + 0.05, pl.z - lx * s + lz * c, pl.rot + d.rot);
+        const links = decorLinks(h.decor, d);
+        M.decor(g, d.k, pl.x + lx * c + lz * s, y + 0.05, pl.z - lx * s + lz * c, pl.rot + (links ? 0 : d.rot), links);
       }
       if (h.id === myHouseId) {
         g.at(pl.x, y + 0.06, pl.z, pl.rot).ring(3.0, 3.25, 24, FAC_COL[h.f]);

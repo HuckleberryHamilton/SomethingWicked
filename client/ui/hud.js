@@ -178,6 +178,7 @@ export class Hud {
   /** Per-snapshot HUD values. */
   update(snap, inv) {
     const me = snap.me;
+    this.me = me;
     this.txt('heir-name', inv?.name || '');
     this.txt('heir-lvl-n', String(me.l));
     this.txt('heir-house', inv?.house?.name ? `House ${inv.house.name}` : '');
@@ -305,6 +306,33 @@ export class Hud {
     this.flag('target', 'ally', !!(v.flags & F.ALLY) && v.wk === this.faction);
   }
 
+  /**
+   * A red wedge at the screen edge pointing at whoever just hit the heir, so a
+   * blow from off screen is never a mystery. One marker per attacker direction,
+   * refreshed rather than stacked.
+   * @param {number} sx @param {number} sz world position of the attacker
+   */
+  hitFrom(sx, sz) {
+    const sc = this.scene, me = this.me;
+    if (!sc || !me) return;
+    const a = sc.project(sx, 1, sz), b = sc.project(me.x, 1, me.z);
+    if (!a || !b) return;
+    const dx = a[0] - b[0], dy = a[1] - b[1];
+    if (Math.hypot(dx, dy) < 1) return;
+    const ang = Math.atan2(dy, dx);
+    const onScreen = a[0] > 40 && a[0] < sc.w - 40 && a[1] > 60 && a[1] < sc.h - 120;
+    const key = Math.round(ang / 0.5);
+    const host = $('hitdirs');
+    if (!host) return;
+    let el = /** @type {HTMLElement|null} */ (host.querySelector(`[data-k="${key}"]`));
+    if (!el) { el = document.createElement('i'); el.dataset.k = String(key); host.append(el); }
+    el.className = onScreen ? 'near' : '';
+    el.style.setProperty('--a', ang + 'rad');
+    el.style.left = b[0] + 'px'; el.style.top = b[1] + 'px';
+    el.getAnimations().forEach((x) => x.cancel());
+    el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: 1100, easing: 'ease-out' }).onfinish = () => el?.remove();
+  }
+
   /** Walking into a new region: its name and a line about it, on the rail. */
   areaBanner(me) {
     const now = performance.now();
@@ -325,7 +353,8 @@ export class Hud {
     d.style.setProperty('--bc', col);
     d.innerHTML = `<small>${esc(band)}</small><b>${esc(R.name)}</b><span>${esc(R.line || '')}</span>`;
     host.replaceChildren(d);
-    setTimeout(() => d.remove(), 5600);
+    $('rail')?.classList.add('busy');
+    setTimeout(() => { d.remove(); if (!host.childElementCount) $('rail')?.classList.remove('busy'); }, 5600);
   }
 
   /**

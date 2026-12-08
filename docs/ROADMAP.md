@@ -16,6 +16,13 @@ Prototype 0.1 established every system end to end. 0.2 made the valley four time
 - **Hardening:** tick errors no longer stop the shard and `/healthz` fails when ticks stall; absent Houses unload and free their plots; per-IP founding limit; `TRUST_PROXY`; errand rerolls and stale explore payouts closed.
 - **Speed:** chunk builds 2.4x faster (prefab stamping, typed buffers), sim ticks a third faster (awake lists, idle throttling, entity sets, grid snapshots).
 
+## Done after 0.3: yard builder and first minutes
+
+- Yard decor: fences join their neighbours (straight runs, corners, T joins) in the world and in the builder, instead of a rotation hashed from the square. Placed pieces can be turned a quarter at a time and moved; new pieces take the turn chosen before placing. The builder draws pieces from above with a facing marker and fences as joined lines, with a ghost of how a fence will join before it lands. Commands `turn` and `move`; `place` takes `rot`.
+- First minutes: a new House's first heir starts with a "First blood" errand toward the nearest gorblets; a founding chest (6 timber, 3 herbs) so the workbench can make something at once; the boon hint waits until after the first fight.
+- HUD: a red wedge points at whoever just hit you; coach hints retire after 14 s and step aside while an area banner shows; the boon card sizes to its content; the name plate stays slim on wide screens and drops its sub-lines on short landscape phones.
+- Still open from that review: denser, closer gorblet spawns along the haven road (changes world generation, so needs a WORLD_GEN bump); idle autobattle levels an AFK heir (consider pausing autobattle after a few minutes without input); real audio and animation.
+
 ## Next, from 0.3
 
 - **Bots below ground.** Bots do not enter delves yet; they should, at their level, in parties.

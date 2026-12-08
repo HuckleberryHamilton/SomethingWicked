@@ -100,11 +100,12 @@ test('walking home banks the bag', () => {
   const p = heir(sim);
   p.z = -(VALLEY.havenEdge - 4); p.rel = 1;
   p.bag.gold = 40; p.bag.res.herb = 4;
+  const herbBefore = p.house.stash.res.herb || 0; // the founding chest
   p.input.mz = -1;
   run(sim, 2);
   assert.equal(p.rel, 0);
   assert.equal(p.bag.gold, 0);
-  assert.equal(p.house.stash.res.herb, 4);
+  assert.equal(p.house.stash.res.herb, herbBefore + 4);
 });
 
 test('homes take decor and comfort warms the line', () => {

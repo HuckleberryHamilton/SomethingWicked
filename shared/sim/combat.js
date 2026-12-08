@@ -401,7 +401,9 @@ export function damage(sim, src, tgt, amt, o = {}) {
     if (o.drain && src.t === 'm') src.hp = Math.min(src.maxHp, src.hp + amt * o.drain);
   }
 
-  sim.emit({ e: 'hit', id: tgt.id, amt: Math.round(amt + absorbed), crit: !!o.crit, dot: !!o.dot, x: tgt.x, z: tgt.z, pl: tgt.t === 'p' });
+  // hits on a player carry where the blow came from, so the HUD can point at it
+  const from = tgt.t === 'p' && src && src !== tgt && !o.dot && src.x != null ? { sx: Math.round(src.x * 10) / 10, sz: Math.round(src.z * 10) / 10 } : null;
+  sim.emit({ e: 'hit', id: tgt.id, amt: Math.round(amt + absorbed), crit: !!o.crit, dot: !!o.dot, x: tgt.x, z: tgt.z, pl: tgt.t === 'p', ...from });
   if (tgt.hp <= 0) sim.kill(tgt, owner && !owner.dead ? owner : src);
   return amt;
 }
