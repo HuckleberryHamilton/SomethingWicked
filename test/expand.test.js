@@ -140,3 +140,33 @@ test('a grudge shows on the map when its heir is near, and settling it pays', ()
   assert.equal(a.house.grudge, null, 'settled');
   assert.equal(a.house.renown, r0 + 5);
 });
+
+test('boons for a skill are only offered to heirs who carry that skill', async () => {
+  const { BOONS } = await import('../shared/data/progression.js');
+  const { offerBoons } = await import('../shared/sim/economy.js');
+  const { loadoutOf } = await import('../shared/sim/combat.js');
+  const sim = quiet();
+  for (const [faction, aff, level] of /** @type {[string, string|null, number][]} */ ([['witch', null, 2], ['witch', 'druid', 5], ['hunter', 'tracker', 12], ['hunter', null, 9]])) {
+    const p = heir(sim, faction, level, { name: 'B' + faction + level });
+    p.affinity = aff;
+    const carried = new Set(loadoutOf(p).map((a) => a.key));
+    for (let i = 0; i < 150; i++) {
+      offerBoons(sim, p);
+      for (const k of p.boonOffer) {
+        const b = BOONS[k];
+        if (b.skill) assert.ok(b.skill.some((x) => carried.has(x)), `${k} offered without ${b.skill} (carries ${[...carried]})`);
+      }
+    }
+  }
+  // a level-5 druid has Call the Pack (level 3) but not the Wild Bear (level 8)
+  const p = heir(sim, 'witch', 5, { name: 'Druid' });
+  p.affinity = 'druid';
+  p.house.loadout = ['hexfire', 'pack', 'ward_shell'];
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) { offerBoons(sim, p); p.boonOffer.forEach((k) => seen.add(k)); }
+  assert.ok(seen.has('packleader') && seen.has('hexweaver') && seen.has('moonward'));
+  p.house.loadout = ['hexfire', 'bramble', 'soul_leech'];
+  seen.clear();
+  for (let i = 0; i < 300; i++) { offerBoons(sim, p); p.boonOffer.forEach((k) => seen.add(k)); }
+  assert.ok(!seen.has('packleader') && !seen.has('ursine') && !seen.has('moonward'), [...seen].join());
+});

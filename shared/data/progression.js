@@ -185,6 +185,8 @@ export const DODGE = { cd: 4.5, dist: 4.6, dur: 0.22, iframes: 0.32 };
 
 /**
  * Boons: pick one of three on each level-up. Stacks unless unique.
+ * `skill` lists the abilities a boon improves: it is only offered to an heir
+ * who carries (has unlocked and slotted) at least one of them.
  * Lost when the heir dies; that is the roguelite half.
  */
 export const BOONS = {
@@ -203,28 +205,28 @@ export const BOONS = {
   second_wind: { name: 'Second Wind', desc: 'Once, survive a killing blow at 30% health', unique: true },
   // faction boons
   blight: { name: 'Blight', fac: 'witch', desc: 'Attacks rot foes for 25% extra over 3s' },
-  hexweaver: { name: 'Hexweaver', fac: 'witch', desc: 'Hexfire and Bramble radius +30%' },
-  moonward: { name: 'Moonward', fac: 'witch', desc: 'Ward Shell +40% strength' },
+  hexweaver: { name: 'Hexweaver', fac: 'witch', desc: 'Hexfire and Bramble radius +30%', skill: ['hexfire', 'bramble'] },
+  moonward: { name: 'Moonward', fac: 'witch', desc: 'Ward Shell +40% strength', skill: ['ward_shell'] },
   silversmith: { name: 'Silversmith', fac: 'hunter', desc: '+15% damage to players and the undead' },
   marksman: { name: 'Marksman', fac: 'hunter', desc: '+1.5 range with ranged weapons', max: 2 },
-  trapper: { name: 'Trapper', fac: 'hunter', desc: 'Iron Trap +40% damage, roots 1s longer' },
+  trapper: { name: 'Trapper', fac: 'hunter', desc: 'Iron Trap +40% damage, roots 1s longer', skill: ['iron_trap'] },
   // affinity boons
-  sanguine: { name: 'Sanguine', aff: 'healer', desc: 'Blood Mend heals 30% more' },
-  devotion: { name: 'Devotion', aff: 'healer', desc: 'Dark Covenant lasts 4s longer', max: 2 },
-  hellfire: { name: 'Hellfire', aff: 'warlock', desc: 'Doombolt bursts 30% wider' },
-  pyre: { name: 'Pyre', aff: 'warlock', desc: 'Rain of Cinders lasts 2s longer', max: 2 },
-  echo: { name: 'Echo', aff: 'siren', desc: 'Mirror Self makes one more illusion', max: 2 },
-  thrall: { name: 'Thrall', aff: 'siren', desc: 'Siren\u2019s Call holds 3s longer', max: 2 },
-  packleader: { name: 'Packleader', aff: 'druid', desc: 'Call the Pack brings one more wolf', max: 2 },
-  ursine: { name: 'Ursine Might', aff: 'druid', desc: 'Your creatures hit 30% harder' },
-  grace: { name: 'Grace', aff: 'purifier', desc: 'Cleansing Light heals 30% more' },
-  zeal: { name: 'Zeal', aff: 'purifier', desc: 'Sanctify lasts 4s longer', max: 2 },
-  bulwark: { name: 'Bulwark', aff: 'templar', desc: 'Challenge shields 40% more' },
-  crusader: { name: 'Crusader', aff: 'templar', desc: 'Judgement hits 25% harder', max: 2 },
-  chains: { name: 'Cold Chains', aff: 'inquisitor', desc: 'Binding Writ holds 1s longer', max: 2 },
-  truesight: { name: 'Truesight', aff: 'inquisitor', desc: 'Witchfinder\u2019s Eye lasts 3s longer', max: 2 },
-  kennelmaster: { name: 'Kennelmaster', aff: 'tracker', desc: 'Loose the Hounds brings one more', max: 2 },
-  fangs: { name: 'Iron Collars', aff: 'tracker', desc: 'Your creatures hit 30% harder' },
+  sanguine: { name: 'Sanguine', aff: 'healer', desc: 'Blood Mend heals 30% more', skill: ['blood_mend'] },
+  devotion: { name: 'Devotion', aff: 'healer', desc: 'Dark Covenant lasts 4s longer', max: 2, skill: ['covenant'] },
+  hellfire: { name: 'Hellfire', aff: 'warlock', desc: 'Doombolt bursts 30% wider', skill: ['doombolt'] },
+  pyre: { name: 'Pyre', aff: 'warlock', desc: 'Rain of Cinders lasts 2s longer', max: 2, skill: ['cinders'] },
+  echo: { name: 'Echo', aff: 'siren', desc: 'Mirror Self makes one more illusion', max: 2, skill: ['mirror'] },
+  thrall: { name: 'Thrall', aff: 'siren', desc: 'Siren\u2019s Call holds 3s longer', max: 2, skill: ['call'] },
+  packleader: { name: 'Packleader', aff: 'druid', desc: 'Call the Pack brings one more wolf', max: 2, skill: ['pack'] },
+  ursine: { name: 'Ursine Might', aff: 'druid', desc: 'Your creatures hit 30% harder', skill: ['pack', 'bear'] },
+  grace: { name: 'Grace', aff: 'purifier', desc: 'Cleansing Light heals 30% more', skill: ['cleansing_light'] },
+  zeal: { name: 'Zeal', aff: 'purifier', desc: 'Sanctify lasts 4s longer', max: 2, skill: ['sanctify'] },
+  bulwark: { name: 'Bulwark', aff: 'templar', desc: 'Challenge shields 40% more', skill: ['challenge'] },
+  crusader: { name: 'Crusader', aff: 'templar', desc: 'Judgement hits 25% harder', max: 2, skill: ['judgement'] },
+  chains: { name: 'Cold Chains', aff: 'inquisitor', desc: 'Binding Writ holds 1s longer', max: 2, skill: ['writ'] },
+  truesight: { name: 'Truesight', aff: 'inquisitor', desc: 'Witchfinder\u2019s Eye lasts 3s longer', max: 2, skill: ['witch_eye'] },
+  kennelmaster: { name: 'Kennelmaster', aff: 'tracker', desc: 'Loose the Hounds brings one more', max: 2, skill: ['hounds'] },
+  fangs: { name: 'Iron Collars', aff: 'tracker', desc: 'Your creatures hit 30% harder', skill: ['hounds', 'mastiff'] },
   // gathering boons: each stack cuts the work time by a quarter and adds a little yield
   prospector: { name: 'Prospector', desc: 'Mine stone, ore and moonshard 25% faster, +1 yield', max: 2, gather: ['stone', 'ore', 'moonshard'] },
   woodsman: { name: 'Woodsman', desc: 'Fell timber 25% faster, +1 yield', max: 2, gather: ['timber'] },
