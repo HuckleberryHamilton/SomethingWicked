@@ -139,6 +139,10 @@ export class Scene {
     const up = (g) => R.mesh(g.smooth(0, g.count, 0.8).data());
     m.witch = up(M.witchBody());
     m.hunter = up(M.hunterBody());
+    for (const f of /** @type {const} */ (['witch', 'hunter'])) {
+      m[f + 'Arm'] = up(M.limb(f, 'arm'));
+      m[f + 'Leg'] = up(M.limb(f, 'leg'));
+    }
     for (const k of ['wand', 'staff', 'sickle', 'crossbow', 'saber']) m['w_' + k] = up(M.weapon(k));
     for (const k of ['gorblet', 'gorb', 'gorb_shaman', 'gorb_brute', 'ashwolf', 'barrow_wight', 'gorb_mother', 'thornling', 'bog_wisp', 'skeleton', 'bear']) m[k] = up(M.monster(k));
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
@@ -820,10 +824,29 @@ export class Scene {
         const wk = M.WEAPON_MESH[v.wk];
         const ranged = wk === 'wand' || wk === 'staff' || wk === 'crossbow';
         const pose = ranged ? null : swingPose((now - v.swingT) / SWING_MS);
-        trs(m, v.x, y + bob, v.z, v.rot, 1, 1, 1, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0));
-        const body = v.extra === 'hunter' ? this.meshes.hunter : this.meshes.witch;
+        // a walk cycle: legs stride, arms swing against them, the body rolls
+        // a little over each step and breathes when still
+        const stride = moving && !dead ? Math.sin(v.walk) : 0;
+        const roll = dead ? 0 : stride * 0.05;
+        const breathe = moving || dead ? 1 : 1 + Math.sin(T * 2.2 + v.id) * 0.012;
+        trs(m, v.x, y + bob, v.z, v.rot, 1, breathe, 1, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0), roll);
+        const fac = v.extra === 'hunter' ? 'hunter' : 'witch';
+        const body = this.meshes[fac];
         const tint = flash || (v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
         R.draw(body, m, tint);
+        if (!dead) {
+          const lm = this.meshes[fac + 'Leg'], am = this.meshes[fac + 'Arm'];
+          if (fac === 'hunter') {
+            for (const sd of [-1, 1]) { attach(wm, m, sd * 0.13, 0.5, 0, 0, 1, -sd * stride * 0.55); R.draw(lm, wm, tint); }
+          } else {
+            for (const sd of [-1, 1]) { attach(wm, m, sd * 0.12, 0, -sd * stride * 0.17, 0, 1); R.draw(lm, wm, tint); }
+          }
+          const ax = fac === 'hunter' ? 0.3 : 0.27;
+          // the weapon arm follows the swing or holds still to aim; the other swings free
+          const reach = pose ? -pose[0] * 0.5 : ranged && wk ? -0.5 - sw * 0.4 : 0;
+          attach(wm, m, -ax, 1.13, 0.03, 0, 1, stride * 0.5, -0.16); R.draw(am, wm, tint);
+          attach(wm, m, ax, 1.13, 0.03, 0, 1, wk ? reach : -stride * 0.5, 0.16); R.draw(am, wm, tint);
+        }
         if (!shadowPass && (v.flags & F.GATHER) && Math.random() < 0.35) this.burst(v.x + Math.sin(v.rot) * 0.7, y + 0.5, v.z + Math.cos(v.rot) * 0.7, 1, [1, 0.95, 0.6], 1.5, 0.6, 0.3, -1, true);
         if (wk && !dead) {
           if (wk === 'crossbow') attach(wm, m, 0.22, 0.95, 0.25, 0, 1, -sw * 0.35, 0);
@@ -842,7 +865,7 @@ export class Scene {
         const wind = v.flags & F.WINDUP;
         const squash = wind ? 1 + Math.sin(T * 30) * 0.06 : moving ? 1 + Math.sin(v.walk * 1.4) * 0.06 : 1 + Math.sin(T * 2.4 + v.id) * 0.03;
         const s = goneA * scaleOf(v.extra);
-        trs(m, v.x, y - (1 - goneA) * 0.6, v.z, v.rot, s, s * (2 - squash), s, wind ? -0.15 : 0);
+        trs(m, v.x, y - (1 - goneA) * 0.6, v.z, v.rot, s, s * (2 - squash), s, wind ? -0.15 : 0, moving && !wind ? Math.sin(v.walk * 0.7) * 0.09 : 0);
         const elite = scaleOf(v.extra) > 1;
         const ally = v.flags & F.ALLY;
         const spirit = v.extra === 'spirit_wolf' || v.extra === 'illusion_w' || v.extra === 'illusion_h';

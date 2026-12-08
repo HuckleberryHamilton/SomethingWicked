@@ -4,7 +4,7 @@
 
 export const VERSION = '0.3.0';
 /** Layout generation of the valley. Saved positions from another generation are dropped. */
-export const WORLD_GEN = 3;
+export const WORLD_GEN = 4;
 
 export const TICK_HZ = 20;
 export const DT = 1 / TICK_HZ;

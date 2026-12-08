@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS = {
   res: 'auto',
   names: true,
   sound: true,
+  music: true,
   zoom: 1,
   auto: true,
   shadows: true,

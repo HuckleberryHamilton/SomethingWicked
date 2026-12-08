@@ -181,7 +181,10 @@ export class Hud {
     this.me = me;
     this.txt('heir-name', inv?.name || '');
     this.txt('heir-lvl-n', String(me.l));
-    this.txt('heir-house', inv?.house?.name ? `House ${inv.house.name}` : '');
+    // the line shows on the plate: from the second heir on, which of the line this one is
+    const gen = inv?.house?.gen || 1;
+    const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+    this.txt('heir-house', inv?.house?.name ? `House ${inv.house.name}${gen > 1 ? ` · ${ord(gen)} of the line` : ''}` : '');
     this.vhp.set(me.hp / me.mh, me.sh / me.mh, String(me.hp));
     this.vap.set((me.ap ?? 0) / (me.mx || 100), 0, String(me.ap ?? 0));
     const xpf = me.l >= 25 ? 1 : me.xp / me.need;

@@ -635,6 +635,25 @@ export function buildWorld(seed) {
     { t: 'gorb_shaman', w: 0.2, n: [1, 2] },
   ], true);
 
+  // the doorstep: lone gorblets just past each town, on the frontier side, so
+  // a new heir meets a fight within a short walk. Own RNG stream, so adding
+  // them leaves every other spawn where it was.
+  {
+    const drng = new RNG(seed ^ 0x5eed);
+    for (const f of [WITCH, HUNTER]) {
+      const t = townOf(f).hearth, out = f === WITCH ? 1 : -1;
+      let placed = 0;
+      for (let tries = 0; placed < 7 && tries < 800; tries++) {
+        const a = drng.range(-1.3, 1.3), r = drng.range(34, 42);
+        const x = t.x + Math.sin(a) * r, z = t.z + out * Math.cos(a) * r;
+        if (blocked(x, z, 3) || pushOut(x, z, 2)) continue;
+        if (spawns.some((s) => Math.hypot(s.x - x, s.z - z) < 9)) continue;
+        spawns.push({ id: spawns.length, type: 'gorblet', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, lvl: 1, n: 1, doorstep: true });
+        placed++;
+      }
+    }
+  }
+
   // named regions for the map and the area banner
   const regions = [
     ...REGIONS.map((r) => ({ id: r.id, name: r.name, x: Math.round(r.x), z: Math.round(r.z), faction: null, biome: r.biome, side: r.side })),

@@ -891,7 +891,8 @@ export class Sheets {
         + row('Wind', '', onOff('wind'))
         + row('Names', '', onOff('names'))
         + row('Chat', '', onOff('chat'))
-        + row('Sound', '', onOff('sound'));
+        + row('Sound', '', onOff('sound'))
+        + row('Music', 'Soft plucked phrases over the ambience', onOff('music'));
     }
     const blade = (k, n) => `<button class="${k === tab ? 'on' : ''}" data-m="ptab" data-k="${k}">${n}</button>`;
     this.modal(`<nav class="blades">${blade('game', 'Game')}${blade('login', 'Login')}${blade('options', 'Options')}</nav>

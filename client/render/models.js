@@ -33,8 +33,6 @@ export function witchBody() {
   g.cyl(0, 0, 0, 0.44, 0.2, 1.0, 9, C.witchRobe, { top: false, bottom: true });
   g.cyl(0, 0.0, 0, 0.46, 0.44, 0.08, 9, shade(C.witchRobe, 0.75), { top: false });
   g.cyl(0, 0.92, 0, 0.24, 0.17, 0.32, 8, C.witchRobe2);
-  g.box(-0.27, 0.9, 0.02, 0.12, 0.42, 0.14, C.witchRobe2, 0.2);
-  g.box(0.27, 0.9, 0.02, 0.12, 0.42, 0.14, C.witchRobe2, -0.2);
   g.ball(0, 1.38, 0, 0.21, C.skin, { detail: 1 });
   g.box(0, 1.34, -0.13, 0.36, 0.34, 0.12, C.hair);
   g.cyl(0, 1.48, 0, 0.46, 0.46, 0.05, 12, C.witchHat);
@@ -48,14 +46,10 @@ export function witchBody() {
 export function hunterBody() {
   const g = new Geo();
   g.seed = 21;
-  g.box(-0.13, 0.25, 0, 0.17, 0.5, 0.2, C.boots);
-  g.box(0.13, 0.25, 0, 0.17, 0.5, 0.2, C.boots);
   g.cyl(0, 0.35, 0, 0.38, 0.27, 0.8, 8, C.hunterCoat, { bottom: true });
   g.cyl(0, 0.72, 0, 0.3, 0.3, 0.08, 8, C.leather);
   g.box(0, 0.76, 0.29, 0.1, 0.08, 0.04, C.silver);
   g.cyl(0, 0.95, 0, 0.42, 0.24, 0.3, 8, C.hunterCape);
-  g.box(-0.3, 0.92, 0.03, 0.13, 0.44, 0.15, C.hunterCoat, 0.15);
-  g.box(0.3, 0.92, 0.03, 0.13, 0.44, 0.15, C.hunterCoat, -0.15);
   g.ball(0, 1.38, 0, 0.2, C.skin, { detail: 1 });
   g.box(0, 1.28, 0.13, 0.2, 0.12, 0.1, shade(C.hair, 1.3));
   g.cyl(0, 1.5, 0, 0.5, 0.5, 0.045, 12, C.hunterHat);
@@ -63,6 +57,28 @@ export function hunterBody() {
   g.cyl(0, 1.55, 0, 0.235, 0.235, 0.05, 8, C.silver, { top: false });
   g.box(0.07, 1.4, 0.18, 0.05, 0.05, 0.03, C.pupil);
   g.box(-0.07, 1.4, 0.18, 0.05, 0.05, 0.03, C.pupil);
+  return g;
+}
+
+/**
+ * Limbs, drawn apart from the body so they can swing as the heir walks.
+ * Each hangs from its pivot (shoulder or hip) at the origin.
+ * @param {'witch'|'hunter'} f @param {'arm'|'leg'} part
+ */
+export function limb(f, part) {
+  const g = new Geo();
+  g.seed = f === 'witch' ? 13 : 23;
+  if (part === 'arm') {
+    const col = f === 'witch' ? C.witchRobe2 : C.hunterCoat;
+    g.box(0, -0.21, 0, f === 'witch' ? 0.12 : 0.13, 0.42, f === 'witch' ? 0.14 : 0.15, col);
+    g.ball(0, -0.44, 0.01, 0.065, C.skin, { detail: 0 });
+  } else if (f === 'hunter') {
+    g.box(0, -0.25, 0, 0.17, 0.5, 0.2, C.boots);
+    g.box(0, -0.46, 0.04, 0.18, 0.08, 0.27, shade(C.boots, 0.8));
+  } else {
+    // a witch's shoe peeking out under the robe
+    g.box(0, 0.035, 0.06, 0.12, 0.07, 0.22, C.black);
+  }
   return g;
 }
 

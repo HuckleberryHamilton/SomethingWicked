@@ -20,7 +20,8 @@ import { ABILITIES, ABILITY_BY_KEY } from '../shared/data/progression.js';
 import { gearScore, esc, DECOR_ICON } from './ui/hud.js';
 import { deathRuling } from '../shared/zones.js';
 import { store, loadSettings } from './store.js';
-import { sfx, unlockAudio, setSound } from './audio.js';
+import { sfx, unlockAudio, setSound, setMusic, ambience } from './audio.js';
+import { hinterlandAt } from '../shared/shape.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
@@ -127,6 +128,7 @@ class App {
     const s = this.settings;
     document.body.classList.toggle('lefty', s.hand === 'left');
     setSound(s.sound);
+    setMusic(s.music !== false);
     if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; }
     if (s.res !== 'auto') this.dynRes = 1;
     if (this.hud) this.hud.settings = s;
@@ -241,6 +243,12 @@ class App {
     if (this.lastLevel != null && s.me.l > this.lastLevel && !s.me.dead) this.onLevel(s.me.l, this.lastLevel);
     this.lastLevel = s.me.l;
     if (this.inv) { this.hud.update(s, this.inv); this.tut.update(s, this.inv); }
+    // the soundscape follows the heir: haven, frontier, contested, hinterland or below
+    const nowA = performance.now();
+    if (nowA - (this.ambAt || 0) > 400) {
+      this.ambAt = nowA;
+      ambience({ band: s.me.rel ?? 0, hinter: !!hinterlandAt(s.me.x, s.me.z), delve: !!s.me.dl, night: sc.night, raid: sc.raid, dead: !!s.me.dead });
+    }
     if (s.me.dead) this.radial.close(); else this.radial.update();
     if (this.sheets.tab) this.sheets.refresh();
     // invite banner

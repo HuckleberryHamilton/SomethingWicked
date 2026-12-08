@@ -21,7 +21,11 @@ Prototype 0.1 established every system end to end. 0.2 made the valley four time
 - Yard decor: fences join their neighbours (straight runs, corners, T joins) in the world and in the builder, instead of a rotation hashed from the square. Placed pieces can be turned a quarter at a time and moved; new pieces take the turn chosen before placing. The builder draws pieces from above with a facing marker and fences as joined lines, with a ghost of how a fence will join before it lands. Commands `turn` and `move`; `place` takes `rot`.
 - First minutes: a new House's first heir starts with a "First blood" errand toward the nearest gorblets; a founding chest (6 timber, 3 herbs) so the workbench can make something at once; the boon hint waits until after the first fight.
 - HUD: a red wedge points at whoever just hit you; coach hints retire after 14 s and step aside while an area banner shows; the boon card sizes to its content; the name plate stays slim on wide screens and drops its sub-lines on short landscape phones.
-- Still open from that review: denser, closer gorblet spawns along the haven road (changes world generation, so needs a WORLD_GEN bump); idle autobattle levels an AFK heir (consider pausing autobattle after a few minutes without input); real audio and animation.
+- Doorstep spawns: five or six lone level-1 gorblets just past each town on the frontier side (own RNG stream, WORLD_GEN 4, so positions of saved heirs reset to the hearth once).
+- Walk cycle: arms and legs are separate meshes; legs stride (witch shoes peek under the robe), arms swing against them, the weapon arm holds its aim or follows the slash, the body rolls over each step and breathes when still. Monsters waddle as they move.
+- Soundscape: a synthesized wind bed, a drone whose chord darkens from haven to frontier to contested (its own colours in the hinterland and below ground), soft plucked phrases with an echo (Options › Music), crickets at night, drips in delves; louder under Raid Night.
+- The name plate shows which of the line an heir is ("4th of the line") from the second heir on.
+- Checked: autobattle already pauses after 90 s with no input (p.idle); the AFK levelling seen in review was discovery XP.
 
 ## Next, from 0.3
 
