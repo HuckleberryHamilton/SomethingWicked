@@ -8,6 +8,9 @@ import { RESOURCES } from '../data/items.js';
 import { LAIR_KINDS } from '../data/lairs.js';
 import { xpToNext } from '../data/progression.js';
 import { levelAt, wardAt, relZone } from '../zones.js';
+import { DELVE_KINDS } from '../delves.js';
+import { regionAt, REGION_BY_ID } from '../regions.js';
+import { ITEMS } from '../data/items.js';
 import * as eco from './economy.js';
 
 export const MAX_ACTIVE = 3;
@@ -31,14 +34,42 @@ const GATHERS = [
   { k: 'moonshard', lo: 13, hi: 25, n: [2, 4], why: 'for the ward-stones' },
 ];
 
+/** What a region calls its resources, by biome: "reeds from the Mirefen". */
+const WARES = {
+  marsh: { herb: 'reeds', timber: 'alder', stone: 'bog-stone' },
+  forest: { herb: 'nettle', timber: 'hazel' },
+  pinewood: { timber: 'pine', herb: 'resin-moss' },
+  meadow: { herb: 'wildflowers', timber: 'willow' },
+  farmland: { herb: 'barley', timber: 'apple wood' },
+  tors: { stone: 'tor-stone', ore: 'red iron' },
+  crags: { ore: 'crag iron', stone: 'granite' },
+  heath: { herb: 'heather', stone: 'flint' },
+  ashen: { ore: 'cinder ore', moonshard: 'ember-glass' },
+  ridge: { stone: 'black stone', moonshard: 'gallows-glass' },
+  hollows: { herb: 'hagmoss', moonshard: 'hollow-glass' },
+  reach: { timber: 'reach oak', ore: 'reach iron' },
+};
+
+/**
+ * Errand chains: three linked errands, one after another, ending in a named
+ * piece of gear with its own story. Each step is a kind the board can make.
+ * @type {{id:string, name:string, lo:number, hi:number, steps:string[], prize:{slot:string, noun:string}, line:string}[]}
+ */
+export const CHAINS = [
+  { id: 'lantern', name: 'The Drowned Lantern', lo: 3, hi: 14, steps: ['region', 'delve', 'hunt'], prize: { slot: 'trinket', noun: 'Lantern' }, line: 'A lantern-keeper went into the wet country and did not come back.' },
+  { id: 'oath', name: 'The Broken Oath', lo: 5, hi: 25, steps: ['explore', 'lair', 'delve'], prize: { slot: 'weapon', noun: 'Oathblade' }, line: 'Someone swore on the old stones, and broke it.' },
+  { id: 'hearthstone', name: 'Stones for the Hearth', lo: 1, hi: 12, steps: ['gather', 'region', 'explore'], prize: { slot: 'armor', noun: 'Hearthmantle' }, line: 'The elders want the hearth rebuilt with stone from every corner.' },
+  { id: 'hunt', name: 'The Long Hunt', lo: 8, hi: 25, steps: ['hunt', 'delve', 'lair'], prize: { slot: 'weapon', noun: 'Huntsbane' }, line: 'Something old is walking the valley. Track it to its den.' },
+];
+
 export function blank() {
   return { active: [], offers: [], done: 0, nextId: 1, refreshAt: 0 };
 }
 
 const reward = (sim, p, k, mult = 1) => ({
-  xp: Math.round(xpToNext(Math.min(p.level, 24)) * { hunt: 0.22, gather: 0.18, explore: 0.25, lair: 0.35, bounty: 0.5 }[k] * mult),
-  gold: Math.round((14 + p.level * 5) * { hunt: 1, gather: 0.8, explore: 0.9, lair: 1.4, bounty: 2 }[k] * mult),
-  gear: k === 'lair' || k === 'bounty' || sim.rng.chance(0.2),
+  xp: Math.round(xpToNext(Math.min(p.level, 24)) * { hunt: 0.22, gather: 0.18, explore: 0.25, lair: 0.35, bounty: 0.5, delve: 0.4, region: 0.22 }[k] * mult),
+  gold: Math.round((14 + p.level * 5) * { hunt: 1, gather: 0.8, explore: 0.9, lair: 1.4, bounty: 2, delve: 1.6, region: 1 }[k] * mult),
+  gear: k === 'lair' || k === 'bounty' || k === 'delve' || sim.rng.chance(0.2),
 });
 
 /** Is a spot one this heir may sensibly be sent to? */
@@ -50,13 +81,14 @@ function reachable(p, x, z, lvlSlack) {
 }
 
 /** Make one quest offer suited to the heir, avoiding duplicates. */
-function makeOffer(sim, p, taken) {
+/** @returns {any} */
+function makeOffer(sim, p, taken, want = null) {
   const rng = sim.rng;
   const L = p.level;
-  const kinds = ['hunt', 'hunt', 'gather', 'explore', 'explore', 'lair', 'lair'];
+  const kinds = ['hunt', 'hunt', 'gather', 'explore', 'explore', 'lair', 'lair', 'delve', 'region', 'region'];
   if (L >= 14) kinds.push('bounty');
   for (let tries = 0; tries < 12; tries++) {
-    const k = rng.pick(kinds);
+    const k = want || rng.pick(kinds);
     let q = null;
     if (k === 'hunt') {
       const opts = HUNTS.filter((h) => L >= h.lo - 1 && L <= h.hi && !taken.has('hunt:' + h.t));
@@ -84,6 +116,28 @@ function makeOffer(sim, p, taken) {
       if (!opts.length) continue;
       const x = rng.pick(opts);
       q = { k, key: 'lair:' + x.id, lair: x.id, need: 1, title: `Clear ${x.name}`, desc: `Rouse ${x.name} (level ${x.lvl}) and put down its ${MONSTERS[LAIR_KINDS[x.kind].keeper].name.toLowerCase()}.`, x: x.x, z: x.z };
+    } else if (k === 'delve') {
+      // delves come and go: the errand is for a kind, pointed at one open now
+      const opts = [...(sim.delves?.values() || [])].filter((d) => reachable(p, d.x, d.z, 3) && d.lvl <= L + 3 && d.lvl >= L - 5 && !taken.has('delve:' + d.kind) && d.closes - sim.time > 240);
+      if (!opts.length) continue;
+      opts.sort((a, b) => dist(a, p) - dist(b, p));
+      const d = opts[Math.min(opts.length - 1, rng.int(0, 1))];
+      const K = DELVE_KINDS[d.kind];
+      const noun = K.name.toLowerCase();
+      q = { k, key: 'delve:' + d.kind, dkind: d.kind, need: 1, title: `Clear ${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`, desc: `Go down into any ${noun} near your level and put down its keeper. The ${d.name} is open in ${d.region} (level ${d.lvl}).`, x: d.x, z: d.z };
+    } else if (k === 'region') {
+      // bring something back from a named place: harder country pays more
+      const opts = GATHERS.filter((g) => L >= g.lo);
+      const g = rng.pick(opts);
+      const nodes = sim.world.nodes.filter((x) => x.k === g.k && reachable(p, x.x, x.z, 1));
+      if (!nodes.length) continue;
+      const nd = rng.pick(nodes.sort((a, b) => dist(a, p) - dist(b, p)).slice(0, 40));
+      const R = regionAt(nd.x, nd.z);
+      if (taken.has('region:' + R.id)) continue;
+      const ware = WARES[R.biome]?.[g.k] || RESOURCES[g.k].name.toLowerCase();
+      const n = Math.max(2, Math.round(rng.int(g.n[0], g.n[1]) * 0.7));
+      const band = Math.max(0, relZone(p.faction, nd.z));
+      q = { k, key: 'region:' + R.id, res: g.k, region: R.id, need: n, band, title: `Bring ${ware} from ${R.name}`, desc: `Gather ${n} ${RESOURCES[g.k].name.toLowerCase()} in ${R.name}${ware !== RESOURCES[g.k].name.toLowerCase() ? ` (${ware}, they call it there)` : ''}. Only what is gathered there counts.`, x: nd.x, z: nd.z };
     } else if (k === 'bounty') {
       if (taken.has('bounty')) continue;
       const n = rng.int(1, 3);
@@ -91,7 +145,7 @@ function makeOffer(sim, p, taken) {
     }
     if (!q) continue;
     taken.add(q.key);
-    return { id: p.quests.nextId++, have: 0, lvl: L, rw: reward(sim, p, k), ...q };
+    return { id: p.quests.nextId++, have: 0, lvl: L, rw: reward(sim, p, k, k === 'region' ? 1 + 0.15 * (q.band || 0) : 1), ...q };
   }
   return null;
 }
@@ -103,6 +157,11 @@ export function refreshOffers(sim, p, force = false) {
   if (!force && Q.offers.length >= OFFERS && sim.time < Q.refreshAt) return;
   if (force || sim.time >= Q.refreshAt) Q.offers = [];
   const taken = new Set([...Q.active, ...Q.offers].map((q) => q.key));
+  // now and then the first step of a chain goes up, if none is under way
+  if (!Q.offers.length && !hasChain(Q) && sim.rng.chance(0.35)) {
+    const o = chainStart(sim, p, taken);
+    if (o) Q.offers.push(o);
+  }
   while (Q.offers.length < OFFERS) {
     const o = makeOffer(sim, p, taken);
     if (!o) break;
@@ -110,6 +169,26 @@ export function refreshOffers(sim, p, force = false) {
   }
   Q.refreshAt = sim.time + 150;
   p.invDirty = true;
+}
+
+const hasChain = (Q) => [...Q.active, ...Q.offers].some((q) => q.chain);
+
+/** The first errand of a chain that fits the heir, or null. */
+function chainStart(sim, p, taken) {
+  const fits = CHAINS.filter((c) => p.level >= c.lo && p.level <= c.hi && !(p.quests.chains || []).includes(c.id));
+  if (!fits.length) return null;
+  return chainStep(sim, p, sim.rng.pick(fits), 0, taken);
+}
+
+/** Step `i` of a chain, made like any errand and labelled as part of it. */
+function chainStep(sim, p, c, i, taken) {
+  const o = makeOffer(sim, p, taken, c.steps[i]) || makeOffer(sim, p, taken);
+  if (!o) return null;
+  o.chain = { id: c.id, name: c.name, step: i, of: c.steps.length };
+  o.title = `${c.name} (${i + 1}/${c.steps.length}): ${o.title}`;
+  if (i === 0) o.desc = `${c.line} ${o.desc}`;
+  o.rw.xp = Math.round(o.rw.xp * (1 + 0.15 * i));
+  return o;
 }
 
 /**
@@ -216,15 +295,68 @@ function checkDone(sim, p) {
     sim.grantXp(p, q.rw.xp);
     p.house.renown += 0.5;
     sim.emit({ e: 'quest', to: p.id, title: q.title, gold: q.rw.gold, xp: q.rw.xp, item: !!item });
+    if (q.chain) chainNext(sim, p, q);
     p.invDirty = true;
   }
+}
+
+/** A chain step is done: the next one goes straight into hand, or the prize does. */
+function chainNext(sim, p, q) {
+  const c = CHAINS.find((x) => x.id === q.chain.id);
+  if (!c) return;
+  const Q = p.quests;
+  const i = q.chain.step + 1;
+  if (i < c.steps.length) {
+    const nx = chainStep(sim, p, c, i, new Set([...Q.active, ...Q.offers].map((x) => x.key)));
+    if (nx) { Q.active.push(nx); return; }
+  }
+  // the end of the chain: a named piece with a story of its own
+  (Q.chains ||= []).push(c.id);
+  const it = chainPrize(sim, p, c);
+  p.house.renown += 3;
+  sim.feedLine(`${p.name} finished ${c.name} and earned ${it.hn}`, 'quest');
+  sim.emit({ e: 'quest', to: p.id, title: `${c.name}: complete`, gold: 0, xp: 0, item: true, prize: it.hn });
+}
+
+function chainPrize(sim, p, c) {
+  const want = Object.entries(ITEMS).filter(([, d]) => d.slot === c.prize.slot && (!d.fac || d.fac === p.faction));
+  const tier = p.level <= 8 ? 1 : p.level <= 16 ? 2 : 3;
+  const pool = want.filter(([, d]) => d.tier === tier);
+  const [k] = sim.rng.pick(pool.length ? pool : want);
+  const it = eco.makeItem(sim, k, p.level, 2);
+  it.hn = `${p.house.name}’s ${c.prize.noun}`;
+  it.lore = `Earned by ${p.name} at the end of ${c.name}.`;
+  // a prize is never salvaged for a full bag: it waits in the stash instead
+  if (p.bag.items.length >= eco.bagCap(p)) { p.house.stash.items.push(it); sim.toast(p, `${it.hn} waits for you in the stash`, 'good'); }
+  else eco.giveItem(sim, p, it);
+  return it;
 }
 
 export function onKill(sim, p, m) {
   if (m.level < p.level - 6) return;
   bump(sim, p, (q) => q.k === 'hunt' && (q.type === m.type || (m.summoned && q.type === m.type)));
 }
-export function onGather(sim, p, k, amt) { bump(sim, p, (q) => q.k === 'gather' && q.res === k, amt); }
+export function onGather(sim, p, k, amt, node = null) {
+  const rid = node ? regionAt(node.x, node.z).id : null;
+  bump(sim, p, (q) => (q.k === 'gather' && q.res === k) || (q.k === 'region' && q.res === k && q.region === rid), amt);
+}
+/** A delve's keeper fell with this heir below. */
+export function onDelve(sim, p, inst) { if (inst.lvl >= p.level - 5) bump(sim, p, (q) => q.k === 'delve' && q.dkind === inst.kind); }
+
+/** A delve closed: errands pointing at it point at another of its kind, if one is open. */
+export function onDelveGone(sim, d) {
+  for (const p of sim.players) {
+    const Q = p.quests;
+    if (!Q || p.bot) continue;
+    for (const q of [...Q.active, ...Q.offers]) {
+      if (q.k !== 'delve' || q.x !== d.x || q.z !== d.z) continue;
+      const nx = [...sim.delves.values()].filter((x) => x.kind === q.dkind && x !== d).sort((a, b) => dist(a, p) - dist(b, p))[0];
+      if (nx) { q.x = nx.x; q.z = nx.z; } else { q.x = undefined; q.z = undefined; }
+      p.invDirty = true;
+    }
+  }
+}
+void REGION_BY_ID;
 export function onVisit(sim, p, lm) { bump(sim, p, (q) => q.k === 'explore' && q.lm === lm.id); }
 export function onLair(sim, p, L) { bump(sim, p, (q) => q.k === 'lair' && q.lair === L.id); }
 export function onPk(sim, p, victim) { if (victim.level >= p.level - 1) bump(sim, p, (q) => q.k === 'bounty'); }

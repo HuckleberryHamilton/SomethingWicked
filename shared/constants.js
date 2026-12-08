@@ -26,6 +26,8 @@ export const FACTION_INFO = {
 
 /** Everyone sees the same distance. Autobattle engages inside it. */
 export const SIGHT_RANGE = 9;
+/** How close a grudge's heir must be to show on the map and warn you. */
+export const GRUDGE_NEAR = 70;
 /** Season soft cap. XP past it converts to renown for the House. */
 export const LEVEL_CAP = 25;
 export const PARTY_MAX = 4;

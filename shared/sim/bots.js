@@ -7,6 +7,8 @@ import { VALLEY, FACTIONS } from '../constants.js';
 import { depthForLevel, wardAt } from '../zones.js';
 import { randomX, hinterlandOf, wardX, coreHalf, centerX } from '../shape.js';
 import { canRouse } from './lairs.js';
+import { ENTER_R } from './delves.js';
+import { relZone } from '../zones.js';
 import { GIVEN, HOUSES, PERSONAS } from '../data/names.js';
 import { ITEMS, RECIPES, TIER_CAP, DECOR, HOME_TIERS, gearStats, recipeAllowed } from '../data/items.js';
 import { PERKS } from '../data/progression.js';
@@ -137,6 +139,9 @@ export function think(sim, p) {
   if (loaded && p.rel > 0) B.retreat = true;
   if (B.retreat && (p.rel === 0 || p.atCamp) && hpFrac > 0.95) { B.retreat = false; B.goal = null; }
 
+  // below ground the world is rooms and passages: a brain of its own
+  if (p.inst) { delveThink(sim, p, B, hpFrac); return; }
+
   if ((p.rel === 0 || p.atCamp) && t > B.nextCraft) { botCraft(sim, p); B.nextCraft = t + rng.range(15, 40); }
 
   const town = sim.world.towns[p.faction];
@@ -155,6 +160,16 @@ export function think(sim, p) {
   if (party && party.leader !== p.id) {
     const lead = sim.ents.get(party.leader);
     if (lead && !lead.dead) {
+      // the leader went below: follow them down the same mouth
+      if (lead.inst) {
+        const inst = sim.instances.get(lead.inst);
+        const d = inst && sim.delves.get(inst.delve);
+        if (d) {
+          if (dist(p, d) < ENTER_R - 1) { if (!sim.command(p, { c: 'delve', id: d.id }).ok) p.moveTo = null; }
+          else p.moveTo = { x: d.x, z: d.z };
+          return;
+        }
+      }
       if (p.target != null && dist(p, lead) < 14) { p.moveTo = null; return; }
       if (dist(p, lead) > 4.5) p.moveTo = { x: lead.x + rng.range(-2, 2), z: lead.z + rng.range(-2, 2) };
       else p.moveTo = null;
@@ -163,6 +178,17 @@ export function think(sim, p) {
   }
 
   if (p.target != null) { p.moveTo = null; return; }
+
+  // a delve run: walk to its mouth and go in (the party follows)
+  if (B.delve != null) {
+    const d = sim.delves.get(B.delve);
+    if (!d || t > B.until) B.delve = null;
+    else if (dist(p, d) < ENTER_R - 1) {
+      const r = sim.command(p, { c: 'delve', id: d.id });
+      if (r.ok) { B.delveT = t; return; }
+      B.delve = null;
+    } else { p.moveTo = { x: d.x, z: d.z }; return; }
+  }
 
   // a lair run: walk in, rouse it, hold the ring until it is done
   if (B.lair != null) {
@@ -240,6 +266,12 @@ function chooseGoal(sim, p, B, P) {
   }
   const L = Math.max(1, p.level + P.push + rng.range(-1, 1));
   const depth = Math.max(8, Math.min(VALLEY.half - 6, depthForLevel(L)));
+  // now and then, a delve near your level (parties go down together)
+  const leads = !p.partyId || sim.partyOf(p)?.leader === p.id;
+  if (leads && rng.chance(persona === 'cautious' ? 0.12 : p.partyId ? 0.3 : 0.16)) {
+    const d = pickDelve(sim, p);
+    if (d) { B.delve = d.id; B.until = sim.time + 120; B.goal = { x: d.x, z: d.z }; return; }
+  }
   // now and then, a lair near your level in your own country
   if (!p.partyId && rng.chance(persona === 'cautious' ? 0.2 : 0.14)) {
     const L2 = sim.lairs.filter((x) => (x.faction === p.faction) && x.lvl <= p.level + 2 && x.lvl >= p.level - 4 && dist(x, p) < 160 && !canRouseBlocked(sim, p, x))
@@ -253,6 +285,64 @@ function chooseGoal(sim, p, B, P) {
   }
   B.goal = spotAt(sim, p.faction, side * depth);
 }
+
+/** An open delve this bot could sensibly run: near its level, not behind the enemy's lines. */
+export function pickDelve(sim, p) {
+  const solo = !p.partyId;
+  const opts = [...sim.delves.values()].filter((d) => {
+    if (d.lvl > p.level + (solo ? 1 : 3) || d.lvl < p.level - 4) return false;
+    if (sim.time > d.closes - 150) return false;
+    const w = wardAt(d.x, d.z);
+    if (w && w !== p.faction) return false;
+    if (relZone(p.faction, d.z) >= 3) return false;
+    return dist(d, p) < 220;
+  });
+  if (!opts.length) return null;
+  return opts.sort((a, b) => dist(a, p) - dist(b, p))[0];
+}
+
+/**
+ * Below ground: room by room toward the nearest living foe (the fight takes
+ * care of itself once one is in sight), then the keeper; out by the hall
+ * portal once it falls, or back by the way in if it goes badly.
+ */
+function delveThink(sim, p, B, hpFrac) {
+  const inst = sim.instances.get(p.inst);
+  if (!inst) return;
+  const t = sim.time;
+  B.delveT ??= t;
+  const start = { x: inst.ox + inst.layout.start.x, z: inst.oz + inst.layout.start.z };
+  const hall = { x: inst.ox + inst.layout.hall.x, z: inst.oz + inst.layout.hall.z };
+  const out = (to) => {
+    p.target = p.target != null && t - p.lastHit < 2 ? p.target : null;
+    if (dist(p, to) < 2.5) { if (sim.command(p, { c: 'delve_exit' }).ok) { B.delve = null; B.delveT = null; B.goal = null; } }
+    else p.moveTo = { x: to.x, z: to.z };
+  };
+  if (inst.cleared) { B.retreat = false; out(hall); return; }
+  // give up: nearly dead with nothing to drink, the delve about to fall, or too long below
+  const bad = (hpFrac < 0.25 && p.bag.draughts <= 0) || t > inst.closes - 20 || t - B.delveT > 9 * 60;
+  const party = sim.partyOf(p);
+  const lead = party && party.leader !== p.id ? sim.ents.get(party.leader) : null;
+  if (bad || (lead && !lead.dead && lead.inst !== p.inst)) { out(start); return; }
+  if (lead && !lead.dead && lead.inst === p.inst) {
+    if (p.target != null && dist(p, lead) < 14) { p.moveTo = null; return; }
+    p.moveTo = dist(p, lead) > 4 ? { x: lead.x, z: lead.z } : null;
+    return;
+  }
+  if (p.target != null) { p.moveTo = null; return; }
+  // wait for the party to catch up before pushing on
+  for (const m of sim.partyMembers(p)) if (m !== p && !m.dead && m.inst === p.inst && dist(m, p) > 16) { p.moveTo = null; return; }
+  let best = null, bd = Infinity;
+  for (const m of sim.monsters) {
+    if (m.inst !== inst.id || m.dead || MONSTERS_PET(m)) continue;
+    const d = dist(m, p) + (m.keeper ? 40 : 0);
+    if (d < bd) { bd = d; best = m; }
+  }
+  const to = best || hall;
+  p.moveTo = { x: to.x, z: to.z };
+}
+
+const MONSTERS_PET = (m) => !!m.ally;
 
 /** True when the lair cannot be roused by this bot for reasons other than distance. */
 function canRouseBlocked(sim, p, L) {

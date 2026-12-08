@@ -2,6 +2,17 @@
 
 Prototype 0.1 established every system end to end. 0.2 made the valley four times bigger and filled it. 0.3 gave it places, delves, callings and a new face. This is what was done and what is light, roughly in priority order.
 
+## Done in the expand pass: bots below, delve balance, errands, chains, grudges
+
+- **Bots in delves.** Bots pick an open delve near their level on their own side (`pickDelve`), walk to its mouth and go in; party members follow their leader down the same mouth into the same instance. Below ground they push room by room toward the nearest foe, the keeper last, wait for straggling party members, and leave by the hall portal once the keeper falls, or by the way in if nearly dead with no draughts, the delve is about to collapse, or nine minutes pass. A 10-minute, 24-bot season has up to 5 bots below at once and clears ~19 delves.
+- **Delve balance tool:** `npm run delves [runs] [party] [kind]` runs geared heirs through each kind at levels 4-20 using the bot brain and reports clear rate, time, health left and knock-outs. CI runs a 2-run party smoke.
+- **Delve tuning pass** (12 solo runs / 8 pair runs per cell): below delve level 10 the keeper comes at the delve's level with one guard (was +1 with two); below 8, one foe per spawn spot; below 12, no Barrow Wights in rooms; crypt keepers stay a level down until 13. Solo clears at heir level 4: caves 50→67%, crypts 8→42-58%, glades 33→75%, mines 50→58%. Pairs clear 88-100% at every level. Crypts stay the hardest kind on purpose.
+- **Errand kinds:** *Clear a crypt / cave / glade / mine* (any delve of that kind near your level; the marker follows to another open one when the delve collapses) and *Bring reeds from the Mirefen* (gather a resource in one named region; each biome has its own word for its wares; pays 15% more per band toward the front).
+- **Errand chains:** four three-step chains (The Drowned Lantern, The Broken Oath, Stones for the Hearth, The Long Hunt), offered now and then on the board. Each step goes straight into hand when the last is done; the end gives a named, quality-2 piece ("Thorne's Huntsbane") with lore, stashed rather than salvaged if the bag is full. A finished chain is not offered again to that heir.
+- **Item histories:** every weapon counts its kills; named items (heirlooms, chain prizes) remember great deeds (elites, keepers, the Gorb Mother, slain heirs), and each carrier in an heirloom's line keeps their own kill tally. Shown in the item panel.
+- **Grudges:** the heir of the House that slew your last one shows on the map (red ring and name) within 70 m, you get a warning when they come near (once per 90 s), the House tab names the grudge, and felling their heir settles it for +5 renown and a feed line.
+- **CI fix:** `npm run typecheck` failed on the doorstep spawns (`doorstep` missing from the spawn type, faction list widened to `string`).
+
 ## Done in 0.3: regions, delves, callings
 
 - **Half again as big:** 1260 m long, about 1.5x as wide, 2.3x the area. 8 waystones a side, 28 lairs, ~120 named places, two new coves.
@@ -29,11 +40,9 @@ Prototype 0.1 established every system end to end. 0.2 made the valley four time
 
 ## Next, from 0.3
 
-- **Bots below ground.** Bots do not enter delves yet; they should, at their level, in parties.
-- **Delve balance.** Measure clear rates and times the way `npm run lairs` does for lairs (a `tools/delves.js`), then tune room counts, keeper stats and the chest.
+- **Delve rewards.** Clear rates are tuned; watch whether the chest (gold, resources, gear, half a level of XP) is worth more than lairs for parties, which clear delves easily.
 - **Calling balance.** Watch AP costs against regen in real fights; Siren charm and Druid pets in PvP need live testing.
 - **Chat safety.** Per-player mute and a report button before any public test; consider a word filter on Kin.
-- **Errand kinds** for delves ("clear a crypt") and for regions ("bring reeds from the Mirefen").
 - **Lockfile.** Still none: run `npm install` once and commit `package-lock.json` so CI can use `npm ci`.
 
 ## Done in 0.2: the big valley
@@ -68,11 +77,10 @@ Prototype 0.1 established every system end to end. 0.2 made the valley four time
 
 - Lairs are open-world but claimed. Instanced party dungeons with their own loot table are the next content layer; lair code (claims, waves, keepers, chests) is the base for them.
 - More lair kinds per band, rare "golden" lairs with a weekly keeper, and lair leaderboards by clear time (the feed already reports times).
-- Errand chains: three linked errands with a named reward; faction-wide errands on Raid Night.
+- Faction-wide errands on Raid Night; more chains, and chains per band.
 - Monsters: more families per band, elites, wandering patrols, night-only spawns on Raid Night.
 - Abilities: a fourth slot unlocked by boons or gear; ability ranks. (Six-ability pools and House loadouts are in.)
-- Heirloom items deserve their own names and history ("Aric IV's Saber, carried by 3 heirs").
-- Grudges: show the House that killed your last heir on the map when nearby.
+- Grudges on the minimap too (today only the full map and a warning toast).
 - Party: shared loot rules, party ledger lines in epitaphs ("fell beside Bram III").
 - Season events beyond Raid Night: moving shrines, weather, a mid-season boss.
 

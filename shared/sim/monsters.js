@@ -1,6 +1,7 @@
 // @ts-check
 // Monster spawning, AI, the Gorb Mother raid boss, lair elites, and kill
 // rewards. Monsters nobody is near sleep, so a big valley stays cheap.
+import { markKill } from './lineage.js';
 import { DT } from '../constants.js';
 import { MONSTERS, monsterStats, MONSTER_RESPAWN, BOSS_RESPAWN } from '../data/monsters.js';
 import { damage, fire, tickDots, heal, allyHostile, beguile } from './combat.js';
@@ -379,6 +380,7 @@ export function onDeath(sim, m, killer) {
   }
 
   p.ledger.kills[d.family] = (p.ledger.kills[d.family] || 0) + 1;
+  markKill(p.equip.weapon, p.name, m.boss ? 'struck down the Gorb Mother' : m.keeper || m.elite ? `slew ${d.name.startsWith('The ') ? d.name.replace('The ', 'the ') : 'a ' + d.name}${m.inst != null ? ' below ground' : ''}` : null);
   if (m.elite) p.ledger.elites = (p.ledger.elites || 0) + 1;
   p.recentKills.push(sim.time);
   if (p.boons.bloodlust) heal(sim, p, p.maxHp * 0.1 * p.boons.bloodlust);

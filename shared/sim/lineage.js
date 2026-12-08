@@ -181,3 +181,18 @@ export function renownFor(L) {
 }
 
 export const monsterLabel = (type) => MONSTERS[type]?.name ?? type;
+
+/**
+ * An item's own history: every kill made with it, and the great ones by name
+ * for items that carry a name (heirlooms and chain prizes). `ck` counts the
+ * current carrier's kills and is folded into the carrier list when it passes.
+ */
+export function markKill(it, carrier, deed = null) {
+  if (!it) return;
+  it.kc = (it.kc || 0) + 1;
+  it.ck = (it.ck || 0) + 1;
+  if (deed && it.hn) {
+    (it.hd ||= []).push({ n: carrier, d: deed });
+    if (it.hd.length > 8) it.hd.shift();
+  }
+}

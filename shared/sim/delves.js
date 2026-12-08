@@ -15,6 +15,7 @@ import { hinterlandAt } from '../shape.js';
 import { xpToNext } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import * as eco from './economy.js';
+import * as quests from './quests.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Delves open at once, by band of the valley. */
@@ -86,6 +87,7 @@ function collapse(sim, d) {
   sim.delves.delete(d.id);
   sim.siteRest.set(d.site, sim.time + SITE_REST);
   sim.delveVer++;
+  quests.onDelveGone(sim, d);
   if (had) sim.feedLine(`The ${d.name} has collapsed`, 'delve');
 }
 
@@ -159,15 +161,20 @@ function makeInstance(sim, d, slot) {
   for (const sp of layout.spawns) {
     const x = inst.ox + sp.x, z = inst.oz + sp.z;
     if (sp.room === layout.keeper) {
-      const k = spawn(sim, inst, K.keeper, x, z, d.lvl + 1, 0.5);
+      // tuning pass 2 (npm run delves): young keepers come at the delve's own
+      // level with one guard; from level 10 they are a level up with two
+      const young = d.lvl < (d.kind === 'crypt' ? 13 : 10); // the Barrow King drains: crypts stay gentle longer
+      const k = spawn(sim, inst, K.keeper, x, z, d.lvl + (young ? (d.kind === 'crypt' ? -1 : 0) : 1), 0.5);
       k.keeper = true;
       inst.keeperId = k.id;
-      for (let i = 0; i < 2; i++) spawn(sim, inst, K.guards, x, z, d.lvl, 3);
+      for (let i = 0; i < (young ? 1 : 2); i++) spawn(sim, inst, K.guards, x, z, d.lvl, 3);
     } else {
-      const n = sim.rng.int(1, 2);
+      // rooms below level 8 hold one foe per spot, not up to two
+      const n = d.lvl < 8 ? 1 : sim.rng.int(1, 2);
       for (let i = 0; i < n; i++) {
         let type = sim.rng.pick(pool);
         if (MONSTERS[type].hp > 150 && d.lvl < 10) type = K.guards; // no brutes for the young
+        if (MONSTERS[type].ranged && MONSTERS[type].drain && d.lvl < 12) type = K.guards; // nor wights
         spawn(sim, inst, type, x, z, Math.max(1, d.lvl + sim.rng.int(-1, 0)), 1.6);
       }
     }
@@ -317,6 +324,7 @@ function reward(sim, p, inst) {
   p.ledger.delves = (p.ledger.delves || 0) + 1;
   p.house.renown += 2;
   p.invDirty = true;
+  quests.onDelve(sim, p, inst);
   sim.emit({ e: 'chest', to: p.id, lair: inst.name, gold, res, item: it, delve: true });
 }
 

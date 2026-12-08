@@ -579,7 +579,7 @@ export function buildWorld(seed) {
   addNodes(66, 4, FE - 2, ['ore', 'moonshard', 'moonshard', 'herb', 'stone']);
 
   // ── monster spawns ────────────────────────────────────────────────
-  /** @type {{id:number,type:string,x:number,z:number,lvl:number,n:number}[]} */
+  /** @type {{id:number,type:string,x:number,z:number,lvl:number,n:number,doorstep?:boolean}[]} */
   const spawns = [];
   const addSpawns = (count, zMin, zMax, table, oneSide = false, only = null) => {
     for (const side of oneSide ? [1] : [-1, 1]) {
@@ -640,7 +640,7 @@ export function buildWorld(seed) {
   // them leaves every other spawn where it was.
   {
     const drng = new RNG(seed ^ 0x5eed);
-    for (const f of [WITCH, HUNTER]) {
+    for (const f of /** @type {const} */ ([WITCH, HUNTER])) {
       const t = townOf(f).hearth, out = f === WITCH ? 1 : -1;
       let placed = 0;
       for (let tries = 0; placed < 7 && tries < 800; tries++) {

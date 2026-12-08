@@ -13,6 +13,7 @@
     "typecheck": "tsc -p jsconfig.json",
     "sim": "node tools/simulate.js",
     "lairs": "node tools/lairs.js",
+    "delves": "node tools/delves.js",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

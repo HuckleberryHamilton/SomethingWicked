@@ -787,6 +787,17 @@ export class Hud {
     for (const [x, z] of extra?.allies || []) dot(x, z, 1.8, '#9fd2ff');
     for (const [x, z] of extra?.foes || []) dot(x, z, 2.4, '#ff6b6b');
     for (const m of snap.party) dot(m.x, m.z, 2.6, '#8ff09a');
+    // grudge: the heir of the House that took your last one, when near
+    const gr = extra?.grudge;
+    if (gr) {
+      const X = toX(gr.x), Y = toY(gr.z);
+      g.strokeStyle = '#ff3b3b'; g.lineWidth = 2.2;
+      g.beginPath(); g.moveTo(X - 4.5, Y - 4.5); g.lineTo(X + 4.5, Y + 4.5); g.moveTo(X + 4.5, Y - 4.5); g.lineTo(X - 4.5, Y + 4.5); g.stroke();
+      g.beginPath(); g.arc(X, Y, 7.5, 0, 7); g.stroke();
+      g.font = '700 9px "Alegreya Sans", sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(14,11,18,.9)';
+      const lbl = `${gr.n} · grudge`;
+      g.strokeText(lbl, X, Y - 11); g.fillStyle = '#ff8a8a'; g.fillText(lbl, X, Y - 11);
+    }
     // you, with a soft wedge showing which way the camera looks
     {
       const yaw = this.scene.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);

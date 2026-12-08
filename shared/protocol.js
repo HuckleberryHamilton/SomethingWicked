@@ -2,7 +2,7 @@
 // Wire protocol shared by the local (in-browser) and WebSocket transports.
 // JSON for the prototype; the shapes are compact arrays so a later move to a
 // binary encoding only touches encode/decode.
-import { INTEREST_RADIUS, SIGHT_RANGE } from './constants.js';
+import { INTEREST_RADIUS, SIGHT_RANGE, GRUDGE_NEAR } from './constants.js';
 import { xpToNext, DODGE, apCost, AFFINITY_LVL } from './data/progression.js';
 import { loadoutOf, spareAbilities } from './sim/combat.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
@@ -159,7 +159,7 @@ export function invData(sim, p) {
     loadout: h.loadout,
     house: {
       id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, renown: Math.floor(h.renown),
-      perks: h.perks, home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge,
+      perks: h.perks, home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge, grudgeName: h.grudge != null ? sim.houses.get(h.grudge)?.name ?? null : null,
     },
   };
 }
@@ -198,7 +198,10 @@ export function answerQuery(sim, p, q) {
         else if (Math.hypot(o.x - p.x, o.z - p.z) < SIGHT_RANGE * 1.6) foes.push([r1(o.x), r1(o.z)]);
       }
       const boss = [...sim.monsters].find((m) => m.boss);
-      return { q, allies, foes, boss: !!boss };
+      // the House that took your last heir: shown when its heir is near
+      const g = sim.grudgeHeir(p);
+      const grudge = g && !g.inst && !p.inst && Math.hypot(g.x - p.x, g.z - p.z) < GRUDGE_NEAR ? { x: r1(g.x), z: r1(g.z), n: g.name, h: g.house.name, l: g.level } : null;
+      return { q, allies, foes, boss: !!boss, grudge };
     }
     default:
       return { q, error: 'unknown' };

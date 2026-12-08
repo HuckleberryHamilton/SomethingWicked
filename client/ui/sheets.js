@@ -264,7 +264,13 @@ export class Sheets {
     const atHome = me.rel === 0 || me.camp;
     const can = where !== 'equip' && !wrongFac && (where === 'bag' || atHome);
     const cur = where === 'equip' ? null : inv.equip[d.slot];
-    const carriers = (it.hh || []).map((h) => `${esc(h.n)} (${h.f === 'slain' ? 'fell' : 'retired'} at ${h.l})`);
+    const carriers = (it.hh || []).map((h) => `${esc(h.n)} (${h.f === 'slain' ? 'fell' : 'retired'} at ${h.l}${h.k ? `, ${h.k} slain` : ''})`);
+    const deeds = (it.hd || []).slice(-4).reverse().map((x) => `${esc(x.n)} ${esc(x.d)}`);
+    const story = [
+      it.lore ? esc(it.lore) : '',
+      it.kc ? `${it.kc} slain with it${it.hh?.length ? ` across ${it.hh.length + (where === 'equip' ? 1 : 0)} hands` : ''}.` : '',
+      deeds.length ? `Remembered: ${deeds.join('; ')}.` : '',
+    ].filter(Boolean).join(' ');
     const fmt = (v, pct) => (pct ? Math.round(v) + '%' : Number.isInteger(v) ? String(v) : v.toFixed(1));
     const rows = statRows(it, cur).map(([n, a, b, , pct]) => {
       const dlt = a - b;
@@ -284,7 +290,7 @@ export class Sheets {
         <button class="ip-x" data-act="unsel" aria-label="Close">${icon('close')}</button></div>
       <div class="ip-verdict">${verdict}${cur ? `<small>vs your ${esc(itemName(cur))}</small>` : ''}</div>
       <table class="cmp">${where === 'equip' || !cur ? '' : '<tr class="hd"><th></th><td>This</td><td class="was">Yours</td><td></td></tr>'}${rows}</table>
-      ${kindNote}${carriers.length ? `<p class="note">Carried before you by ${carriers.join(', ')}.</p>` : ''}
+      ${kindNote}${carriers.length ? `<p class="note">Carried before you by ${carriers.join(', ')}.</p>` : ''}${story ? `<p class="note lore">${story}</p>` : ''}
       <div class="row-btns">
         ${where === 'equip' ? (d.slot !== 'weapon' ? `<button class="btn ghost" data-act="unequip" data-slot="${d.slot}">Take off</button>` : '<span class="note">Your weapon stays in hand.</span>') : `<button class="btn" data-act="equip" data-u="${it.u}" ${can ? '' : 'disabled'}>${why ? esc(why) : 'Equip'}</button>`}
         ${where !== 'equip' ? `<button class="btn ${arm ? 'warn' : 'ghost'}" data-act="salvage" data-u="${it.u}" ${where === 'stash' && !atHome ? 'disabled' : ''}>${arm ? `Tap again: salvage for ${salvageValue(it)}g` : `Salvage · ${salvageValue(it)}g`}</button>` : ''}
@@ -404,6 +410,7 @@ export class Sheets {
       }).join('');
       return `<p class="note">Bloodline perks are permanent for House ${esc(h.name)}. Renown comes from each heir's ledger when their story ends, and from great deeds.</p>
         <div class="kv"><div><b>${h.renown}</b>Renown</div><div><b>${h.gen}</b>Current generation</div></div>
+        ${h.grudgeName ? `<p class="note warn">Grudge: House ${esc(h.grudgeName)} took your last heir. Their heir shows on the map when near; felling them settles it for renown.</p>` : ''}
         <div class="list" style="margin-top:10px">${rows}</div>`;
     }
     if (sub === 'lineage') {

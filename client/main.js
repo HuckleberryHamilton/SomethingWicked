@@ -324,7 +324,7 @@ class App {
       case 'made': this.onMade(ev); break;
       case 'quest': {
         sfx('level'); this.tut.note('quest');
-        hud.splash({ title: ev.title, sub: 'Errand done', icon: 'quest', color: '#e8c35a', lines: [`+${ev.xp} XP · +${ev.gold} gold${ev.item ? ' · gear' : ''}`] });
+        hud.splash({ title: ev.title, sub: 'Errand done', icon: 'quest', color: '#e8c35a', lines: [ev.prize ? `You earned ${esc(ev.prize)}` : `+${ev.xp} XP · +${ev.gold} gold${ev.item ? ' · gear' : ''}`] });
         break;
       }
       case 'chest': {

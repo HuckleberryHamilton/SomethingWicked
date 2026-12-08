@@ -77,6 +77,13 @@ export function monsterLoot(sim, p, m) {
 }
 
 /** A guaranteed piece of gear (lair chests, quest rewards). */
+/** Hand a made item to a player: into the bag (or salvaged if full), with a loot toast. */
+export function giveItem(sim, p, it) {
+  if (addToBag(sim, p, it)) sim.emit({ e: 'loot', to: p.id, item: it });
+  p.invDirty = true;
+  return it;
+}
+
 export function rewardGear(sim, p, level, qFloor = 0) {
   const it = randomGear(sim, p.faction, Math.max(1, Math.min(25, level)), qFloor);
   if (addToBag(sim, p, it)) sim.emit({ e: 'loot', to: p.id, item: it });
@@ -195,7 +202,7 @@ export function tickGather(sim, p) {
   if (p.gatherT >= p.gatherDur) {
     const amt = sim.rng.int(2, 4) + (n.k === 'moonshard' ? -1 : 0) + gatherBoon(p.boons, n.k);
     p.bag.res[n.k] = (p.bag.res[n.k] || 0) + amt;
-    quests.onGather(sim, p, n.k, amt);
+    quests.onGather(sim, p, n.k, amt, n);
     n.ready = false;
     n.at = sim.time + 45;
     sim.nodesDown.add(n);

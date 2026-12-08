@@ -3,7 +3,7 @@
 // the browser (offline / single-player mode). Clients only send intent:
 // movement, taps, ability presses and menu commands. Everything with a
 // consequence is decided here.
-import { DT, TICK_HZ, VALLEY, SIGHT_RANGE, LEVEL_CAP, PARTY_MAX, BAG_SLOTS, SEASON_DEFAULTS, ZONES, FACTION_INFO, enemyOf, INTEREST_RADIUS, WORLD_GEN } from '../constants.js';
+import { DT, TICK_HZ, VALLEY, SIGHT_RANGE, LEVEL_CAP, PARTY_MAX, BAG_SLOTS, SEASON_DEFAULTS, ZONES, FACTION_INFO, enemyOf, INTEREST_RADIUS, WORLD_GEN, GRUDGE_NEAR } from '../constants.js';
 import { RNG, token } from '../rng.js';
 import { buildWorld } from '../world.js';
 import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
@@ -11,7 +11,7 @@ import { edges, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { xpToNext, MOVE_SPEED, cleanLoadout, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor, boonsFor } from '../data/progression.js';
-import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors } from './lineage.js';
+import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors, markKill } from './lineage.js';
 import * as combat from './combat.js';
 import * as mon from './monsters.js';
 import * as eco from './economy.js';
@@ -655,7 +655,26 @@ export class Sim {
       for (const k in p.dmgLog) if (t - p.dmgLog[k].t > 20) delete p.dmgLog[k];
       p.recentKills = p.recentKills.filter((x) => t - x < 60);
       p.recentPk = p.recentPk.filter((x) => t - x.t < 60);
+      if (!p.bot) this.grudgeWatch(p);
     }
+  }
+
+  /** The heir of the House your House holds a grudge against, if one walks the valley now. */
+  grudgeHeir(p) {
+    const gid = p.house.grudge;
+    if (gid == null) return null;
+    const h = this.houses.get(gid);
+    const o = h ? this.ents.get(h.heirId) : null;
+    return o && o.t === 'p' && !o.dead && o.houseId === gid ? o : null;
+  }
+
+  /** Warn once in a while when the grudge's heir comes near. */
+  grudgeWatch(p) {
+    const o = this.grudgeHeir(p);
+    if (!o || o.inst || p.inst || p.rel === 0) return;
+    if (dist(o, p) > GRUDGE_NEAR || this.time < (p.grudgeToldAt || -99) + 90) return;
+    p.grudgeToldAt = this.time;
+    this.toast(p, `${o.name} of House ${o.house.name} is near. Their House took your last heir.`, 'warn');
   }
 
   movePlayer(p) {
@@ -905,6 +924,16 @@ export class Sim {
         c.p.ledger.valor += valor * share;
       }
       killerP.ledger.pk++;
+      // a grudge settled: the House that took your last heir pays for it
+      if (killerP.house.grudge === victim.houseId) {
+        killerP.house.grudge = null;
+        killerP.house.renown += 5;
+        killerP.ledger.grudges = (killerP.ledger.grudges || 0) + 1;
+        killerP.invDirty = true;
+        this.feedLine(`${killerP.name} settled House ${killerP.house.name}’s grudge with House ${victim.house.name}`, 'pvp');
+        this.toast(killerP, `Grudge settled with House ${victim.house.name}. +5 renown`, 'good');
+      }
+      markKill(killerP.equip.weapon, killerP.name, ruling === 'slain' ? `slew ${victim.name} of House ${victim.house.name}` : null);
       quests.onPk(this, killerP, victim);
       killerP.recentPk.push({ t, name: victim.name, level: victim.level });
       killerP.recentKills.push(t);
@@ -973,7 +1002,8 @@ export class Sim {
       it.il = Math.max(1, it.il - 2);
       it.hl = (it.hl || 0) + 1;
       it.hn ||= heirloomName(p.name, ITEMS[it.k].name);
-      (it.hh ||= []).push({ n: p.name, f: fate, l: p.level });
+      (it.hh ||= []).push({ n: p.name, f: fate, l: p.level, k: it.ck || 0 });
+      it.ck = 0;
       if (it.hh.length > 12) it.hh.shift();
     }
     house.heirloom = keep;
