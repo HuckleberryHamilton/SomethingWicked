@@ -26,6 +26,8 @@ export class LocalTransport {
     this.townAt = 0;
     this.lastId = -1;
     this.snapInterval = 1000 / TICK_HZ;
+    /** how far (ms) the screen already is into the latest snapshot's interval */
+    this.snapAge = 0;
     const saved = store.get(this.key);
     const seasonN = saved?.season?.n ?? 1;
     this.sim = new Sim({ seed: 20261204, bots: 26, seasonNumber: seasonN });
@@ -136,6 +138,8 @@ export class LocalTransport {
     }
     if (steps) {
       this.snapInterval = (steps * DT * 1000);
+      // frames and ticks never line up exactly: pass on the leftover time
+      this.snapAge = Math.max(0, (steps - 1) * DT + this.acc) * 1000;
       this.cb(buildSnapshot(sim, this.player(), this.session, evs));
     }
     const now = performance.now();

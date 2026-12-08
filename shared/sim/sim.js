@@ -693,9 +693,12 @@ export class Sim {
       p.wading = w < 0.99;
       p.x += dx * sp * w * DT;
       p.z += dz * sp * w * DT;
-      if (!p.target || p.manualT === this.time) p.rot = Math.atan2(dx, dz);
       this.clampPlayer(p, ox, oz);
     }
+    // eyes on the fight while there is one, else on where you are going
+    const foe = combat.facing(this, p);
+    if (foe) p.rot = Math.atan2(foe.x - p.x, foe.z - p.z);
+    else if (moving) p.rot = Math.atan2(dx, dz);
     p.moving = moving;
   }
 

@@ -19,6 +19,7 @@ export class SocketTransport {
     this.tries = 0;
     this.queue = [];
     this.snapInterval = 100;
+    this.snapAge = 0;
     this.status = 'connecting';
     this.connect();
   }

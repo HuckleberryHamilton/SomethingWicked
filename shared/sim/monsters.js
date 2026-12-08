@@ -98,6 +98,11 @@ function moveToward(sim, m, x, z, speed, stop = 0) {
   m.moving = true;
 }
 
+/** One tick of an idle stroll toward the current wander point. */
+function wander(sim, m, d) {
+  moveToward(sim, m, m.wx2, m.wz2, d.speed * 0.35, 0.2);
+}
+
 /** Monsters you badly outlevel won't come for you. Lets low-risk farming exist. */
 function aggroRadius(d, m, p) {
   // druids: wild beasts let them pass unless struck first
@@ -115,9 +120,13 @@ export function think(sim, m) {
   const t = sim.time;
   if (m.ally) { thinkAlly(sim, m, d); return; }
   // idle monsters (nothing to chase, nothing pending) think at a quarter of
-  // the rate with four times the step: most of the valley is idle
+  // the rate: most of the valley is idle. A stroll under way still takes its
+  // step every tick, or it shows on screen as hop, wait, hop
   const idle = m.target == null && !m.leash && m.wind <= 0 && !m.dots.length && m.atkCd <= 0 && m.rootT <= 0;
-  if (idle && (sim.tickN + m.id) % 4 !== 0) return;
+  if (idle && (sim.tickN + m.id) % 4 !== 0) {
+    if (m.moving) wander(sim, m, d);
+    return;
+  }
   const K = idle ? 4 : 1;
   m.atkCd -= DT * K;
   m.rootT -= DT * K;
@@ -176,7 +185,7 @@ export function think(sim, m) {
       m.wx2 = m.home.x + Math.cos(a) * r;
       m.wz2 = m.home.z + Math.sin(a) * r;
     }
-    moveToward(sim, m, m.wx2, m.wz2, d.speed * 0.35 * K, 0.2);
+    wander(sim, m, d);
     if (m.hp < m.maxHp && !m.owners && t - (m.lastHit ?? -99) > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.08 * DT * K);
     return;
   }

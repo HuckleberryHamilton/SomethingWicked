@@ -234,7 +234,7 @@ export class Scene {
   }
 
   // ── snapshot intake ──
-  applySnapshot(snap, interval) {
+  applySnapshot(snap, interval, age = 0) {
     const now = performance.now();
     const live = new Set();
     for (const e of snap.ents) {
@@ -249,7 +249,7 @@ export class Scene {
       const jump = Math.hypot(x - v.tx, z - v.tz) > 6;
       v.fx = jump ? x : v.tx; v.fz = jump ? z : v.tz; v.frot = jump ? rot : v.trot;
       v.tx = x; v.tz = z; v.trot = rot;
-      v.t0 = now; v.dur = interval;
+      v.t0 = now - age; v.dur = interval;
       v.hp = hp; v.flags = flags; v.level = level; v.extra = extra; v.wk = wk; v.seen = now;
     }
     for (const [id, v] of this.views) {
@@ -526,10 +526,9 @@ export class Scene {
   }
 
   // ── frame ──
-  frame(dt) {
-    this.time += dt;
+  /** Move every view to where it is now. Run before the camera follows one. */
+  interpolate(dt) {
     const now = performance.now();
-    const H = this.world.heightAt;
     for (const v of this.views.values()) {
       const a = Math.min(1, (now - v.t0) / Math.max(16, v.dur));
       v.x = v.fx + (v.tx - v.fx) * a;
@@ -541,6 +540,12 @@ export class Scene {
       if (v.flags & F.MOVING) v.walk += dt * 10;
     }
     if (this.predict) this.predict(dt);
+  }
+
+  frame(dt) {
+    this.time += dt;
+    const now = performance.now();
+    const H = this.world.heightAt;
 
     // night falls for Raid Night (dusk in the last minute before it)
     const se = this.objState?.se;

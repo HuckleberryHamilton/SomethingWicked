@@ -55,17 +55,9 @@ export class Input {
       this.stick.classList.add('on');
     }
     if (a.dragging) {
-      // follow the thumb if it drifts far, so the stick never "runs out"
-      if (d > RADIUS * 1.6) {
-        const k = (d - RADIUS * 1.6) / d;
-        a.x0 += dx * k; a.y0 += dy * k;
-        this.stick.style.left = a.x0 + 'px';
-        this.stick.style.top = a.y0 + 'px';
-      }
-      const ddx = e.clientX - a.x0, ddy = e.clientY - a.y0;
-      const dd = Math.hypot(ddx, ddy);
-      const m = Math.min(1, dd / RADIUS);
-      this.vec = dd > 0 ? [(ddx / dd) * m, (ddy / dd) * m] : [0, 0];
+      // the base stays where the thumb first landed, so the centre never moves
+      const m = Math.min(1, d / RADIUS);
+      this.vec = d > 0 ? [(dx / d) * m, (dy / d) * m] : [0, 0];
       this.knob.style.transform = `translate(${this.vec[0] * RADIUS}px, ${this.vec[1] * RADIUS}px)`;
       this.lastAct = performance.now();
       e.preventDefault();

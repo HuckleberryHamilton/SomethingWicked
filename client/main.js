@@ -36,6 +36,7 @@ class App {
     this.lastSend = 0;
     this.lastVec = [0, 0];
     this.pred = null;
+    this.lead = { x: 0, z: 0 };
     /** @type {number|null} */
     this.lastLevel = null;
     /** automatic render scale (Sharpness: Auto), 0.55..1 */
@@ -207,7 +208,7 @@ class App {
     sc.selfId = s.you;
     Object.assign(this.hud.meta, s.meta);
     if (s.inv) { this.inv = s.inv; this.sheets.refresh(); sc.knownWays = new Set(s.inv.ways || []); }
-    sc.applySnapshot(s, this.transport.snapInterval);
+    sc.applySnapshot(s, this.transport.snapInterval, this.transport.snapAge);
     if (this.transport.mode === 'server') this.reconcile(s);
     for (const ev of s.ev) this.onEvent(ev);
     // level-ups are read off the snapshot, so a jump of several shows once
@@ -228,18 +229,26 @@ class App {
   reconcile(s) {
     const v = this.scene.views.get(s.you);
     if (!v) return;
-    if (!this.pred) this.pred = { x: s.me.x, z: s.me.z };
+    if (!this.pred) { this.pred = { x: s.me.x, z: s.me.z }; this.lead = { x: 0, z: 0 }; }
     const e = Math.hypot(s.me.x - this.pred.x, s.me.z - this.pred.z);
     const k = e > 4 ? 1 : 0.25;
     this.pred.x += (s.me.x - this.pred.x) * k;
     this.pred.z += (s.me.z - this.pred.z) * k;
+    // vv arrives here already interpolated between snapshots. Steering runs
+    // ahead of it; a tap-walk follows it, easing off any lead the stick built.
     this.scene.predict = (dt) => {
       const vv = this.scene.views.get(this.you);
       if (!vv || !this.pred) return;
       const [mx, mz] = this.lastVec;
       const sp = this.inv?.stats.speed ?? 6;
-      if (Math.hypot(mx, mz) > 0.15) { this.pred.x += mx * sp * dt; this.pred.z += mz * sp * dt; }
-      else { this.pred.x += (vv.tx - this.pred.x) * Math.min(1, dt * 8); this.pred.z += (vv.tz - this.pred.z) * Math.min(1, dt * 8); }
+      if (Math.hypot(mx, mz) > 0.15) {
+        this.pred.x += mx * sp * dt; this.pred.z += mz * sp * dt;
+        this.lead = { x: this.pred.x - vv.x, z: this.pred.z - vv.z };
+      } else {
+        const keep = Math.exp(-8 * dt);
+        this.lead.x *= keep; this.lead.z *= keep;
+        this.pred.x = vv.x + this.lead.x; this.pred.z = vv.z + this.lead.z;
+      }
       vv.x = this.pred.x; vv.z = this.pred.z;
     };
   }
@@ -512,6 +521,7 @@ class App {
       lastDraw = now;
       this.autoRes(gap, minGap + 3, fdt);
       const sc = this.scene;
+      sc.interpolate(fdt);
       const self = sc.views.get(this.you);
       if (self) sc.updateCamera(fdt, self, this.faction);
       else sc.updateCamera(fdt, { x: this.snap.me.x, z: this.snap.me.z }, this.faction);

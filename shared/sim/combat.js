@@ -159,6 +159,29 @@ function pickTarget(sim, p) {
   return best;
 }
 
+/** How long a shot or spell holds the caster's eyes on whoever it was for. */
+const AIM_HOLD = 0.6;
+
+/** Turn to a foe being struck, and keep watching them for a moment. */
+function face(sim, p, tgt) {
+  p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+  p.aimId = tgt.id ?? null;
+  p.aimUntil = sim.time + AIM_HOLD;
+}
+
+/**
+ * Who a player should be looking at, whichever way they walk: whoever they
+ * just cast at, else their target while it is within reach. Null when neither.
+ */
+export function facing(sim, p) {
+  if (p.aimUntil > sim.time && p.aimId != null) {
+    const a = sim.getEnt(p.aimId);
+    if (a && !a.dead && hostile(sim, p, a)) return a;
+  }
+  const t = p.target != null ? sim.getEnt(p.target) : null;
+  return t && hostile(sim, p, t) && dist(p, t) <= p.range + (t.r || 0.5) ? t : null;
+}
+
 /** Decide target and approach. Runs before movement. */
 export function autobattle(sim, p) {
   let tgt = p.target != null ? sim.getEnt(p.target) : null;
@@ -189,7 +212,7 @@ export function autoAttack(sim, p) {
   if (dist(p, tgt) > p.range + (tgt.r || 0.5)) return;
   p.atkCd = p.atkInterval / (p.empowerUntil > sim.time ? 1 + (p.empowerHaste || 0) : 1);
   p.ap = Math.min(p.maxAp, p.ap + 2.5);
-  p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+  face(sim, p, tgt);
   p.inCombat = sim.time;
   const base = p.power * (p.kind === 'melee' ? 1.15 : 1) * sim.rng.range(0.9, 1.1);
   if (p.kind === 'melee') {
@@ -420,7 +443,7 @@ export function cast(sim, p, idx) {
         damage(sim, p, e, o.amt, { crit: o.crit });
       }
       sim.emit({ e: 'fx', k: 'hexfire', x: tgt.x, z: tgt.z, r });
-      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      face(sim, p, tgt);
       ok = true;
       break;
     }
@@ -452,7 +475,7 @@ export function cast(sim, p, idx) {
       const picks = foes.slice(0, ab.n);
       if (!picks.length) { sim.toast(p, 'No target in range', 'warn'); return; }
       for (const e of picks) fire(sim, p, e, p.power * ab.mult, 'silver', { ability: true });
-      p.rot = Math.atan2(picks[0].x - p.x, picks[0].z - p.z);
+      face(sim, p, picks[0]);
       ok = true;
       break;
     }
@@ -474,7 +497,7 @@ export function cast(sim, p, idx) {
       if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
       if (ab.kind === 'drain') fire(sim, p, tgt, p.power * ab.mult, 'leech', { ability: true, leech: ab.leech * aff });
       else fire(sim, p, tgt, p.power * ab.mult, 'stake', { ability: true, spd: 26 });
-      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      face(sim, p, tgt);
       ok = true;
       break;
     }
@@ -516,7 +539,7 @@ export function cast(sim, p, idx) {
         if (ab.rot) addDot(e, p.power * ab.rot * aff, ab.dur, p);
       }
       sim.emit({ e: 'fx', k: 'mark', x: tgt.x, z: tgt.z, r: ab.r, col: ab.col });
-      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      face(sim, p, tgt);
       ok = true;
       break;
     }
@@ -575,7 +598,7 @@ export function cast(sim, p, idx) {
         if (e.t !== 'b') e.rootT = Math.max(e.rootT || 0, ab.root + (b.chains || 0));
       }
       sim.emit({ e: 'fx', k: 'writ', x: tgt.x, z: tgt.z, r });
-      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      face(sim, p, tgt);
       ok = true;
       break;
     }
@@ -597,7 +620,7 @@ export function cast(sim, p, idx) {
       const tgt = aim(ab.range);
       if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
       fire(sim, p, tgt, p.power * ab.mult, 'doom', { ability: true, spd: 12, aoe: ab.r * wide * (1 + 0.3 * (b.hellfire || 0)) });
-      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      face(sim, p, tgt);
       ok = true;
       break;
     }
@@ -607,7 +630,7 @@ export function cast(sim, p, idx) {
       const z = { id: sim.id(), t: 'zone', k: 'cinders', x: tgt.x, z: tgt.z, r: ab.r * wide, owner: p, until: sim.time + ab.dur + 2 * (b.pyre || 0), next: sim.time + 0.3, mult: ab.mult, inst: p.inst || null };
       sim.ents.set(z.id, z);
       sim.zones.add(z);
-      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      face(sim, p, tgt);
       ok = true;
       break;
     }
@@ -641,7 +664,7 @@ export function cast(sim, p, idx) {
         tgt.target = null; tgt.threat = {}; tgt.leash = false;
         sim.emit({ e: 'fx', k: 'charm', id: tgt.id, x: tgt.x, z: tgt.z });
       } else { sim.toast(p, 'It will not listen', 'warn'); return; }
-      p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+      face(sim, p, tgt);
       ok = true;
       break;
     }
