@@ -47,7 +47,7 @@ flowchart LR
 | Snapshot rate | 10 Hz on the server (every 2nd tick), every tick offline |
 | Interest management | 42 m box around the player; enemy traps never sent to the other faction |
 | Snapshot size | about 1.2 KB average (JSON), so about 12 KB/s per client; lairs within 60 m add a few bytes |
-| Protocol version | `PROTOCOL = 5`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 3`) wake at the hearth |
+| Protocol version | `PROTOCOL = 6`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 4`) wake at the hearth |
 | Metadata | names and Houses sent once per entity per session |
 | Inventory | only when it changes (dirty flag), plus every 20th snapshot |
 | Rate limits | 60 messages/s per socket (close at 3x), 4 KB max message, 64 KB max frame |

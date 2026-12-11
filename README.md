@@ -17,7 +17,7 @@ npm run dev            # http://localhost:8080 : shard server + client, bots fil
 - **Multiplayer:** run the server. The client finds it at `/api/info` and connects over WebSocket; nothing else changes.
 - **Phones:** open the address on your phone on the same network. On iPhone use *Share, Add to Home Screen* for true full screen (Safari has no Fullscreen API); on Android the full-screen button works directly.
 
-Requires Node 22.5+ (for built-in `node:sqlite` and `WebSocket`). There are no runtime dependencies.
+Requires Node 22.13+ (for built-in `node:sqlite` without a flag, and `WebSocket`). There are no runtime dependencies.
 
 ### Controls (one thumb)
 
@@ -81,4 +81,4 @@ Self-hosting on a spare computer: [WINDOWSSERV/](WINDOWSSERV/README.md) for Wind
 
 Pushing to `main` runs CI and `.github/workflows/pages.yml`, which deploys the offline build to GitHub Pages (enable it once under Settings > Pages > Source: GitHub Actions). The page lives at `https://<your-user>.github.io/<repo>/`; the exact link is on the repo's Settings > Pages screen and on each "pages" run in the Actions tab. Use `npm run dev` for the real multiplayer server.
 
-Saves from 0.1 and 0.2 carry over: the House, stash, perks and current heir are kept, and the heir wakes at the hearth of the new, bigger valley. Clients from 0.2 are told to reload (protocol 4).
+Saves from 0.1 and 0.2 carry over: the House, stash, perks and current heir are kept, and the heir wakes at the hearth of the new, bigger valley. Clients from an older protocol (now 6) are told to reload.

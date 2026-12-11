@@ -1,10 +1,10 @@
 {
   "name": "something-wicked",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A micro two-faction roguelite MMO for mobile browsers: build a home, raise an heir, hold the valley.",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.5" },
+  "engines": { "node": ">=22.13" },
   "scripts": {
     "dev": "node --watch-path=server --watch-path=shared server/index.js",
     "start": "node server/index.js --dist",
