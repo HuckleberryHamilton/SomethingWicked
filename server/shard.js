@@ -38,7 +38,7 @@ export class Shard {
     }
     sim.memorial = this.store.recentMemorial(200);
     /** @type {Set<any>} */ this.sessions = new Set();
-    this.stats = { ticks: 0, slowTicks: 0, lastTickMs: 0, maxTickMs: 0, errors: 0, lastTickAt: Date.now() };
+    this.stats = { ticks: 0, slowTicks: 0, lastTickMs: 0, maxTickMs: 0, errors: 0, msgErrors: 0, lastTickAt: Date.now() };
     /** recent House foundings per IP, to stop one client filling the towns */
     /** @type {Map<string, number[]>} */ this.foundings = new Map();
     this.backfill();
@@ -171,7 +171,22 @@ export class Shard {
   /** Toast every connected player (shown as a warning by the client). */
   notice(msg) { for (const s of this.sessions) this.reply(s, { t: S.ERROR, msg }); }
 
+  /**
+   * One message from a client. A message that trips a bug is logged and
+   * dropped: it must never take down the socket handler or the valley.
+   */
   onMsg(s, str) {
+    try { this.handleMsg(s, str); }
+    catch (e) {
+      this.stats.msgErrors++;
+      if (this.stats.msgErrors <= 20 || this.stats.msgErrors % 100 === 0) {
+        this.log('error', 'msg_failed', { err: String(/** @type {any} */ (e)?.stack || e), house: s.house?.name, n: this.stats.msgErrors });
+      }
+    }
+  }
+
+  handleMsg(s, str) {
+    if (typeof str !== 'string') return;
     const now = Date.now();
     if (now - s.rl.t > 1000) { s.rl.t = now; s.rl.n = 0; }
     if (++s.rl.n > MAX_MSGS_PER_SEC) { if (s.rl.n > MAX_MSGS_PER_SEC * 3) s.conn.close(4008); return; }

@@ -7,6 +7,7 @@ import { BOONS, PERKS, AFFINITIES, gatherTime, gatherBoon } from '../data/progre
 import { PLOT_W, PLOT_D } from '../world.js';
 import { recalc, heal, loadoutOf } from './combat.js';
 import * as quests from './quests.js';
+import { own, EQUIP_SLOTS, finite } from './guard.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -132,6 +133,7 @@ export function tickCaches(sim) {
 
 // ── gathering ────────────────────────────────────────────────────────
 export function startGather(sim, p, id) {
+  if (!Number.isInteger(id)) return { ok: false };
   const n = sim.nodes[id];
   if (!n) return { ok: false };
   if (!n.ready) return { ok: false, msg: 'Already picked clean' };
@@ -255,6 +257,7 @@ export function offerBoons(sim, p) {
 }
 
 export function pickBoon(sim, p, key) {
+  if (!own(BOONS, key)) return { ok: false, msg: 'That boon is not on offer' };
   if (!p.boonOffer || !p.boonOffer.includes(key)) return { ok: false, msg: 'That boon is not on offer' };
   p.boons[key] = (p.boons[key] || 0) + 1;
   p.pendingBoons = Math.max(0, p.pendingBoons - 1);
@@ -289,9 +292,11 @@ export function equip(sim, p, u) {
 }
 
 export function unequip(sim, p, slot) {
+  // only the real gear slots: p.equip.constructor is a function, not an item
+  if (typeof slot !== 'string' || !EQUIP_SLOTS.includes(slot)) return { ok: false };
   if (slot === 'weapon') return { ok: false, msg: 'Keep a weapon in hand' };
-  const it = p.equip[slot];
-  if (!it) return { ok: false };
+  const it = Object.hasOwn(p.equip, slot) ? p.equip[slot] : null;
+  if (!it || typeof it !== 'object' || !own(ITEMS, it.k)) return { ok: false };
   if (p.bag.items.length >= bagCap(p)) return { ok: false, msg: 'Bag is full' };
   p.equip[slot] = null;
   p.bag.items.push(it);
@@ -353,7 +358,7 @@ function pay(p, cost) {
 }
 
 export function craft(sim, p, id) {
-  const r = recipeById[id];
+  const r = own(recipeById, id);
   if (!r) return { ok: false, msg: 'Unknown recipe' };
   if (!atHome(p)) return { ok: false, msg: 'Craft in your Haven or at a hinterland camp' };
   if (!recipeAllowed(r, p.faction)) return { ok: false, msg: 'Not a recipe your kind knows' };
@@ -432,8 +437,9 @@ function canSit(h, cx, cz, skip) {
 /** @param {number} [rot] radians, snapped to quarter turns; 0 faces the road */
 export function placeDecor(sim, p, k, cx, cz, rot = 0) {
   const h = p.house;
+  rot = finite(rot);
   if (p.rel !== 0) return { ok: false, msg: 'Decorate at home' };
-  if (!DECOR[k]) return { ok: false };
+  if (!own(DECOR, k)) return { ok: false };
   if (!(h.stash.decor[k] > 0)) return { ok: false, msg: 'Craft it first' };
   const sit = canSit(h, cx, cz, null);
   if (!sit.ok) return sit;
@@ -488,7 +494,7 @@ export function removeDecor(sim, p, i) {
 }
 
 export function buyPerk(sim, p, key) {
-  const def = PERKS[key];
+  const def = own(PERKS, key);
   if (!def) return { ok: false };
   const h = p.house;
   const rank = h.perks[key] || 0;

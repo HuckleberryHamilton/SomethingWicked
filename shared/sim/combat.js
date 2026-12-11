@@ -5,6 +5,7 @@ import { gearStats, ITEMS } from '../data/items.js';
 import { ABILITY_BY_KEY, AFFINITIES, DODGE, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout, abilityPool, apCost, AP_MAX } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import { isWarded } from '../zones.js';
+import { own } from './guard.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -20,7 +21,7 @@ export function loadoutOf(p) {
  * choice and not a way to dodge cooldowns.
  */
 export function setLoadout(sim, p, slot, key) {
-  const ab = ABILITY_BY_KEY[key];
+  const ab = own(ABILITY_BY_KEY, key);
   if (!(slot >= 0 && slot < 3) || !ab || !abilityPool(p.faction, p.affinity).includes(ab)) return { ok: false, msg: 'Not an ability your kind knows' };
   if ((ab.lvl || 1) > p.level) return { ok: false, msg: `${ab.name} comes at level ${ab.lvl}` };
   const cur = loadoutOf(p).map((a) => a.key);

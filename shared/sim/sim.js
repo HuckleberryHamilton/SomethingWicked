@@ -21,6 +21,7 @@ import * as lairs from './lairs.js';
 import * as quests from './quests.js';
 import * as delves from './delves.js';
 import * as chat from './chat.js';
+import { own, EQUIP_SLOTS } from './guard.js';
 
 /** Uniform grid for radius queries. Rebuilt every tick (cheap at this scale). */
 class Grid {
@@ -66,6 +67,11 @@ export function heirloomName(heir, itemName) {
   const noun = itemName.split(' ').slice(-1)[0];
   return `${heir}\u2019s ${noun}`;
 }
+
+/** A saved item that the game knows. @param {any} it */
+const isItem = (it) => !!it && typeof it === 'object' && !!own(ITEMS, it.k);
+/** @param {any} list */
+const realItems = (list) => (Array.isArray(list) ? list.filter(isItem) : []);
 
 export class Sim {
   /**
@@ -174,6 +180,7 @@ export class Sim {
   addHouse(house) {
     house.stash ||= { gold: 0, res: {}, items: [], draughts: 0, decor: {} };
     house.stash.decor ||= {};
+    house.stash.items = realItems(house.stash.items);
     house.home ||= { tier: 1, decor: [] };
     house.perks ||= {};
     house.heirs ||= [];
@@ -301,6 +308,14 @@ export class Sim {
     if (s.ledger) s.ledger.born = this.time + (s.ledger.born ?? 0);
     // a save from an older valley layout: keep the heir, wake them at the hearth
     if (s.wg !== WORLD_GEN) { delete s.x; delete s.z; }
+    // drop anything in the bag or gear slots that is not a real item (an older
+    // server let a crafted message put a non-item there, and it broke the tick)
+    if (s.bag) s.bag.items = realItems(s.bag.items);
+    if (s.equip) {
+      for (const k of Object.keys(s.equip)) if (!EQUIP_SLOTS.includes(k)) delete s.equip[k];
+      for (const k of EQUIP_SLOTS) if (s.equip[k] && !isItem(s.equip[k])) s.equip[k] = null;
+      if (!s.equip.weapon) delete s.equip; // an heir always holds a weapon: start them with the plain kit
+    }
     return s;
   }
 
@@ -427,7 +442,7 @@ export class Sim {
    * is possible at home or camp, for gold: a new path is not walked lightly.
    */
   chooseAffinity(p, key) {
-    const A = AFFINITIES[key];
+    const A = own(AFFINITIES, key);
     if (!A) return { ok: false, msg: 'No such calling' };
     if (A.faction !== p.faction) return { ok: false, msg: 'Not a path your kind walks' };
     if (p.level < AFFINITY_LVL) return { ok: false, msg: `Choose a calling at level ${AFFINITY_LVL}` };
