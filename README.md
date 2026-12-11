@@ -75,7 +75,7 @@ Environment: `PORT`, `HOST`, `DATA_DIR`, `BOTS` (backfill target), `MAX_PLAYERS`
 
 Health check: `GET /healthz` (tick timing, entity count, store kind).
 
-Self-hosting on a spare computer: [WINDOWSSERV/](WINDOWSSERV/README.md) for Windows (start with `Test-Local.cmd` to try the game on your PC) or [LINUXSERV/](LINUXSERV/README.md) for Debian/Ubuntu. Each has an installer, HTTPS, nightly backups and a git-driven auto-deploy with rollback.
+Self-hosting on a spare computer: [WINDOWSSERV/](WINDOWSSERV/README.md) for Windows (start with `Test-Local.cmd` to try the game on your PC) or [LINUXSERV/](LINUXSERV/README.md) for Debian/Ubuntu. Each has an installer, HTTPS, nightly backups and a git-driven auto-deploy with rollback. For a free fixed address at a friend's place, and what an update keeps across a restart, see [docs/HOSTING-DUCKDNS.md](docs/HOSTING-DUCKDNS.md).
 
 ## Publishing
 

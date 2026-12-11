@@ -28,7 +28,7 @@ CHECKLIST
 0. Look around, changing nothing: cat /etc/os-release; whoami; sudo -n true (do I have sudo?); df -h /; free -h; git --version; node --version (fine if missing); sudo ss -ltnp | grep -E ':(80|443|8080)\b' (should print nothing).
 1. Get the code: git clone <REPO URL> ~/SomethingWicked (or git pull if it is already there). If the branch is not main, git checkout it.
 2. Read LINUXSERV/setup.sh and LINUXSERV/README.md. Give me a five-line summary of what the installer will change on this machine.
-3. HUMAN STEP, DNS: the A record for <DOMAIN> must point to <STATIC IP>. Check: getent hosts <DOMAIN> prints <STATIC IP>. If it does not yet, tell me and wait (it can take minutes).
+3. HUMAN STEP, DNS: the A record for <DOMAIN> must point to <STATIC IP>. Check: getent hosts <DOMAIN> prints <STATIC IP>. If it does not yet, tell me and wait (it can take minutes). For a free name ending in .duckdns.org there is no registrar: on duckdns.org, the IP next to the name must be this network's. After the installer, I paste my DuckDNS token into /etc/somethingwicked/wicked.env myself (never show it to you or put it in this chat), then run: sudo systemctl start wicked-duckdns.service ; sudo journalctl -u wicked-duckdns -n 3 (expect "up to date").
 4. HUMAN STEP, router (skip if using a tunnel): forward TCP 80 and 443 to this machine's LAN address. Find it with hostname -I and give it to me. Remind me to reserve that address in the router so it never changes.
 5. Run the installer: sudo bash LINUXSERV/setup.sh --domain <DOMAIN> --branch <BRANCH>   (add --no-caddy if using a tunnel)
 6. Check the game answers locally: curl -s http://127.0.0.1:8080/healthz  (expect JSON containing "ok":true).
