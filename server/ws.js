@@ -116,9 +116,20 @@ export function attachWs(server, path, onConn, opts = {}) {
       `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
     );
     // X-Forwarded-For is only believed behind a proxy you have said you run
-    // (TRUST_PROXY=1); otherwise any client could claim any address.
-    const fwd = opts.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+    // (TRUST_PROXY=1); otherwise any client could claim any address. Take the
+    // last address: that is the one our own proxy added. Earlier ones were
+    // sent by the client (or a proxy we do not run) and can be anything.
+    const fwd = opts.trustProxy ? clientIp(req.headers['x-forwarded-for']) : '';
     const ip = fwd || String(req.socket.remoteAddress || '');
     onConn(new WsConn(sock, ip), req);
   });
+}
+
+/**
+ * The client address our own proxy put in X-Forwarded-For: its last entry.
+ * @param {string | string[] | undefined} header
+ */
+export function clientIp(header) {
+  const all = (Array.isArray(header) ? header.join(',') : String(header || '')).split(',').map((x) => x.trim()).filter(Boolean);
+  return all.length ? all[all.length - 1] : '';
 }

@@ -91,6 +91,8 @@ From the app folder, `C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd <word>` (add
 
 **Change settings:** `notepad C:\SomethingWicked\wicked.env`, then `wicked restart`.
 
+**Installed before TRUST_PROXY was in the example?** Running setup again leaves an existing `wicked.env` alone. For a public setup (Caddy or a tunnel), add the line `TRUST_PROXY=1` yourself and run `wicked restart`. Without it, every player looks like 127.0.0.1 and the limit of 4 new Houses every 15 minutes is shared by everyone. Leave it out on a Wi-Fi only setup.
+
 **Restore a backup:** run `wicked pause`. Each backup is a `.gz` copy of `valley.db`: extract it with 7-Zip over `C:\SomethingWicked\data\valley.db`, delete `valley.db-wal` and `valley.db-shm` if they exist next to it, then run `wicked resume`.
 
 ### Windows things to know

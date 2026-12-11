@@ -95,8 +95,10 @@ if (Test-Path $Conf) {
 } else {
   $hostIp = if ($UseCaddy -or $NoCaddy) { '127.0.0.1' } else { '0.0.0.0' }
   $origins = if ($Public) { "https://$Domain" } else { '' }
+  # behind Caddy or a tunnel, the proxy knows each player's real address
+  $trustProxy = if ($UseCaddy -or $NoCaddy) { '1' } else { '0' }
   $t = Get-Content -Raw (Join-Path $App 'WINDOWSSERV\wicked.env.example')
-  $t = $t.Replace('@DOMAIN@', $Domain).Replace('@REPO@', $Repo).Replace('@BRANCH@', $Branch).Replace('@HOST@', $hostIp).Replace('@ROOT@', $Root).Replace('@ORIGINS@', $origins)
+  $t = $t.Replace('@DOMAIN@', $Domain).Replace('@REPO@', $Repo).Replace('@BRANCH@', $Branch).Replace('@HOST@', $hostIp).Replace('@ROOT@', $Root).Replace('@ORIGINS@', $origins).Replace('@TRUST_PROXY@', $trustProxy)
   [IO.File]::WriteAllText($Conf, $t, (New-Object Text.UTF8Encoding $false))
   Write-Host "written (edit it with Notepad, then run: wicked restart)"
 }

@@ -93,6 +93,10 @@ in 5 min, close and reopen after" is still polite; the banner does the rest.
 
 **Change settings:** `sudo nano /etc/somethingwicked/wicked.env`, then `sudo systemctl restart wicked`.
 
+**Installed before TRUST_PROXY was in the example?** Running setup again leaves an existing
+`wicked.env` alone, so add the line `TRUST_PROXY=1` to it yourself and restart. Without it, every
+player looks like 127.0.0.1 and the server-wide limit of 4 new Houses every 15 minutes is shared by everyone.
+
 **Saves and backups:** saves are in `/var/lib/somethingwicked/data`; a compressed copy is
 taken daily at about 04:15 into `/var/lib/somethingwicked/backups` (14 kept). To restore:
 stop the game, gunzip a backup over `data/valley.db`, delete `valley.db-wal` and `valley.db-shm`, start the game.
