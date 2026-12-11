@@ -115,6 +115,8 @@ export class Scene {
     this.time = 0;
     this.objState = null;
     this.selfId = null;
+    /** @type {Record<number, {lk?: number}>} player names and looks, from the snapshots */
+    this.meta = {};
     this.faction = 'witch';
     this.moveMarker = null;
     /** @type {((dt:number)=>void)|null} */
@@ -137,12 +139,14 @@ export class Scene {
   buildMeshes() {
     const R = this.r, m = this.meshes;
     const up = (g) => R.mesh(g.smooth(0, g.count, 0.8).data());
-    m.witch = up(M.witchBody());
-    m.hunter = up(M.hunterBody());
-    for (const f of /** @type {const} */ (['witch', 'hunter'])) {
-      m[f + 'Arm'] = up(M.limb(f, 'arm'));
-      m[f + 'Leg'] = up(M.limb(f, 'leg'));
+    // one body per House look (skin, hair, beard); look 0 keeps the plain names
+    for (let lk = 0; lk < M.LOOKS_PER_FACTION; lk++) {
+      const sfx = lk ? '_' + lk : '';
+      m['witch' + sfx] = up(M.witchBody(lk));
+      m['hunter' + sfx] = up(M.hunterBody(lk));
+      for (const f of /** @type {const} */ (['witch', 'hunter'])) m[f + 'Arm' + sfx] = up(M.limb(f, 'arm', lk));
     }
+    for (const f of /** @type {const} */ (['witch', 'hunter'])) m[f + 'Leg'] = up(M.limb(f, 'leg'));
     for (const k of ['wand', 'staff', 'sickle', 'crossbow', 'saber']) m['w_' + k] = up(M.weapon(k));
     for (const k of ['gorblet', 'gorb', 'gorb_shaman', 'gorb_brute', 'ashwolf', 'barrow_wight', 'gorb_mother', 'thornling', 'bog_wisp', 'skeleton', 'bear']) m[k] = up(M.monster(k));
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
@@ -831,11 +835,12 @@ export class Scene {
         const breathe = moving || dead ? 1 : 1 + Math.sin(T * 2.2 + v.id) * 0.012;
         trs(m, v.x, y + bob, v.z, v.rot, 1, breathe, 1, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0), roll);
         const fac = v.extra === 'hunter' ? 'hunter' : 'witch';
-        const body = this.meshes[fac];
+        const lk = this.meta?.[v.id]?.lk ? '_' + this.meta[v.id].lk : '';
+        const body = this.meshes[fac + lk] || this.meshes[fac];
         const tint = flash || (v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
         R.draw(body, m, tint);
         if (!dead) {
-          const lm = this.meshes[fac + 'Leg'], am = this.meshes[fac + 'Arm'];
+          const lm = this.meshes[fac + 'Leg'], am = this.meshes[fac + 'Arm' + lk] || this.meshes[fac + 'Arm'];
           if (fac === 'hunter') {
             for (const sd of [-1, 1]) { attach(wm, m, sd * 0.13, 0.5, 0, 0, 1, -sd * stride * 0.55); R.draw(lm, wm, tint); }
           } else {

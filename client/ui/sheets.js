@@ -11,6 +11,8 @@ import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
 import { houseFootprint } from '../../shared/sim/economy.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
+import { LOOKS } from '../../shared/data/looks.js';
+import { portraitSVG } from './portrait.js';
 import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '../../shared/player.js';
 import { LocalTransport } from '../net/local.js';
 import { esc, fmtTime, gearScore, DECOR_ICON } from './hud.js';
@@ -708,14 +710,21 @@ export class Sheets {
         document.body.classList.toggle('hunter', b.dataset.f === 'hunter');
         /** @type {HTMLInputElement} */ ($('f-given')).value = this.randomGiven(b.dataset.f);
         /** @type {HTMLInputElement} */ ($('f-house')).value = this.randomHouse(b.dataset.f);
+        this.modalData.look = 0;
+        $('f-looks').innerHTML = this.lookButtons(b.dataset.f, 0);
+        break;
+      case 'look':
+        this.modalData.look = +(/** @type {string} */ (b.dataset.k)) || 0;
+        document.querySelectorAll('.lookpick').forEach((x) => x.classList.toggle('on', x === b));
         break;
       case 'found': {
         const given = /** @type {HTMLInputElement} */ ($('f-given')).value.trim().replace(/[^\p{L} '-]/gu, '').slice(0, 14) || 'Aric';
         const name = /** @type {HTMLInputElement} */ ($('f-house')).value.trim().replace(/[^\p{L} '-]/gu, '').slice(0, 16) || 'Vane';
         const cb = this.modalData.cb;
         const faction = this.modalData.faction;
+        const look = this.modalData.look || 0;
         this.closeModal();
-        cb({ given, name, faction });
+        cb({ given, name, faction, look });
         break;
       }
       case 'set': this.app.setSetting(b.dataset.k, b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : isNaN(+(/** @type {string} */ (b.dataset.v))) ? b.dataset.v : +(/** @type {string} */ (b.dataset.v))); this.settings(); break;
@@ -928,6 +937,11 @@ export class Sheets {
   randomGiven(f) { return GIVEN[f][Math.floor(Math.random() * GIVEN[f].length)]; }
   randomHouse(f) { return HOUSES[f][Math.floor(Math.random() * HOUSES[f].length)]; }
 
+  /** The four looks a House can wear, as round portraits to pick from. */
+  lookButtons(f, on) {
+    return LOOKS[f].map((L, i) => `<button class="lookpick${i === on ? ' on' : ''}" data-m="look" data-k="${i}" title="${esc(L.name)}" aria-label="${esc(L.name)}">${portraitSVG(f, i)}<span>${esc(L.name)}</span></button>`).join('');
+  }
+
   founding(cb) {
     this.modal(`<h2>Found your House</h2>
       <p class="lead">Each heir is one life. When one falls, the next of the line takes up the name: ${esc('Aric I, Aric II, Aric III…')}</p>
@@ -935,11 +949,12 @@ export class Sheets {
         <button class="fac w on" data-m="fac" data-f="witch"><b>Witch</b><span>Manakind. Hexfire, bramble snares and wards. A home that grows stranger.</span></button>
         <button class="fac h" data-m="fac" data-f="hunter"><b>Hunter</b><span>The Helsings. Silver bolts, iron traps and tonics. A lodge of trophies.</span></button>
       </div>
+      <div class="field">The look of your line<div id="f-looks" class="looks">${this.lookButtons('witch', 0)}</div></div>
       <label class="field">Given name, carried by every heir<input id="f-given" maxlength="14" autocomplete="off" value="${esc(this.randomGiven('witch'))}"></label>
       <label class="field">House name<input id="f-house" maxlength="16" autocomplete="off" value="${esc(this.randomHouse('witch'))}"></label>
       <div class="row-btns" style="margin-top:10px"><button class="btn" data-m="found" style="flex:1">Found the House</button></div>
       <p class="note">Your Haven is safe. Your Frontier costs you your bag. The Contested middle is where heirs truly die.</p>`, 'founding');
-    this.modalData = { cb, faction: 'witch' };
+    this.modalData = { cb, faction: 'witch', look: 0 };
     document.body.classList.remove('hunter');
   }
 

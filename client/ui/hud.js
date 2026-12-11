@@ -14,13 +14,9 @@ import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { modelOf, scaleOf } from '../../shared/data/monsters.js';
 import { AFFINITIES } from '../../shared/data/progression.js';
 import { regionAt, REGION_BY_ID } from '../../shared/regions.js';
-import { Vial } from './vials.js';
-
-const AP_PAL = {
-  witch: { liquid: '#a184ff', deep: '#3a1f8a', glow: '#e3d8ff', ghost: 'rgba(230, 220, 255, .55)' },
-  hunter: { liquid: '#ffb85c', deep: '#8a3e0c', glow: '#ffe8c4', ghost: 'rgba(255, 238, 210, .55)' },
-};
-const HP_PAL = { liquid: '#ff4f63', deep: '#5c0a18', glow: '#ffd0d6', ghost: 'rgba(255, 236, 214, .62)', shield: 'rgba(140, 236, 255, .9)' };
+import { Vessel } from './vessel.js';
+import { store } from '../store.js';
+import { portraitSVG } from './portrait.js';
 const icon = (n) => `<svg><use href="#i-${n}"/></svg>`;
 
 /** Band colors for maps: witch haven → hunter haven. */
@@ -114,13 +110,17 @@ export class Hud {
     this.splashQ = [];
     this.splashBusy = false;
     this.badgeAt = 0;
-    this.vhp = new Vial(/** @type {HTMLCanvasElement} */ ($('vial-hp')), HP_PAL, { gurgle: true });
-    this.vap = new Vial(/** @type {HTMLCanvasElement} */ ($('vial-ap')), AP_PAL.witch, {});
+    this.vessel = new Vessel(/** @type {HTMLCanvasElement} */ ($('vessel')), 'witch');
     this.vialAt = performance.now();
+    /** the portrait drawn last, as faction:look */
+    this.portraitKey = '';
+    // where the map sits and whether the strip is folded, kept per device
+    document.body.classList.toggle('mapleft', !!store.get('hud.mapleft'));
+    document.body.classList.toggle('stripfold', !!store.get('hud.stripfold'));
     /** the region the camera was last in, for the area banner */
     this.regionId = null;
     this.regionAt = 0;
-    window.addEventListener('resize', () => { this.vhp.resize(); this.vap.resize(); });
+    window.addEventListener('resize', () => this.vessel.resize());
     /** @type {Map<string, HTMLElement>} */
     this.els = new Map();
     /** @type {Map<string, any>} last values written to the DOM */
@@ -148,7 +148,8 @@ export class Hud {
 
   setFaction(f) {
     this.faction = f;
-    this.vap.setPalette(AP_PAL[f] || AP_PAL.witch);
+    this.vessel.setFaction(f);
+    this.vessel.resize();
     document.body.classList.toggle('hunter', f === 'hunter');
     document.body.classList.toggle('witch', f === 'witch');
     const boot = document.querySelector('#boot h1 span');
@@ -179,15 +180,29 @@ export class Hud {
   update(snap, inv) {
     const me = snap.me;
     this.me = me;
+    this.inv = inv;
     this.txt('heir-name', inv?.name || '');
     this.txt('heir-lvl-n', String(me.l));
     // the line shows on the plate: from the second heir on, which of the line this one is
     const gen = inv?.house?.gen || 1;
     const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-    this.txt('heir-house', inv?.house?.name ? `House ${inv.house.name}${gen > 1 ? ` · ${ord(gen)} of the line` : ''}` : '');
-    this.vhp.set(me.hp / me.mh, me.sh / me.mh, String(me.hp));
-    this.vap.set((me.ap ?? 0) / (me.mx || 100), 0, String(me.ap ?? 0));
+    this.txt('heir-house', inv?.house?.name ? `House of ${inv.house.name}${gen > 1 ? ` · ${ord(gen)} of the line` : ''}` : '');
     const xpf = me.l >= 25 ? 1 : me.xp / me.need;
+    // the calling seals the cork in its wax once it is chosen (from level 3)
+    const Acall = me.aff ? AFFINITIES[me.aff] : null;
+    this.vessel.set(me.hp / me.mh, me.sh / me.mh, (me.ap ?? 0) / (me.mx || 100), xpf, Acall ? Acall.color : '');
+    if (this.vals.get('seal') !== (me.aff || '')) {
+      this.vals.set('seal', me.aff || '');
+      const seal = this.el('seal');
+      seal.hidden = !Acall;
+      if (Acall) { seal.querySelector('use')?.setAttribute('href', '#i-' + Acall.icon); seal.style.setProperty('--wax', Acall.color); seal.title = Acall.name; }
+    }
+    // the portrait wears the House's look
+    const pk = this.faction + ':' + (inv?.house?.look ?? 0);
+    if (pk !== this.portraitKey) { this.portraitKey = pk; this.el('portrait').innerHTML = portraitSVG(this.faction, inv?.house?.look ?? 0); }
+    // low health pulses the heir's own card and banner, not the whole screen
+    this.flag('card', 'low', !me.dead && me.hp / me.mh < 0.3);
+    if (!this.el('qp').hidden) this.quickPanel(me, inv);
     const off = (97.4 * (1 - Math.max(0, Math.min(1, xpf)))).toFixed(1);
     if (this.vals.get('xpr') !== off) { this.vals.set('xpr', off); this.el('xp-ring').style.strokeDashoffset = off; this.el('heir-lvl').title = `Level ${me.l}: ${Math.round(xpf * 100)}% to the next`; }
     // the calling
@@ -244,7 +259,6 @@ export class Hud {
       const now = performance.now();
       if (now - (this.flashAt || 0) > 180) { this.flashAt = now; this.el('vignette-hit').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 350, easing: 'ease-out' }); }
     }
-    this.flag('vignette', 'low', !me.dead && me.hp / me.mh < 0.3);
     this.lastHp = me.hp;
     this.snap = snap;
     if (performance.now() > this.badgeAt) { this.badgeAt = performance.now() + 700; this.badges(snap, inv); }
@@ -270,8 +284,62 @@ export class Hud {
 
   txt2(el, v) { if (el.textContent !== v) el.textContent = v; }
 
+  /**
+   * Tapping the card opens the numbers behind the glass; tapping anywhere
+   * else closes them. The doors go to the calling, the House and the Ledger.
+   * @param {{ calling: () => void, house: () => void, ledger: () => void }} doors
+   */
+  wireCard(doors) {
+    const card = this.el('card'), qp = this.el('qp');
+    if (card.dataset.wired) return;
+    card.dataset.wired = '1';
+    const toggle = (e) => {
+      e.stopPropagation();
+      qp.hidden = !qp.hidden;
+      card.setAttribute('aria-expanded', String(!qp.hidden));
+      if (!qp.hidden && this.me) this.quickPanel(this.me, this.inv);
+    };
+    card.addEventListener('click', toggle);
+    card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(e); } });
+    qp.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const d = /** @type {HTMLElement} */ (e.target).closest('[data-door]');
+      if (!d) return;
+      qp.hidden = true;
+      doors[/** @type {'calling'|'house'|'ledger'} */ (/** @type {HTMLElement} */ (d).dataset.door)]?.();
+    });
+    document.addEventListener('pointerdown', (e) => { if (!qp.hidden && !qp.contains(/** @type {Node} */ (e.target)) && !card.contains(/** @type {Node} */ (e.target))) qp.hidden = true; }, true);
+  }
+
+  /** The numbers the glass leaves out. */
+  quickPanel(me, inv) {
+    const A = me.aff ? AFFINITIES[me.aff] : null;
+    const row = (k, v, cls = '') => `<div class="qr${cls}"><span>${k}</span><b>${v}</b></div>`;
+    const fx = this.effects(me, inv).map(([ic, cls, t]) => `<li class="${cls}">${icon(ic)}${esc(t)}</li>`).join('');
+    const html = `<div class="qg">
+      ${row('Health', `${me.hp} / ${me.mh}`, ' hp')}
+      ${me.sh > 0 ? row('Shield', String(me.sh), ' sh') : ''}
+      ${row('AP', `${me.ap ?? 0} / ${me.mx || 100}`, ' ap')}
+      ${row('XP', me.l >= 25 ? 'Highest level' : `${me.xp} / ${me.need}`, ' xp')}
+      ${row('Level', String(me.l))}
+      ${row('Calling', A ? `<em style="color:${A.color}">${esc(A.name)}</em>` : me.l < 3 ? 'from level 3' : 'not chosen')}
+      ${inv?.house ? row('Renown', String(inv.house.renown ?? 0)) : ''}
+      ${inv?.ways ? row('Waystones', String(inv.ways.length)) : ''}
+      ${inv?.bag ? row('Gold', String(inv.bag.gold ?? 0)) : ''}
+    </div>
+    ${fx ? `<ul class="qfx">${fx}</ul>` : ''}
+    <div class="qdoors"><button data-door="calling">Calling</button><button data-door="house">House</button><button data-door="ledger">Ledger</button></div>`;
+    this.html('qp-body', html);
+  }
+
   /** Small effect chips under the name: shield, empowered, beguiled, rooted, wounded, wading. */
   buffs(me, inv) {
+    const html = this.effects(me, inv).map(([ic, cls, t]) => `<i class="${cls}" title="${esc(t)}">${icon(ic)}</i>`).join('');
+    this.html('buffs', html);
+  }
+
+  /** What is on the heir right now, as [icon, tone, words]. */
+  effects(me, inv) {
     const chips = [];
     if (me.sh > 0) chips.push(['shield', 'cool', `Shield ${me.sh}`]);
     if (me.emp > 0) chips.push(['curse', 'good', `Empowered ${Math.ceil(me.emp)}s`]);
@@ -281,8 +349,7 @@ export class Hud {
     if (me.dl) chips.push(['skull', 'gold', 'Below ground']);
     const nb = inv ? Object.values(inv.boons || {}).reduce((a, n) => a + n, 0) : 0;
     if (nb) chips.push(['star', 'gold', `${nb} boon${nb > 1 ? 's' : ''}`]);
-    const html = chips.map(([ic, cls, t]) => `<i class="${cls}" title="${esc(t)}">${icon(ic)}</i>`).join('');
-    this.html('buffs', html);
+    return chips;
   }
 
   /** What you are fighting: name, level, health and what is wrong with it. */
@@ -412,8 +479,7 @@ export class Hud {
     const now0 = performance.now();
     const vdt = Math.min(0.1, (now0 - this.vialAt) / 1000);
     this.vialAt = now0;
-    this.vhp.frame(vdt);
-    this.vap.frame(vdt);
+    this.vessel.frame(vdt);
     const sc = this.scene;
     const H = sc.world.heightAt;
     const seen = new Set();
@@ -521,17 +587,20 @@ export class Hud {
     if (!g) return;
     this.valley ||= valleyImage();
     const W = c.width, Hh = c.height;
-    const u = W / 84; // canvas pixels per CSS pixel
+    const u = W / 96; // canvas pixels per CSS pixel
     const me = snap.me;
-    const span = 110; // world metres shown top-to-bottom
+    // the local view: the world map itself, about 100 feet (30 m) round the heir
+    const span = 60; // world metres across the circle
     const k = Hh / span;
     const yaw = this.scene.yaw;
     const rx = -Math.cos(yaw), rz = Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
-    const cx = W / 2, cy = Hh * 0.58;
+    const cx = W / 2, cy = Hh / 2, R = W / 2;
     const toX = (x, z) => cx + ((x - me.x) * rx + (z - me.z) * rz) * k;
     const toY = (x, z) => cy - ((x - me.x) * fx + (z - me.z) * fz) * k;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, W, Hh);
+    g.save();
+    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
     g.fillStyle = '#17121c';
     g.fillRect(0, 0, W, Hh);
     const D = this.scene.delve;
@@ -598,7 +667,9 @@ export class Hud {
     for (const q of this.quests || []) {
       if (q.x == null || !vis(q.x, q.z)) continue;
       g.fillStyle = '#ffe27a';
-      const qx = Math.max(4 * u, Math.min(W - 4 * u, toX(q.x, q.z))), qy = Math.max(4 * u, Math.min(Hh - 4 * u, toY(q.x, q.z)));
+      let qx = toX(q.x, q.z), qy = toY(q.x, q.z);
+      const qd = Math.hypot(qx - cx, qy - cy), qr = R - 6 * u;
+      if (qd > qr) { qx = cx + (qx - cx) / qd * qr; qy = cy + (qy - cy) / qd * qr; }
       g.beginPath(); g.moveTo(qx, qy - 4 * u); g.lineTo(qx + 3.5 * u, qy); g.lineTo(qx, qy + 4 * u); g.lineTo(qx - 3.5 * u, qy); g.fill();
     }
     for (const v of this.scene.views.values()) {
@@ -620,6 +691,43 @@ export class Hud {
     g.lineTo(cx - ax * s * 0.25, cy - ay * s * 0.25);
     g.lineTo(cx - ax * s * 0.6 + ay * s * 0.6, cy - ay * s * 0.6 - ax * s * 0.6);
     g.closePath(); g.fill(); g.stroke();
+    // names of the places in view, as on the world map
+    if (!D) {
+      g.font = `700 ${Math.round(9 * u)}px "Alegreya Sans", system-ui, sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      const named = [
+        ...w.regions.map((r) => ({ x: r.x, z: r.z, n: r.name, c: r.faction === 'witch' ? '#d9c6ff' : r.faction === 'hunter' ? '#ffd2ad' : '#f2ebdf' })),
+        ...[...Object.values(w.towns), ...w.camps].map((t) => ({ x: t.x, z: t.z + 4, n: t.name, c: '#fff3dc' })),
+        ...w.ways.filter((ws) => ws.name && ws.faction === this.faction && this.scene.knownWays.has(ws.id)).map((ws) => ({ x: ws.x, z: ws.z + 3, n: ws.name, c: '#bfeeff' })),
+      ];
+      for (const p of named) {
+        if (!p.n) continue;
+        const X = toX(p.x, p.z), Y = toY(p.x, p.z);
+        if (Math.hypot(X - cx, Y - cy) > R - 10 * u) continue;
+        g.lineWidth = 3 * u; g.strokeStyle = 'rgba(10, 7, 14, .85)'; g.strokeText(p.n, X, Y);
+        g.fillStyle = p.c; g.fillText(p.n, X, Y);
+      }
+    }
+    // the glass: a soft dark edge inside the brass ring
+    const edge = g.createRadialGradient(cx, cy, R * 0.72, cx, cy, R);
+    edge.addColorStop(0, 'rgba(10, 7, 14, 0)'); edge.addColorStop(1, 'rgba(10, 7, 14, .65)');
+    g.fillStyle = edge; g.fillRect(0, 0, W, Hh);
+    g.restore();
+  }
+
+  /** The map's corner: the top right, or under the card on the left. */
+  flipMap() {
+    const left = !document.body.classList.contains('mapleft');
+    document.body.classList.toggle('mapleft', left);
+    store.set('hud.mapleft', left);
+  }
+
+  /** Fold the season strip to one line, or open it again. */
+  foldStrip() {
+    const folded = !document.body.classList.contains('stripfold');
+    document.body.classList.toggle('stripfold', folded);
+    this.el('btn-fold').setAttribute('aria-expanded', String(!folded));
+    store.set('hud.stripfold', folded);
   }
 
   /** Floating combat text and gains. */

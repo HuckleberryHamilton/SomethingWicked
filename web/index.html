@@ -92,25 +92,28 @@
   <div id="stick" aria-hidden="true"><div class="knob"></div></div>
 
   <header id="top">
-    <div class="vialbox hp" title="Health"><canvas id="vial-hp" class="vial" aria-label="Health"></canvas><small>HP</small></div>
-    <button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-menu"/></svg></button>
-    <div id="heir">
-      <div class="heir-mid">
-        <div class="row"><span id="heir-lvl" class="lvl" aria-label="Level"><svg viewBox="0 0 36 36" class="ring"><circle cx="18" cy="18" r="15.5" class="rb"/><circle cx="18" cy="18" r="15.5" class="rf" id="xp-ring"/></svg><b id="heir-lvl-n">1</b></span><div class="nm"><b id="heir-name">—</b><span id="heir-house" class="house"></span><span id="heir-aff" class="aff"></span></div></div>
+    <div id="card" tabindex="0" role="button" aria-label="Your heir. Tap for the numbers">
+      <div id="hbanner" aria-hidden="true"><svg class="cloth" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="bk" d="M3 2H97V100L50 88L3 100Z"/><path class="tr" d="M8 2V91.5L50 81L92 91.5V2"/></svg><i class="rod"></i></div>
+      <div class="ntext"><b id="heir-name">—</b><span id="heir-house" class="house"></span></div>
+      <div id="portrait"></div>
+      <div id="heir-side">
+        <span id="heir-lvl" class="lvl" aria-label="Level"><svg viewBox="0 0 36 36" class="ring"><circle cx="18" cy="18" r="15.5" class="rb"/><circle cx="18" cy="18" r="15.5" class="rf" id="xp-ring"/></svg><b id="heir-lvl-n">1</b></span>
         <div id="buffs" aria-label="Effects"></div>
       </div>
+      <canvas id="vessel" aria-label="Health and AP"></canvas>
+      <i id="seal" hidden><svg><use href="#i-star"/></svg></i>
     </div>
-    <div class="vialbox ap" title="AP: abilities spend it"><canvas id="vial-ap" class="vial" aria-label="AP"></canvas><small>AP</small></div>
-    <button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button>
+    <div id="qp" hidden role="dialog" aria-label="Your numbers"><div id="qp-body"></div><span id="heir-aff" class="aff" hidden></span></div>
   </header>
   <div id="target" hidden><div class="tn"><b id="tgt-name"></b><em id="tgt-lvl"></em></div><div class="tbar"><i id="tgt-fill"></i></div><div id="tgt-tags"></div></div>
 
   <div id="sub">
     <div id="zone"><b id="zone-name">—</b><span id="zone-rule">—</span></div>
-    <button id="minimap" aria-label="Open map"><canvas width="168" height="240"></canvas></button>
+    <div id="mapwrap"><button id="minimap" aria-label="Open the world map"><canvas width="200" height="200"></canvas></button>
+      <div id="mapbtns"><button class="ico" id="btn-flip" aria-label="Move the map to the other side"><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3m3 3-3 3M17 17H6l3 3m-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-menu"/></svg></button><button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button></div></div>
   </div>
-  <div id="season"><span id="season-name"></span><span id="season-score"></span><span id="season-raid"></span></div>
-  <div id="leftcol"><div id="party-frames"></div><div id="tracker" aria-live="polite"></div><div id="rail"><div id="coach" hidden role="status"></div><div id="banner" aria-live="polite"></div><div id="splash" aria-live="polite"></div></div></div>
+  <div id="season"><div class="se-head"><span id="season-name"></span><button id="btn-fold" aria-label="Fold the strip" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><span id="season-score"></span><span id="season-raid"></span><div id="tracker" aria-live="polite"></div></div>
+  <div id="leftcol"><div id="party-frames"></div><div id="rail"><div id="coach" hidden role="status"></div><div id="banner" aria-live="polite"></div><div id="splash" aria-live="polite"></div></div></div>
   <div id="lairbar" hidden role="status"></div>
   <div id="feed" aria-live="polite"></div>
   <div id="toasts" aria-live="polite"></div>

@@ -7,7 +7,7 @@ import { store } from '../store.js';
 
 export class SocketTransport {
   /**
-   * @param {string} url @param {{name:string, given:string, faction:string}|null} founding
+   * @param {string} url @param {{name:string, given:string, faction:string, look?:number}|null} founding
    * @param {string} player the name signed in with @param {number} slot character slot
    * @param {boolean} [fresh] start a new House in this slot @param {string} [pass] a password just typed
    */

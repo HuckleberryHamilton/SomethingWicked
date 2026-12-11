@@ -22,6 +22,7 @@ import * as quests from './quests.js';
 import * as delves from './delves.js';
 import * as chat from './chat.js';
 import { own, EQUIP_SLOTS } from './guard.js';
+import { cleanLook } from '../data/looks.js';
 
 /** Uniform grid for radius queries. Rebuilt every tick (cheap at this scale). */
 class Grid {
@@ -148,15 +149,18 @@ export class Sim {
 
   // ── houses & heirs ───────────────────────────────────────────────
   /**
-   * @param {{name:string, given:string, faction:'witch'|'hunter', human?:boolean, persona?:string, id?:string, token?:string}} o
+   * @param {{name:string, given:string, faction:'witch'|'hunter', look?:number, human?:boolean, persona?:string, id?:string, token?:string}} o
    */
   createHouse(o) {
+    const id = o.id || 'h' + token(6);
     const house = {
-      id: o.id || 'h' + token(6),
+      id,
       token: o.token || token(16),
       name: o.name,
       given: o.given,
       faction: o.faction,
+      // how its heirs look: skin, hair and beard (data/looks.js)
+      look: cleanLook(o.look, id),
       human: !!o.human,
       persona: o.persona || 'steady',
       gen: 1,
@@ -184,6 +188,7 @@ export class Sim {
     house.home ||= { tier: 1, decor: [] };
     house.perks ||= {};
     house.heirs ||= [];
+    house.look = cleanLook(house.look, house.id);
     house.loadout = cleanLoadout(house.faction, house.loadout);
     // waystones the House has found; the hearth is always known
     const hearth = this.world.ways.find((w) => w.faction === house.faction && w.hearth);

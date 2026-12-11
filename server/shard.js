@@ -380,7 +380,7 @@ export class Shard {
       recent.push(now);
       this.foundings.set(s.conn.ip, recent);
       if (this.foundings.size > 5000) this.foundings.clear();
-      house = sim.createHouse({ name, given, faction, human: true });
+      house = sim.createHouse({ name, given, faction, look: f.look, human: true });
       this.log('info', 'house_founded', { house: name, faction });
     }
     if (!heirState && house.offlineHeir) heirState = house.offlineHeir;
@@ -401,7 +401,7 @@ export class Shard {
     if (this.store.getMeta('player:' + player) !== house.token) this.store.setMeta('player:' + player, house.token);
     this.saveHouse(house, p);
     // the House token is not sent: it would load the House without a password
-    this.reply(s, { t: S.WELCOME, you: p.id, seed: sim.opts.seed, house: { id: house.id, faction: house.faction, name: house.name, given: house.given }, mode: 'server' });
+    this.reply(s, { t: S.WELCOME, you: p.id, seed: sim.opts.seed, house: { id: house.id, faction: house.faction, name: house.name, given: house.given, look: house.look }, mode: 'server' });
     this.reply(s, townData(sim));
     this.backfill();
     this.log('info', 'join', { house: house.name, ip: s.conn.ip });

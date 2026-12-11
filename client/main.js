@@ -260,6 +260,7 @@ class App {
       this.scene.r.wind = this.settings.wind === false ? 0 : 1;
       this.hud = new Hud(this.scene, this.settings);
       this.hud.quick = store.get('quick.' + this.player) || 'dodge';
+      this.hud.wireCard({ calling: () => this.sheets.affinity(), house: () => this.sheets.open('house'), ledger: () => this.sheets.open('ledger') });
       this.input = new Input($('gl'), $('stick'));
       this.input.onTap = (x, y) => this.onTap(x, y);
       this.input.onTouchWorld = () => { unlockAudio(); $('ctx').hidden = true; };
@@ -283,6 +284,7 @@ class App {
     if (!sc) return;
     sc.selfId = s.you;
     Object.assign(this.hud.meta, s.meta);
+    sc.meta = this.hud.meta;
     if (s.inv) { this.inv = s.inv; this.sheets.refresh(); sc.knownWays = new Set(s.inv.ways || []); }
     sc.applySnapshot(s, this.transport.snapInterval, this.transport.snapAge);
     if (this.transport.mode === 'server') this.reconcile(s);
@@ -556,6 +558,8 @@ class App {
     tap('btn-menu', () => this.sheets.settings());
     tap('btn-full', () => this.fullscreen());
     tap('minimap', () => this.sheets.map());
+    tap('btn-flip', () => this.hud?.flipMap());
+    tap('btn-fold', () => this.hud?.foldStrip());
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
   }

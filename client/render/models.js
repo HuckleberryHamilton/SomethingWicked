@@ -7,6 +7,10 @@ import { roadX, WATER_Y, DECK_Y } from '../../shared/world.js';
 import { edges, outside, hinterlandAt, HINTERLANDS, wardX } from '../../shared/shape.js';
 import { fbm, hash2, vnoise } from '../../shared/rng.js';
 import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
+import { lookOf, LOOK_COUNT } from '../../shared/data/looks.js';
+
+/** How many looks each faction has: the scene builds a body for each. */
+export const LOOKS_PER_FACTION = LOOK_COUNT;
 
 export const C = {
   witchRobe: hex('#4b3672'), witchRobe2: hex('#6a4c9c'), witchHat: hex('#221a2e'), witchBand: hex('#3fc0ad'),
@@ -27,34 +31,88 @@ export const C = {
 };
 
 // ── characters ───────────────────────────────────────────────────────
-export function witchBody() {
+// The House's look (shared/data/looks.js) sets skin, hair, beard and the hat
+// band; robe, coat and cape stay the faction's own. The HUD portrait reads the
+// same look, so the two always match.
+
+/** Hair and beard for a look, on a head centred at (0, hy, 0). */
+function hairFor(g, L, hy, r, f) {
+  const hair = hex(L.hair);
+  if (L.style === 'long') g.box(0, hy - 0.04, -0.13, 0.38, 0.38, 0.12, hair);
+  else if (L.style === 'curls') {
+    for (const [x, y, z] of [[-0.17, -0.02, -0.06], [0.17, -0.02, -0.06], [-0.15, -0.16, -0.08], [0.15, -0.16, -0.08], [0, -0.06, -0.16], [0, -0.2, -0.14]]) g.ball(x, hy + y, z, 0.09, hair, { detail: 0 });
+  } else if (L.style === 'braid') {
+    g.box(0, hy + 0.02, -0.12, 0.32, 0.2, 0.1, hair);
+    for (let i = 0; i < 4; i++) g.ball(0, hy - 0.12 - i * 0.09, -0.2 - i * 0.012, 0.055, shade(hair, i % 2 ? 0.85 : 1), { detail: 0 });
+  } else if (L.style === 'bun') {
+    g.box(0, hy + 0.02, -0.12, 0.32, 0.2, 0.1, hair);
+    g.ball(0, hy + 0.02, -0.24, 0.09, hair, { detail: 0 });
+  } else g.box(0, hy + 0.04, -0.1, 0.34, 0.2, 0.12, hair);
+  // beards sit on the front of the chin, under the mouth
+  if (L.beard === 'full') { g.box(0, hy - 0.13, r * 0.62, r * 1.05, 0.12, 0.1, hair); g.box(0, hy - 0.195, r * 0.52, r * 0.6, 0.05, 0.08, hair); }
+  else if (L.beard === 'goatee') g.box(0, hy - 0.15, r * 0.68, 0.08, 0.08, 0.07, hair);
+  else if (L.beard === 'moustache') g.box(0, hy - 0.075, r * 0.95, 0.14, 0.035, 0.04, hair);
+  void f;
+}
+
+/** @param {number} [look] index into LOOKS.witch */
+export function witchBody(look = 0) {
+  const L = lookOf('witch', look);
   const g = new Geo();
   g.seed = 11;
   g.cyl(0, 0, 0, 0.44, 0.2, 1.0, 9, C.witchRobe, { top: false, bottom: true });
   g.cyl(0, 0.0, 0, 0.46, 0.44, 0.08, 9, shade(C.witchRobe, 0.75), { top: false });
   g.cyl(0, 0.92, 0, 0.24, 0.17, 0.32, 8, C.witchRobe2);
-  g.ball(0, 1.38, 0, 0.21, C.skin, { detail: 1 });
-  g.box(0, 1.34, -0.13, 0.36, 0.34, 0.12, C.hair);
+  // a collar lined in the band colour, and a crescent pendant
+  g.cyl(0, 1.16, 0, 0.19, 0.15, 0.06, 8, hex(L.band), { top: false });
+  g.box(0, 1.06, 0.2, 0.05, 0.06, 0.02, hex('#e9e4f2'));
+  g.ball(0, 1.38, 0, 0.21, hex(L.skin), { detail: 1 });
+  hairFor(g, L, 1.38, 0.21, 'witch');
   g.cyl(0, 1.48, 0, 0.46, 0.46, 0.05, 12, C.witchHat);
-  g.cyl(0, 1.53, 0, 0.21, 0.19, 0.08, 8, C.witchBand);
+  g.cyl(0, 1.53, 0, 0.21, 0.19, 0.08, 8, hex(L.band));
   g.cyl(0, 1.6, 0, 0.19, 0, 0.55, 8, C.witchHat, { tipX: 0.12, tipZ: -0.14 });
   g.box(0.07, 1.4, 0.19, 0.05, 0.05, 0.03, C.pupil);
   g.box(-0.07, 1.4, 0.19, 0.05, 0.05, 0.03, C.pupil);
   return g;
 }
 
-export function hunterBody() {
+/**
+ * A strap laid on the front of the coat: from the left shoulder, across the
+ * chest, to the right hip, following the coat's curve so it never floats.
+ */
+function bandolier(g) {
+  const coatR = (y) => Math.max(y > 0.67 && y < 0.77 ? 0.305 : 0, 0.38 - ((y - 0.35) / 0.8) * 0.11);
+  const A = [-0.19, 0.95], B = [0.21, 0.52], W = 0.075, N = 8;
+  const at = (t, side) => {
+    const x = A[0] + (B[0] - A[0]) * t + side * W * 0.7, y = A[1] + (B[1] - A[1]) * t + side * W * 0.7;
+    const r = coatR(y);
+    return [x, y, Math.sqrt(Math.max(0.001, r * r - x * x)) + 0.018];
+  };
+  for (let i = 0; i < N; i++) {
+    const t0 = i / N, t1 = (i + 1) / N;
+    g.quad(at(t0, -0.5), at(t1, -0.5), at(t1, 0.5), at(t0, 0.5), C.leather);
+  }
+  // a silver buckle and two bolt loops on the strap
+  const [bx, by, bz] = at(0.5, 0);
+  g.box(bx, by, bz + 0.01, 0.07, 0.07, 0.02, C.silver);
+  for (const t of [0.22, 0.78]) { const [x, y, z] = at(t, 0); g.box(x, y, z + 0.012, 0.03, 0.08, 0.02, shade(C.silver, 0.85)); }
+}
+
+/** @param {number} [look] index into LOOKS.hunter */
+export function hunterBody(look = 0) {
+  const L = lookOf('hunter', look);
   const g = new Geo();
   g.seed = 21;
   g.cyl(0, 0.35, 0, 0.38, 0.27, 0.8, 8, C.hunterCoat, { bottom: true });
   g.cyl(0, 0.72, 0, 0.3, 0.3, 0.08, 8, C.leather);
   g.box(0, 0.76, 0.29, 0.1, 0.08, 0.04, C.silver);
+  bandolier(g);
   g.cyl(0, 0.95, 0, 0.42, 0.24, 0.3, 8, C.hunterCape);
-  g.ball(0, 1.38, 0, 0.2, C.skin, { detail: 1 });
-  g.box(0, 1.28, 0.13, 0.2, 0.12, 0.1, shade(C.hair, 1.3));
+  g.ball(0, 1.38, 0, 0.2, hex(L.skin), { detail: 1 });
+  hairFor(g, L, 1.38, 0.2, 'hunter');
   g.cyl(0, 1.5, 0, 0.5, 0.5, 0.045, 12, C.hunterHat);
   g.cyl(0, 1.54, 0, 0.23, 0.2, 0.26, 8, C.hunterHat);
-  g.cyl(0, 1.55, 0, 0.235, 0.235, 0.05, 8, C.silver, { top: false });
+  g.cyl(0, 1.55, 0, 0.235, 0.235, 0.05, 8, hex(L.band), { top: false });
   g.box(0.07, 1.4, 0.18, 0.05, 0.05, 0.03, C.pupil);
   g.box(-0.07, 1.4, 0.18, 0.05, 0.05, 0.03, C.pupil);
   return g;
@@ -63,15 +121,15 @@ export function hunterBody() {
 /**
  * Limbs, drawn apart from the body so they can swing as the heir walks.
  * Each hangs from its pivot (shoulder or hip) at the origin.
- * @param {'witch'|'hunter'} f @param {'arm'|'leg'} part
+ * @param {'witch'|'hunter'} f @param {'arm'|'leg'} part @param {number} [look]
  */
-export function limb(f, part) {
+export function limb(f, part, look = 0) {
   const g = new Geo();
   g.seed = f === 'witch' ? 13 : 23;
   if (part === 'arm') {
     const col = f === 'witch' ? C.witchRobe2 : C.hunterCoat;
     g.box(0, -0.21, 0, f === 'witch' ? 0.12 : 0.13, 0.42, f === 'witch' ? 0.14 : 0.15, col);
-    g.ball(0, -0.44, 0.01, 0.065, C.skin, { detail: 0 });
+    g.ball(0, -0.44, 0.01, 0.065, hex(lookOf(f, look).skin), { detail: 0 });
   } else if (f === 'hunter') {
     g.box(0, -0.25, 0, 0.17, 0.5, 0.2, C.boots);
     g.box(0, -0.46, 0.04, 0.18, 0.08, 0.27, shade(C.boots, 0.8));

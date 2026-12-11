@@ -13,7 +13,7 @@ const OLD_KEY = 'local.v1';
 const saveKey = (player) => `${OLD_KEY}.${playerKey(player)}`;
 
 export class LocalTransport {
-  /** @param {{name:string, given:string, faction:'witch'|'hunter'}|null} founding @param {string} player */
+  /** @param {{name:string, given:string, faction:'witch'|'hunter', look?:number}|null} founding @param {string} player */
   constructor(founding, player) {
     this.mode = 'local';
     this.key = saveKey(player);
@@ -63,7 +63,7 @@ export class LocalTransport {
   /** Which House a save holds, for the character list: {name, given, faction} or null. */
   static info(player) {
     const s = store.get(saveKey(player));
-    return s?.house ? { name: s.house.name, given: s.house.given, faction: s.house.faction, level: s.heir?.level } : null;
+    return s?.house ? { name: s.house.name, given: s.house.given, faction: s.house.faction, look: s.house.look, level: s.heir?.level } : null;
   }
   static wipe(player) { store.del(saveKey(player)); }
   /** Is there a House from before names that nobody has claimed? */
@@ -98,7 +98,7 @@ export class LocalTransport {
   onMessage(cb) {
     this.cb = cb;
     const sim = this.sim;
-    cb({ t: S.WELCOME, you: this.p.id, seed: sim.opts.seed, house: { id: this.house.id, faction: this.house.faction, name: this.house.name, given: this.house.given }, mode: 'local' });
+    cb({ t: S.WELCOME, you: this.p.id, seed: sim.opts.seed, house: { id: this.house.id, faction: this.house.faction, name: this.house.name, given: this.house.given, look: this.house.look }, mode: 'local' });
     cb(townData(sim));
   }
 

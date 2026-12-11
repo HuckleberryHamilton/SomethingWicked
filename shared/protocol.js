@@ -80,7 +80,7 @@ export function buildSnapshot(sim, p, session, events) {
       ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '']);
       if (!session.known.has(e.id)) {
         session.known.add(e.id);
-        meta[e.id] = { n: e.name, h: e.house.name, f: e.faction, bot: e.bot };
+        meta[e.id] = { n: e.name, h: e.house.name, f: e.faction, bot: e.bot, lk: e.house.look ?? 0 };
       }
     } else if (e.t === 'm') {
       ents.push([e.id, 'm', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.type, e.ally ? e.ally.faction : '']);
@@ -158,7 +158,7 @@ export function invData(sim, p) {
     ways: h.ways || [],
     loadout: h.loadout,
     house: {
-      id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, renown: Math.floor(h.renown),
+      id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, look: h.look ?? 0, renown: Math.floor(h.renown),
       perks: h.perks, home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge, grudgeName: h.grudge != null ? sim.houses.get(h.grudge)?.name ?? null : null,
     },
   };
