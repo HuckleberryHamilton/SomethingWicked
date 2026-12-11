@@ -24,21 +24,20 @@ Everything the box needs is in this folder (`LINUXSERV/`). The Windows equivalen
 ### 1. You do these first
 
 1. **Pick the address players will type.** A domain costs about $10-15 a year at
-   any registrar, and a free subdomain from a dynamic-DNS service works too since
-   the IP is static. Example: `play.yourdomain.com`.
+   any registrar, and a free DuckDNS name (`yourgame.duckdns.org`) works too: see
+   [docs/HOSTING-DUCKDNS.md](../docs/HOSTING-DUCKDNS.md), which also keeps the name
+   updated by itself. Example: `play.yourdomain.com`.
 2. **Decide which branch the box follows.** `main` means every push to main goes
    live within about a minute (if it passes the tests). If you would rather choose
    the moment, make a branch called `live` and merge into it when you want to ship.
-3. **Merge the self-host PR**, or have the buddy use `--branch self-host-kit`
-   until you do.
-4. Decide `MAX_PLAYERS` and `BOTS` (defaults: 50 and 20). They are in
+3. Decide `MAX_PLAYERS` and `BOTS` (defaults: 50 and 20). They are in
    `/etc/somethingwicked/wicked.env` on the box and can be changed any time.
 
 ### 2. Give your buddy this package
 
 - [ ] The repo address: `https://github.com/HuckleberryHamilton/SomethingWicked` (public, so no keys or logins are needed).
 - [ ] The domain name from step 1, and a way to add its DNS record (or you add it yourself once he gives you the box's public IP).
-- [ ] The branch name (`main`, `live`, or `self-host-kit` before the merge).
+- [ ] The branch name (`main` or `live`).
 - [ ] Either `LINUXSERV/helper/index.html` (open it in a browser: it builds the AI prompt and has the checklist), or just this file.
 - [ ] Confirmation that the box is **Debian or Ubuntu**, has about **1 GB RAM free**, and sits behind the static IP.
 - [ ] An agreement about what the box is for: it will run a public web service, so it should not also hold anything private.
@@ -56,7 +55,7 @@ Do these in order. Each has a check, so nobody has to guess.
    (`hostname -I`). Also make that LAN address fixed ("DHCP reservation") so it never changes.
 5. **Run the installer.**
    `cd ~/SomethingWicked && sudo bash LINUXSERV/setup.sh --domain play.yourdomain.com`
-   Add `--branch live` or `--branch self-host-kit` if needed. It installs Node, a service
+   Add `--branch live` if needed. It installs Node, a service
    user, the game, the services, and Caddy, then checks the game answers.
 6. **Check it locally.** `curl -s http://127.0.0.1:8080/healthz` prints JSON with `"ok":true`.
 7. **Check it from outside.** On a phone **using mobile data (Wi-Fi off)** open
@@ -76,16 +75,25 @@ When all eleven pass, the box is done. Ask him to paste you the output of
 
 ## Day to day
 
-**Shipping an update:** push to the branch. Within about a minute the box
-fetches it, runs the tests, builds, restarts the game (players get a "valley is
-restarting" notice and reconnect by themselves; their heirs linger 12 seconds), and
-checks the new version answers. Open pages then show **"A new version of the game is
-ready. Reload"**. If the tests fail or the new server will not start, the box puts the
-last good version back and keeps running; look at `status.sh` for the line that says
-ATTENTION. It will not retry the same broken commit; push a fix and it deploys.
+**Shipping an update:** push to the branch. Within about a minute the box fetches it,
+builds and tests it in a separate copy while the game keeps running, checks it can read
+the saves, and puts it live:
 
-**Tell people:** a push is a restart, so avoid it mid Raid Night. A message like "update
-in 5 min, close and reopen after" is still polite; the banner does the rest.
+- a change only to what the browser loads (`client/`, `web/`) goes live **without a
+  restart**; open pages show **"A new version of the game is ready. Reload"**;
+- a change to `server/` or `shared/` **restarts the game for a second or two**: players
+  get a "valley is restarting" notice and reconnect by themselves. Houses, heirs, the
+  season, shrine owners, bastion damage and a Raid Night in progress all carry over.
+
+If the build or tests fail, the live game is never touched; if the new server will not
+start, the box puts the last good version back. Either way `status.sh` says ATTENTION.
+It will not retry the same broken commit; push a fix and it deploys. What survives and
+what needs a full reset is spelled out in [docs/HOSTING-DUCKDNS.md](../docs/HOSTING-DUCKDNS.md#how-updates-go-live).
+
+**Full reset (new valley):** only when a push bumps `SAVE_FORMAT`. The box holds that
+update back and keeps the old version running until you run
+`sudo bash /opt/somethingwicked/LINUXSERV/reset-valley.sh --yes`, which moves the old saves
+aside (nothing is deleted) and starts the new version on empty saves.
 
 **Is it healthy?** `sudo bash /opt/somethingwicked/LINUXSERV/status.sh`
 

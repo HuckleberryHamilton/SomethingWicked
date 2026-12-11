@@ -3,7 +3,7 @@
 // interest-managed snapshots, reconnect/linger, bot backfill and saving.
 import { Sim } from '../shared/sim/sim.js';
 import { addBot } from '../shared/sim/bots.js';
-import { DT, SNAPSHOT_EVERY, FACTIONS } from '../shared/constants.js';
+import { DT, SNAPSHOT_EVERY, FACTIONS, WORLD_GEN } from '../shared/constants.js';
 import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
 import { Accounts, Tries, passProblem } from './auth.js';
 import { buildSnapshot, newSession, townData, answerQuery, PROTOCOL, S } from '../shared/protocol.js';
@@ -43,6 +43,10 @@ export class Shard {
       sim.season.nextRaid = sim.time + Math.max(30, saved.nextRaidIn ?? sim.seasonCfg.firstRaid);
       sim.lastSeason = this.store.getMeta('lastSeason');
     }
+    // shrines, bastions and a Raid Night in progress carry over a restart
+    // (an update), as long as it is the same season in the same valley
+    const world = saved ? this.store.getMeta('world') : null;
+    if (world && world.season === sim.season.n && world.wg === WORLD_GEN && world.seed === o.seed) restoreWorld(sim, world);
     sim.memorial = this.store.recentMemorial(200);
     /** @type {Set<any>} */ this.sessions = new Set();
     this.stats = { ticks: 0, slowTicks: 0, lastTickMs: 0, maxTickMs: 0, errors: 0, msgErrors: 0, lastTickAt: Date.now() };
@@ -431,6 +435,54 @@ export class Shard {
     }
     const s = sim.season;
     this.store.setMeta('season', { n: s.n, elapsed: sim.time - s.start, score: s.score, nextRaidIn: s.nextRaid - sim.time });
+    this.store.setMeta('world', worldState(sim));
     if (sim.lastSeason) this.store.setMeta('lastSeason', sim.lastSeason);
+  }
+
+  /**
+   * Shutting down for a restart (usually an update): tell everyone, then close
+   * each socket with 1012 "service restart" so clients come straight back
+   * instead of backing off. Closing saves each player's House on the way out.
+   */
+  closeForRestart(msg) {
+    this.notice(msg);
+    for (const s of [...this.sessions]) s.conn.close(1012);
+  }
+}
+
+/** The parts of the valley that are not in any House: who holds the shrines, bastion damage, Raid Night. */
+export function worldState(sim) {
+  const s = sim.season;
+  return {
+    wg: WORLD_GEN,
+    seed: sim.opts.seed,
+    season: s.n,
+    shrines: sim.shrines.map((sh) => ({ id: sh.id, prog: Math.round(sh.prog * 100) / 100, owner: sh.owner })),
+    bastions: sim.bastions.map((b) => ({ id: b.id, hp: Math.round(b.hp), ruined: !!b.ruined })),
+    raid: s.raid ? { left: Math.max(0, s.raidEnd - sim.time) } : null,
+  };
+}
+
+/** Put saved world state back. Unknown or malformed entries are skipped, never trusted. */
+export function restoreWorld(sim, w) {
+  const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
+  for (const r of Array.isArray(w.shrines) ? w.shrines : []) {
+    const sh = sim.shrines.find((x) => x.id === r?.id);
+    if (!sh) continue;
+    const prog = num(r.prog, -100, 100);
+    if (prog != null) sh.prog = prog;
+    sh.owner = FACTIONS.includes(r.owner) ? r.owner : null;
+  }
+  for (const r of Array.isArray(w.bastions) ? w.bastions : []) {
+    const b = sim.bastions.find((x) => x.id === r?.id);
+    if (!b) continue;
+    const hp = num(r.hp, 0, b.maxHp);
+    if (hp != null) b.hp = hp;
+    b.ruined = !!r.ruined;
+  }
+  const left = num(w.raid?.left, 0, sim.seasonCfg.raidLength);
+  if (left) {
+    sim.season.raid = true;
+    sim.season.raidEnd = sim.time + left;
   }
 }

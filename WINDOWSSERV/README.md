@@ -84,10 +84,11 @@ From the app folder, `C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd <word>` (add
 | `backup` | Make a backup right now. |
 | `restart` | Save and restart the game (takes a few seconds). |
 | `pause` / `resume` | Stop the game and turn auto-update off (and back on). |
+| `reset` | Start a brand-new valley (asks you to type RESET). The old saves are moved aside, not deleted. Only needed for an update that changes the save format. |
 | `logs` | Watch the game log live. |
 | `uninstall` | Remove the tasks and firewall rules. Saves are left alone. |
 
-**Shipping an update:** push to the branch. Within about a minute the PC fetches it, builds it, runs the tests, restarts the game (players are told, reconnect by themselves, and see a "new version ready, Reload" banner), and checks it answers. If the tests fail or the new version will not start, it puts the last good version back and `wicked status` says ATTENTION. It will not retry the same broken commit; push a fix.
+**Shipping an update:** push to the branch. Within about a minute the PC fetches it, builds and tests it in a separate copy while the game keeps running, and puts it live. A change only to what the browser loads (`client`, `web`) goes live without a restart; a change to `server` or `shared` restarts the game for a second or two (players are told, reconnect by themselves, and keep their Houses, heirs, the season, shrines and a Raid Night in progress). Open pages then show a "new version ready, Reload" banner. If the tests fail the live game is never touched; if the new version will not start, it puts the last good version back. `wicked status` says ATTENTION either way. It will not retry the same broken commit; push a fix. An update that bumps `SAVE_FORMAT` is held back until you run `wicked reset`. Details, and the free DuckDNS address option: [docs/HOSTING-DUCKDNS.md](../docs/HOSTING-DUCKDNS.md).
 
 **Change settings:** `notepad C:\SomethingWicked\wicked.env`, then `wicked restart`.
 

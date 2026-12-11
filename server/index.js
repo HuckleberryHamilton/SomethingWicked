@@ -12,9 +12,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attachWs } from './ws.js';
-import { openStore } from './store.js';
+import { openStore, checkSaveFormat } from './store.js';
 import { Shard } from './shard.js';
-import { VERSION } from '../shared/constants.js';
+import { VERSION, SAVE_FORMAT } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -74,6 +74,14 @@ function currentBuild() {
 }
 
 const store = await openStore(cfg.data);
+// Never run on saves this version cannot read. Exiting here (before anything
+// is written) makes an automatic deploy fail its health check and roll back.
+const saveProblem = checkSaveFormat(store, SAVE_FORMAT);
+if (saveProblem) {
+  log('error', 'save_format', { msg: 'Refusing to start: ' + saveProblem, data: cfg.data });
+  store.close();
+  process.exit(3);
+}
 const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers });
 
 const server = http.createServer((req, res) => {
@@ -123,8 +131,8 @@ function shutdown(sig) {
   stopping = true;
   log('info', 'shutdown', { sig });
   shard.stop();
+  try { shard.closeForRestart('The valley is restarting for an update. Hold on: you will reconnect by yourself.'); } catch (e) { log('error', 'close_failed', { err: String(e) }); }
   try { shard.saveAll(); } catch (e) { log('error', 'final_save_failed', { err: String(e) }); }
-  shard.notice('The valley is restarting for an update. Hold on: you will reconnect by yourself.');
   store.close();
   server.close();
   // open sockets would keep server.close() waiting; give the notice a moment to flush, then go

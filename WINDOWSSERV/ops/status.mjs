@@ -27,6 +27,8 @@ const last = readText(path.join(L.state, 'update.log')).split('\n').pop();
 if (last) row('last update', last);
 const bad = readText(path.join(L.state, 'bad-commit'));
 if (bad) row('ATTENTION', `commit ${bad.slice(0, 7)} failed to deploy and was rolled back. See ${path.join(L.state, 'test.log')} and build.log`);
+const held = readText(path.join(L.state, 'held-commit'));
+if (held) row('ATTENTION', `commit ${held.slice(0, 7)} changes the save format, so it was not deployed and the old version keeps running. When you are ready for a new valley: wicked reset`);
 if (conf.WICKED_DOMAIN) {
   let code = 'no answer';
   try { code = (await fetch(`https://${conf.WICKED_DOMAIN}/healthz`, { signal: AbortSignal.timeout(6000) })).status; } catch { /* unreachable */ }

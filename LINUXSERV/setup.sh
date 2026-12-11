@@ -4,6 +4,7 @@
 #
 #   sudo ./LINUXSERV/setup.sh --domain play.example.com
 #   sudo ./LINUXSERV/setup.sh --domain play.example.com --no-caddy     # behind a Cloudflare Tunnel
+#   sudo ./LINUXSERV/setup.sh --domain yourgame.duckdns.org            # free DuckDNS name (also keeps it updated)
 #
 # Options:
 #   --domain NAME   the address players will type (required)
@@ -25,7 +26,7 @@ while [ $# -gt 0 ]; do
     --repo) REPO="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
     --no-caddy) CADDY=0; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -44,6 +45,10 @@ if [ -z "$REPO" ]; then
   REPO="$(git -c safe.directory="$HERE" -C "$HERE" remote get-url origin 2>/dev/null || true)"
   [ -n "$REPO" ] || die "Could not tell which repo to deploy. Add --repo https://github.com/OWNER/SomethingWicked"
 fi
+
+# a free DuckDNS name: the box keeps it pointing here (needs the token in the settings file)
+DUCK=""
+case "$DOMAIN" in *.duckdns.org) DUCK="${DOMAIN%.duckdns.org}"; DUCK="${DUCK##*.}" ;; esac
 
 # the service user has no SSH keys: turn git@github.com:owner/repo into the https address
 REPO="${REPO/#git@github.com:/https://github.com/}"
@@ -92,7 +97,7 @@ step "Settings file $CONF"
 if [ -f "$CONF" ]; then
   echo "already there: leaving it alone"
 else
-  sed -e "s|@DOMAIN@|$DOMAIN|g" -e "s|@REPO@|$REPO|g" -e "s|@BRANCH@|$BRANCH|g" "$APP_DIR/LINUXSERV/wicked.env.example" > "$CONF"
+  sed -e "s|@DOMAIN@|$DOMAIN|g" -e "s|@REPO@|$REPO|g" -e "s|@BRANCH@|$BRANCH|g" -e "s|@DUCKDNS_DOMAIN@|$DUCK|g" "$APP_DIR/LINUXSERV/wicked.env.example" > "$CONF"
   chown root:wicked "$CONF"; chmod 640 "$CONF"
   echo "written (edit it later with: sudo nano $CONF)"
 fi
@@ -106,6 +111,15 @@ install -m 644 "$APP_DIR"/LINUXSERV/systemd/* /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now wicked.service wicked-update.timer wicked-backup.timer >/dev/null
 systemctl restart wicked.service
+if [ -n "$DUCK" ]; then
+  systemctl enable --now wicked-duckdns.timer >/dev/null
+  if grep -q '^DUCKDNS_TOKEN=your-' "$CONF" || ! grep -q '^DUCKDNS_TOKEN=' "$CONF"; then
+    echo "DuckDNS updater is on, waiting for your token (see the end of this output)."
+  else
+    systemctl start wicked-duckdns.service || true
+    echo "DuckDNS: $(journalctl -u wicked-duckdns -n 1 --no-pager -o cat 2>/dev/null)"
+  fi
+fi
 
 if [ "$CADDY" = 1 ]; then
   step "Caddy (the web front: HTTPS certificates and the public port)"
@@ -159,3 +173,12 @@ Still needed from a human (setup cannot do these for you):
   2. The router must forward ports 80 and 443 to this machine (not needed with a tunnel).
   3. Test from a phone on mobile data, not Wi-Fi: open https://$DOMAIN
 DONE
+if [ -n "$DUCK" ]; then
+  cat <<DUCKDONE
+
+DuckDNS: if $CONF still says DUCKDNS_TOKEN=your-duckdns-token-here,
+  open it (sudo nano $CONF), paste the token from duckdns.org in its place, save, then
+  sudo systemctl start wicked-duckdns.service && sudo journalctl -u wicked-duckdns -n 3
+  It should say "$DOMAIN is up to date". After that it keeps itself updated every 5 minutes.
+DUCKDONE
+fi

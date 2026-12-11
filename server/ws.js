@@ -82,15 +82,18 @@ export class WsConn extends EventEmitter {
     const p = Buffer.alloc(2);
     p.writeUInt16BE(code);
     try { this.frame(0x8, p); } catch { /* ignore */ }
+    // end() lets the close frame (and anything sent just before it) reach the
+    // client; the socket is torn down a moment later if the client never answers
     this.sock.end();
-    this.finish();
+    this.finish(true);
   }
 
-  finish() {
+  finish(graceful = false) {
     if (!this.open) return;
     this.open = false;
     this.emit('close');
-    this.sock.destroy();
+    if (graceful) setTimeout(() => this.sock.destroy(), 1000).unref();
+    else this.sock.destroy();
   }
 }
 

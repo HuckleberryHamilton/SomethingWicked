@@ -11,7 +11,7 @@ import { Input } from './input.js';
 import { Radial } from './ui/radial.js';
 import { LocalTransport } from './net/local.js';
 import { SocketTransport } from './net/socket.js';
-import { watchForUpdate } from './net/update.js';
+import { watchForUpdate, reloadForUpdate } from './net/update.js';
 import { cleanPlayer, slotName, SLOTS } from '../shared/player.js';
 import { buildWorld } from '../shared/world.js';
 import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
@@ -34,6 +34,10 @@ class App {
     this.hud = null;
     this.faction = 'witch';
     this.you = null;
+    /** update watcher (server mode only); has check() to look right away */
+    this.updates = null;
+    /** set when the server said it was restarting, until we are back in */
+    this.restarted = false;
     this.reqId = 1;
     this.pending = new Map();
     this.lastSend = 0;
@@ -58,7 +62,7 @@ class App {
     const params = new URLSearchParams(location.search);
     let url = params.get('server');
     if (!url && !params.has('offline')) url = await probeServer();
-    if (url) watchForUpdate(serverBuild);
+    if (url) this.updates = watchForUpdate(serverBuild);
     this.wireButtons();
     registerSW();
     const boot = (show) => $('boot').classList.toggle('gone', !show);
@@ -197,6 +201,10 @@ class App {
       case 'reply': { const r = this.pending.get(m.id); if (r) { this.pending.delete(m.id); r(m.res); } break; }
       case 'net':
         if (m.status === 'replaced') this.sheets.replaced();
+        else if (m.status === 'outdated') {
+          const msg = reloadForUpdate() ? 'The game was updated. Reloading…' : 'The game was updated. Reload to keep playing.';
+          if (this.hud) this.hud.toast(msg, 'warn'); else $('boot-msg').textContent = msg;
+        } else if (m.status === 'restarting') { this.restarted = true; this.hud?.toast('The valley is updating. Back in a moment…', 'warn'); }
         else this.hud?.toast(m.status === 'reconnecting' ? 'Connection lost. Reconnecting… your heir lingers a few seconds.' : 'Connected', 'warn');
         break;
       case 'auth':
@@ -236,6 +244,8 @@ class App {
   }
 
   onWelcome(m) {
+    // back after the server restarted: if that was an update, offer the reload now
+    if (this.restarted) { this.restarted = false; this.updates?.check(); }
     this.you = m.you;
     this.houseId = m.house.id;
     this.faction = m.house.faction;

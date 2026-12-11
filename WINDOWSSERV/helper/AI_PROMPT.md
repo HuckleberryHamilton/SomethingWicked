@@ -28,7 +28,7 @@ CHECKLIST
 1. Get the code: git clone <REPO URL> $HOME\SomethingWicked (or git pull if it is already there). If the branch is not main, git checkout it.
 2. Try it first: run WINDOWSSERV\Test-Local.cmd, confirm the game loads in the browser, then stop it with Ctrl+C. Do not continue until this works.
 3. Read WINDOWSSERV\setup.ps1 and WINDOWSSERV\README.md. Give me a five-line summary of what the installer will change on this PC.
-4. HUMAN STEP, DNS (skip for Wi-Fi-only): the A record for <DOMAIN> must point to <STATIC IP>. Check: Resolve-DnsName <DOMAIN> -Type A . If it does not match yet, tell me and wait.
+4. HUMAN STEP, DNS (skip for Wi-Fi-only): the A record for <DOMAIN> must point to <STATIC IP>. Check: Resolve-DnsName <DOMAIN> -Type A . If it does not match yet, tell me and wait. For a free name ending in .duckdns.org there is no registrar: on duckdns.org, the IP next to the name must be this network's. After the installer, I paste my DuckDNS token into C:\SomethingWicked\wicked.env myself (never show it to you or put it in this chat), then run: node C:\SomethingWicked\app\tools\duckdns.js --env C:\SomethingWicked\wicked.env (expect "up to date").
 5. HUMAN STEP, router (skip for Wi-Fi-only or a tunnel): give this PC a fixed LAN address, then forward TCP 80 and 443 to it. Find the PC's address with ipconfig and give it to me. Remind me never to forward 3389.
 6. Run the installer from an Administrator PowerShell: powershell -ExecutionPolicy Bypass -File .\WINDOWSSERV\setup.ps1 -Domain <DOMAIN> -Branch <BRANCH> -KeepAwake   (add -NoCaddy for a tunnel; leave out -Domain for Wi-Fi only)
 7. Check the game answers here: Invoke-RestMethod http://127.0.0.1:8080/healthz   (expect ok = True).

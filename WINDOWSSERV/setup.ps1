@@ -12,6 +12,10 @@
   powershell -ExecutionPolicy Bypass -File .\WINDOWSSERV\setup.ps1 -Domain play.example.com
 
  .EXAMPLE
+  # Public, with a free DuckDNS name (also keeps the name pointing at this network):
+  powershell -ExecutionPolicy Bypass -File .\WINDOWSSERV\setup.ps1 -Domain yourgame.duckdns.org
+
+ .EXAMPLE
   # Public behind a Cloudflare Tunnel (no router changes):
   powershell -ExecutionPolicy Bypass -File .\WINDOWSSERV\setup.ps1 -Domain play.example.com -NoCaddy
 
@@ -67,6 +71,9 @@ $App = Join-Path $Root 'app'
 $Conf = Join-Path $Root 'wicked.env'
 $Public = [bool]$Domain
 $UseCaddy = $Public -and (-not $NoCaddy)
+# a free DuckDNS name: the PC keeps it pointing here (needs the token in wicked.env)
+$Duck = ''
+if ($Domain -match '^(?:.+\.)?([a-z0-9-]+)\.duckdns\.org$') { $Duck = $Matches[1] }
 
 Step 'Tools (Git and Node.js 22.13 or newer)'
 if (-not (Have 'git')) { Winget-Install 'Git.Git' }
@@ -98,7 +105,7 @@ if (Test-Path $Conf) {
   # behind Caddy or a tunnel, the proxy knows each player's real address
   $trustProxy = if ($UseCaddy -or $NoCaddy) { '1' } else { '0' }
   $t = Get-Content -Raw (Join-Path $App 'WINDOWSSERV\wicked.env.example')
-  $t = $t.Replace('@DOMAIN@', $Domain).Replace('@REPO@', $Repo).Replace('@BRANCH@', $Branch).Replace('@HOST@', $hostIp).Replace('@ROOT@', $Root).Replace('@ORIGINS@', $origins).Replace('@TRUST_PROXY@', $trustProxy)
+  $t = $t.Replace('@DOMAIN@', $Domain).Replace('@REPO@', $Repo).Replace('@BRANCH@', $Branch).Replace('@HOST@', $hostIp).Replace('@ROOT@', $Root).Replace('@ORIGINS@', $origins).Replace('@TRUST_PROXY@', $trustProxy).Replace('@DUCKDNS_DOMAIN@', $Duck)
   [IO.File]::WriteAllText($Conf, $t, (New-Object Text.UTF8Encoding $false))
   Write-Host "written (edit it with Notepad, then run: wicked restart)"
 }
@@ -127,6 +134,14 @@ Register-ScheduledTask -TaskName 'SomethingWicked-Update' -Principal $principal 
   -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Days 3650)) -Force | Out-Null
 Register-ScheduledTask -TaskName 'SomethingWicked-Backup' -Principal $principal -Settings $short `
   -Action (New-Wrapped (Join-Path $App 'WINDOWSSERV\ops\backup.mjs') '') -Trigger (New-ScheduledTaskTrigger -Daily -At '4:15AM') -Force | Out-Null
+
+if ($Duck) {
+  # every 5 minutes; does nothing until a real token is in wicked.env
+  $duckAction = New-ScheduledTaskAction -Execute $Node -WorkingDirectory $App -Argument "`"$(Join-Path $App 'tools\duckdns.js')`" --env `"$Conf`""
+  Register-ScheduledTask -TaskName 'SomethingWicked-DuckDNS' -Principal $principal -Settings $short -Action $duckAction `
+    -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)) -Force | Out-Null
+  Write-Host 'DuckDNS updater task added (every 5 minutes).'
+}
 
 if ($UseCaddy) {
   Step 'Caddy (the web front: HTTPS certificates and the public ports)'
@@ -183,4 +198,9 @@ if ($Public) {
   Write-Host "  1. The DNS name $Domain must point at this network's public IP."
   if ($UseCaddy) { Write-Host '  2. The router must forward TCP ports 80 and 443 to this PC (give it a fixed LAN address first).' } else { Write-Host '  2. Create the Cloudflare Tunnel and point it at http://localhost:8080 (see README).' }
   Write-Host "  3. Test from a phone on mobile data, not Wi-Fi: open https://$Domain"
+}
+if ($Duck) {
+  Write-Host ''
+  Write-Host "DuckDNS: open $Conf in Notepad and replace your-duckdns-token-here with the token from duckdns.org."
+  Write-Host "  Check it with: node `"$(Join-Path $App 'tools\duckdns.js')`" --env `"$Conf`"   (it should say $Domain is up to date)"
 }

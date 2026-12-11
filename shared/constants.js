@@ -5,6 +5,14 @@
 export const VERSION = '0.3.0';
 /** Layout generation of the valley. Saved positions from another generation are dropped. */
 export const WORLD_GEN = 4;
+/**
+ * Shape of what the server saves (Houses, heirs, season and world state).
+ * Bump it only for a change the loading code cannot read from older saves.
+ * A server finding saves of another format refuses to start, so an automatic
+ * deploy rolls back instead of breaking them; a full reset is then a choice
+ * made on purpose (LINUXSERV/reset-valley.sh, or "wicked reset" on Windows).
+ */
+export const SAVE_FORMAT = 1;
 
 export const TICK_HZ = 20;
 export const DT = 1 / TICK_HZ;

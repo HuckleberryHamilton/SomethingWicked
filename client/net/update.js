@@ -6,10 +6,12 @@
 /**
  * @param {string|null|undefined} initial build id the server reported when this page loaded
  * @param {number} [every] poll interval in ms
- * @returns {() => void} stop function
+ * @returns {(() => void) & {check: () => void}} stop function, with check() to look right away
  */
 export function watchForUpdate(initial, every = 30000) {
-  if (!initial || initial === 'dev' || initial === 'unknown') return () => {};
+  const off = () => {};
+  off.check = () => {};
+  if (!initial || initial === 'dev' || initial === 'unknown') return off;
   let shown = false;
   const check = async () => {
     if (shown || document.hidden) return;
@@ -23,10 +25,32 @@ export function watchForUpdate(initial, every = 30000) {
   const timer = setInterval(check, every);
   const onVisible = () => { if (!document.hidden) check(); };
   document.addEventListener('visibilitychange', onVisible);
-  return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  const stop = () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  // call after a reconnect: an update usually restarts the server, so ask now
+  stop.check = check;
+  return stop;
+}
+
+const RELOAD_KEY = 'wh.autoReloadAt';
+
+/**
+ * The server now runs a newer game than this page (its protocol changed).
+ * Reload by ourselves, since nothing works until we do; the House lives on
+ * the server, so nothing is lost. Only once a minute, in case the reload
+ * still finds the old page (a stale cache): then ask instead of looping.
+ * @returns {boolean} true when a reload is under way
+ */
+export function reloadForUpdate() {
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0; } catch { /* storage blocked */ }
+  if (Date.now() - last < 60000) { showBanner(); return false; }
+  try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())); } catch { /* storage blocked */ }
+  setTimeout(() => location.reload(), 1500);
+  return true;
 }
 
 function showBanner() {
+  if (document.getElementById('update-banner')) return;
   const el = document.createElement('div');
   el.id = 'update-banner';
   el.setAttribute('role', 'alert');

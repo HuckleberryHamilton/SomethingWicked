@@ -10,6 +10,7 @@ import { layout, loadEnvFile, sleep } from './common.mjs';
 const L = layout();
 for (const d of [L.state, L.data, L.backups, L.logs]) fs.mkdirSync(d, { recursive: true });
 const conf = loadEnvFile(L.conf);
+delete conf.DUCKDNS_TOKEN; // the game has no use for the DuckDNS password
 const stopFile = path.join(L.state, 'stop.request');
 const haltFile = path.join(L.state, 'halt');
 const logFile = path.join(L.logs, 'server.log');

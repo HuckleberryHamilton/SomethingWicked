@@ -5,6 +5,32 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/**
+ * Can a server that writes format `want` use saves stamped `have`? Saves from
+ * before the format was tracked (no stamp) are format 1; an empty store can
+ * take any format.
+ * @param {number|null} have @param {boolean} empty @param {number} want
+ * @returns {string|null} why not, or null when all is well
+ */
+export function saveFormatProblem(have, empty, want) {
+  const h = have ?? (empty ? want : 1);
+  if (h === want) return null;
+  if (h > want) return `these saves are format ${h}, from a newer version of the game than this one (format ${want})`;
+  return `these saves are format ${h} and this version needs format ${want}: run a full reset (LINUXSERV/reset-valley.sh, or "wicked reset" on Windows) or add a migration`;
+}
+
+/**
+ * Check an open store before the server uses it, and stamp the format on
+ * saves that do not carry one yet.
+ * @returns {string|null} why the server must not start, or null
+ */
+export function checkSaveFormat(store, want) {
+  const have = store.getMeta('saveFormat');
+  const problem = saveFormatProblem(have, store.isEmpty(), want);
+  if (!problem && have !== want) store.setMeta('saveFormat', want);
+  return problem;
+}
+
 export async function openStore(dir) {
   fs.mkdirSync(dir, { recursive: true });
   try {
@@ -41,6 +67,7 @@ class SqliteStore {
   }
   appendMemorial(rec) { this.q.mem.run(rec.season, rec.houseId, rec.faction, JSON.stringify(rec), Date.now()); }
   recentMemorial(n = 120) { return this.q.recent.all(n).map((r) => JSON.parse(r.data)).reverse(); }
+  isEmpty() { return !this.db.prepare('SELECT 1 FROM houses LIMIT 1').get() && !this.db.prepare('SELECT 1 FROM meta LIMIT 1').get(); }
   getMeta(k) { const r = this.q.getMeta.get(k); return r ? JSON.parse(r.v) : null; }
   setMeta(k, v) { this.q.setMeta.run(k, JSON.stringify(v)); }
   close() { try { this.db.close(); } catch { /* ignore */ } }
@@ -74,6 +101,7 @@ class JsonStore {
     if (!fs.existsSync(this.memFile)) return [];
     return fs.readFileSync(this.memFile, 'utf8').trim().split('\n').filter(Boolean).slice(-n).map((l) => JSON.parse(l));
   }
+  isEmpty() { return !Object.keys(this.houses).length && !Object.keys(this.meta).length; }
   getMeta(k) { return this.meta[k] ?? null; }
   setMeta(k, v) { this.meta[k] = v; this.write(this.metaFile, JSON.stringify(this.meta)); }
   close() {}
