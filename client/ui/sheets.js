@@ -720,6 +720,7 @@ export class Sheets {
       }
       case 'set': this.app.setSetting(b.dataset.k, b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : isNaN(+(/** @type {string} */ (b.dataset.v))) ? b.dataset.v : +(/** @type {string} */ (b.dataset.v))); this.settings(); break;
       case 'ptab': this.settings(b.dataset.k); break;
+      case 'unmute': if (b.dataset.k) this.app.chat?.unmute(b.dataset.k); this.settings(); break;
       case 'slot': this.app.switchSlot(+(/** @type {string} */ (b.dataset.k))); break;
       case 'exit': this.app.switchPlayer(); break;
       case 'install': this.installHelp(); break;
@@ -867,6 +868,11 @@ export class Sheets {
     if (this.modalOpen !== 'pause') this.app.setPaused(true);
     const seg = (k, opts) => `<div class="seg">${opts.map(([v, n]) => `<button class="${String(s[k]) === String(v) ? 'on' : ''}" data-m="set" data-k="${k}" data-v="${v}">${n}</button>`).join('')}</div>`;
     const row = (label, hint, ctl) => `<div class="toggle"><span>${label}${hint ? `<small>${hint}</small>` : ''}</span>${ctl}</div>`;
+    const mutedRows = () => {
+      const muted = this.app.chat?.mutes.list() || [];
+      if (!muted.length) return row('Muted in chat', 'Tap a name in the open chat to mute', '<span class="note">None</span>');
+      return `<div class="sec">Muted in chat</div>` + muted.map((h) => row(`House ${esc(h)}`, '', `<button class="btn ghost" data-m="unmute" data-k="${esc(h)}">Unmute</button>`)).join('');
+    };
     const onOff = (k) => seg(k, [[true, 'On'], [false, 'Off']]);
     let body = '';
     if (tab === 'game') {
@@ -898,6 +904,7 @@ export class Sheets {
         + row('Wind', '', onOff('wind'))
         + row('Names', '', onOff('names'))
         + row('Chat', '', onOff('chat'))
+        + mutedRows()
         + row('Sound', '', onOff('sound'))
         + row('Music', 'Soft plucked phrases over the ambience', onOff('music'));
     }
@@ -946,11 +953,13 @@ export class Sheets {
   ctxMenu(v, meta, sx, sy) {
     const el = $('ctx');
     const ally = v.extra === this.app.faction;
+    const muted = !!meta?.h && !!this.app.chat?.mutes.has(meta.h);
     el.innerHTML = `<h5>${esc(meta?.n || '?')}</h5><small>House ${esc(meta?.h || '?')} · level ${v.level} · ${ally ? 'kin' : 'enemy'}</small>
       ${ally ? `<button data-c="invite">Invite to party</button>` : `<button data-c="attack">Attack</button>`}
+      ${meta?.h ? `<button data-c="${muted ? 'unmute' : 'mute'}">${muted ? 'Unmute their chat' : 'Mute their chat'}</button>` : ''}
       <button data-c="close">Close</button>`;
     el.hidden = false;
-    const w = 200, h = 150;
+    const w = 200, h = 200;
     el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, sx - w / 2)) + 'px';
     el.style.top = Math.max(60, Math.min(window.innerHeight - h - 140, sy - h - 20)) + 'px';
     el.onclick = (e) => {
@@ -959,6 +968,8 @@ export class Sheets {
       const c = b.dataset.c;
       if (c === 'invite') this.app.cmd({ c: 'invite', id: v.id });
       if (c === 'attack') this.app.send({ t: 'in', tgt: v.id, act: 1 });
+      if (c === 'mute' && meta?.h) this.app.chat?.mute(meta.h);
+      if (c === 'unmute' && meta?.h) this.app.chat?.unmute(meta.h);
       el.hidden = true;
     };
   }

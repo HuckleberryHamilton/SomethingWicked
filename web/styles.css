@@ -479,6 +479,12 @@ body.hunter { --ap: #ffb052; --ap2: #b85f12; } body.witch { --ap: #9c7bff; --ap2
 #chat-btn svg { width: 17px; height: 17px; }
 #chat-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 6px var(--acc); }
 #chat-form { display: none; }
+#chat-log .who { cursor: pointer; }
+#chat-mute { display: none; }
+#chat.open #chat-mute:not([hidden]) { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink); padding: 2px 0; }
+#chat-mute span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#chat-mute button { padding: 6px 12px; border-radius: 8px; font: 800 12px var(--ui); min-height: 34px; background: rgba(255,255,255,.08); color: var(--ink); }
+#chat-mute button[data-a="mute"] { background: var(--acc); color: #1a1420; }
 #chat.open { width: calc(100% - 12px); pointer-events: auto; background: rgba(20, 15, 26, .94); border: 1px solid var(--line); border-radius: 14px; padding: 8px; z-index: 6; }
 #chat.open #chat-log { max-height: 34vh; overflow-y: auto; padding-left: 0; justify-content: flex-start; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
 #chat.open #chat-log div { animation: none; }
