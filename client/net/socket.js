@@ -6,13 +6,21 @@ import { PROTOCOL } from '../../shared/protocol.js';
 import { store } from '../store.js';
 
 export class SocketTransport {
-  /** @param {string} url @param {{name:string, given:string, faction:string}|null} founding @param {string} player @param {boolean} [fresh] start a new House under this name */
-  constructor(url, founding, player, fresh = false) {
+  /**
+   * @param {string} url @param {{name:string, given:string, faction:string}|null} founding
+   * @param {string} player the name signed in with @param {number} slot character slot
+   * @param {boolean} [fresh] start a new House in this slot @param {string} [pass] a password just typed
+   */
+  constructor(url, founding, player, slot, fresh = false, pass = '') {
     this.mode = 'server';
     this.url = url;
     this.founding = founding;
     this.player = player;
+    this.slot = slot;
     this.fresh = fresh;
+    /** a password typed for the next hello; forgotten once the server answers */
+    this.pass = pass;
+    this.create = false;
     /** @type {(m:any)=>void} */
     this.cb = () => {};
     this.ws = null;
@@ -25,7 +33,22 @@ export class SocketTransport {
   }
 
   hello() {
-    return JSON.stringify({ t: 'hello', v: PROTOCOL, player: this.player, token: store.get('token'), found: this.founding, fresh: this.fresh });
+    const auth = this.pass ? { pass: this.pass, create: this.create } : { key: store.get('key') };
+    return JSON.stringify({ t: 'hello', v: PROTOCOL, player: this.player, slot: this.slot, ...auth, token: store.get('token'), found: this.founding, fresh: this.fresh });
+  }
+
+  /** Answer the server's ask for a password. `create` gives a name its first one. */
+  signIn(pass, create = false) {
+    this.pass = pass;
+    this.create = create;
+    if (this.ws && this.ws.readyState === 1) this.ws.send(this.hello());
+  }
+
+  /** Sign this device out on the server too, then forget its key. */
+  signOut() {
+    const key = store.get('key');
+    if (key && this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ t: 'signout', key }));
+    store.del('key');
   }
 
   /** The server knows no House for this name: send the one just founded. */
@@ -46,11 +69,19 @@ export class SocketTransport {
     ws.onmessage = (e) => {
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
-      if (msg.t === 'welcome') {
+      if (msg.t === 'auth') {
+        // signed in with a password: this device stays signed in with the key
+        store.set('key', msg.key);
+        this.pass = '';
+        this.create = false;
+      } else if (msg.t === 'err' && msg.auth) {
+        this.pass = '';
+        this.create = false;
+      } else if (msg.t === 'welcome') {
         this.fresh = false;
         store.del('fresh');
-        // the name has claimed this device's old token, so it is spent
-        if (msg.token && msg.token === store.get('token')) store.del('token');
+        // the name has claimed this device's old House token (if any), so it is spent
+        store.del('token');
       }
       this.cb(msg);
     };

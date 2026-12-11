@@ -93,7 +93,7 @@ Prototype 0.1 established every system end to end. 0.2 made the valley four time
 
 ## Networking and server
 
-- **Accounts.** House tokens in localStorage are prototype auth. Add proper sign-in (passkeys or OAuth) before any public test, and bind tokens to accounts.
+- **Accounts.** Done for the test phase: a password per player name (scrypt), device keys, a keeper's reset (`tools/password.js`). Later: passkeys once the server has a fixed HTTPS address, and an email or recovery-code reset if the player base outgrows asking the keeper.
 - Binary snapshots with deltas (the protocol shapes are already array-based) to cut bandwidth by about 4x.
 - Input sequence numbers and server reconciliation to replace the soft prediction.
 - A lobby / shard directory and a way to move a House between shards.

@@ -62,12 +62,18 @@ class App {
     this.wireButtons();
     registerSW();
     const boot = (show) => $('boot').classList.toggle('gone', !show);
+    this.boot = boot;
 
     let player = cleanPlayer(store.get('player'));
+    /** a password typed on the first screen, until the server has answered it */
+    this.typedPass = '';
     if (!player) {
       boot(false);
-      player = await this.sheets.login(url ? 'server' : 'local');
+      const who = await this.sheets.login(url ? 'server' : 'local');
+      player = who.name;
+      this.typedPass = who.pass;
       store.set('player', player);
+      store.del('key');
       boot(true);
     }
     /** the name typed at login; `player` below is the save the chosen character slot files under */
@@ -87,16 +93,29 @@ class App {
 
     $('boot-msg').textContent = url ? 'Connecting to the shard…' : 'Raising the valley…';
     this.askFounding = found;
-    this.transport = url ? new SocketTransport(url, founding, player, fresh) : new LocalTransport(founding, player);
+    this.transport = url ? new SocketTransport(url, founding, this.playerName, this.slot, fresh, this.typedPass) : new LocalTransport(founding, player);
     this.transport.onMessage((m) => this.onMsg(m));
     this.loop();
   }
 
   switchPlayer() {
     this.transport?.save();
+    /** @type {any} */ (this.transport)?.signOut?.();
     store.del('player');
     store.del('slot');
-    location.reload();
+    store.del('key');
+    // give the sign-out a moment to leave before the page goes
+    setTimeout(() => location.reload(), this.transport?.mode === 'server' ? 200 : 0);
+  }
+
+  /** Change the signed-in name's password. Resolves with the server's {ok, msg}. */
+  changePassword(old, pass) {
+    const id = this.reqId++;
+    return new Promise((res) => {
+      this.pending.set(id, res);
+      this.send({ t: 'passwd', id, old, pass });
+      setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); res({ ok: false, msg: 'No answer from the server. Try again.' }); } }, 8000);
+    });
   }
 
   /** Save and play another character slot under the same name. */
@@ -180,12 +199,31 @@ class App {
         if (m.status === 'replaced') this.sheets.replaced();
         else this.hud?.toast(m.status === 'reconnecting' ? 'Connection lost. Reconnecting… your heir lingers a few seconds.' : 'Connected', 'warn');
         break;
+      case 'auth':
+        this.typedPass = '';
+        if (this.sheets.modalOpen === 'auth') this.sheets.closeModal();
+        if (!this.scene) this.boot?.(true);
+        break;
       case 'err':
-        if (m.found) this.onNeedHouse();
+        if (m.auth) this.onNeedAuth(m);
+        else if (m.found) this.onNeedHouse();
         else if (this.hud) this.hud.toast(m.msg || 'Server error', 'warn');
         else $('boot-msg').textContent = m.msg || 'Server error';
         break;
     }
+  }
+
+  /** The server wants a password (or a first one for this name). */
+  onNeedAuth(m) {
+    this.boot?.(false);
+    // a password typed on the first screen answers a plain ask at once
+    if (m.auth === 'pass' && this.typedPass) { const p = this.typedPass; this.typedPass = ''; this.boot?.(true); /** @type {any} */ (this.transport).signIn(p); return; }
+    if (m.auth !== 'new') this.typedPass = '';
+    this.sheets.password(m, this.playerName, this.typedPass, (pass, create) => {
+      this.typedPass = '';
+      this.boot?.(true);
+      /** @type {any} */ (this.transport).signIn(pass, create);
+    });
   }
 
   /** A name new to this server: found its House. */
@@ -476,7 +514,7 @@ class App {
     else if (k === 'g') this.ctxAction();
     else if (k === 'e') this.sheets.toggle('quests');
     else if (k === 'enter' || k === 't') { this.chat.toggle(true); }
-    else if (k === 'escape') { this.radial.close(); this.sheets.close(); if (!['death', 'founding', 'login', 'replaced'].includes(this.sheets.modalOpen)) this.sheets.closeModal(); }
+    else if (k === 'escape') { this.radial.close(); this.sheets.close(); if (!['death', 'founding', 'login', 'replaced', 'auth'].includes(this.sheets.modalOpen)) this.sheets.closeModal(); }
     else {
       const tabs = { b: 'bag', c: 'craft', h: 'house', p: 'party', l: 'ledger', e: 'quests' };
       if (tabs[k]) this.sheets.toggle(tabs[k]);

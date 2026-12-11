@@ -27,10 +27,10 @@ test('a shard accepts two Houses and replicates the world', { timeout: 20000 }, 
   assert.equal(info.mode, 'server');
   assert.equal((await fetch(`http://localhost:${port}/%2e%2e/package.json`)).status !== 200, true);
 
-  const join = (found) => new Promise((resolve, reject) => {
+  const join = (player, found) => new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${port}/ws`);
     const st = { ws, snaps: 0 };
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, found }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, player, pass: 'hexfire9', create: true, found }));
     ws.onerror = reject;
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
@@ -38,9 +38,9 @@ test('a shard accepts two Houses and replicates the world', { timeout: 20000 }, 
       if (m.t === 'snap') { st.snaps++; st.last = m; if (st.snaps === 3) resolve(st); }
     };
   });
-  const a = await join({ faction: 'witch', given: 'Morwen', name: 'Thorne' });
-  const b = await join({ faction: 'hunter', given: 'Aric', name: 'Vane' });
-  assert.match(a.welcome.token, /^[a-f0-9]{32}$/);
+  const a = await join('Morwen', { faction: 'witch', given: 'Morwen', name: 'Thorne' });
+  const b = await join('Aric', { faction: 'hunter', given: 'Aric', name: 'Vane' });
+  assert.equal(a.welcome.token, undefined, 'the House token, which loads a House, stays on the server');
   assert.equal(a.last.me.rel, 0);
   assert.equal(b.welcome.house.faction, 'hunter');
   assert.ok(a.last.ents.length > 0);

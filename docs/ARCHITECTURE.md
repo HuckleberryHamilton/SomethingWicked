@@ -47,7 +47,7 @@ flowchart LR
 | Snapshot rate | 10 Hz on the server (every 2nd tick), every tick offline |
 | Interest management | 42 m box around the player; enemy traps never sent to the other faction |
 | Snapshot size | about 1.2 KB average (JSON), so about 12 KB/s per client; lairs within 60 m add a few bytes |
-| Protocol version | `PROTOCOL = 5`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 3`) wake at the hearth |
+| Protocol version | `PROTOCOL = 7`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 3`) wake at the hearth |
 | Metadata | names and Houses sent once per entity per session |
 | Inventory | only when it changes (dirty flag), plus every 20th snapshot |
 | Rate limits | 60 messages/s per socket (close at 3x), 4 KB max message, 64 KB max frame |
@@ -55,7 +55,7 @@ flowchart LR
 | Client smoothing | interpolation between the last two snapshots; light prediction for your own heir online |
 | Reconnect | exponential backoff; the server keeps the heir lingering for 12 s and reattaches by House token |
 
-Sign-in is a player name (`shared/player.js`). The server maps the name to its House token (`player:<name>` in the meta table), so the same name picks up the same House on any device. There is no password: anyone who types a name plays that House. That is fine for a prototype among friends and wrong for launch (see ROADMAP). A second sign-in under a name closes the first (code 4002).
+Sign-in is a player name and its password (`server/auth.js`). The password is kept only as a scrypt hash in `auth:<name>` in the meta table. A password sign-in returns a device key (32 random bytes; only its SHA-256 is stored, ten per name, unused ones lapse after 180 days), which the client keeps in localStorage and sends on every hello, so reconnects and server restarts need no password. Changing the password signs every other device out. Wrong passwords are limited to 10 per name and 30 per address in 15 minutes; a device key still works while a name waits. A name with a House from before passwords and no `auth:` record is claimed by the first sign-in that sets one. Once signed in, the server maps the name (and character slot, `slotName`) to its House token (`player:<name>`), so the same name picks up the same House on any device; the House token itself never goes to the client. A second sign-in under a name closes the first (code 4002). `tools/password.js reset <name>` gives a forgotten name a temporary password.
 
 ## Persistence
 

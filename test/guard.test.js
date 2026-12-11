@@ -95,7 +95,7 @@ function shard() {
     loadHouse: (t) => houses.get(t) || null,
   };
   const logs = [];
-  const sh = new Shard({ store, seed: 7, bots: 0, season: {}, log: (lvl, msg, f) => logs.push({ lvl, msg, f }) });
+  const sh = new Shard({ store, seed: 7, bots: 0, season: {}, log: (lvl, msg, f) => logs.push({ lvl, msg, f }), authCost: { N: 1024, r: 8, p: 1 } });
   const conn = (ip = '1.2.3.4') => {
     const handlers = {}, sent = [];
     const c = { ip, open: true, backlog: 0, sent, on: (ev, fn) => { handlers[ev] = fn; }, send: (s) => sent.push(JSON.parse(s)), close: () => { c.open = false; }, recv: (m) => handlers.message(typeof m === 'string' ? m : JSON.stringify(m)) };
@@ -105,10 +105,11 @@ function shard() {
   return { sh, conn, logs };
 }
 
-test('a message that throws is logged and the shard carries on', () => {
+test('a message that throws is logged and the shard carries on', async () => {
   const { sh, conn, logs } = shard();
   const c = conn();
-  c.recv({ t: 'hello', v: PROTOCOL, found: { faction: 'witch', given: 'Ada', name: 'Thorne' } });
+  c.recv({ t: 'hello', v: PROTOCOL, player: 'Ada', pass: 'brambles', create: true, found: { faction: 'witch', given: 'Ada', name: 'Thorne' } });
+  for (let i = 0; i < 200 && !c.sent.some((m) => m.t === 'welcome'); i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(c.sent.some((m) => m.t === 'welcome'));
   const real = sh.sim.command.bind(sh.sim);
   sh.sim.command = () => { throw new Error('boom'); };

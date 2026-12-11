@@ -4,7 +4,8 @@
 import { Sim } from '../shared/sim/sim.js';
 import { addBot } from '../shared/sim/bots.js';
 import { DT, SNAPSHOT_EVERY, FACTIONS } from '../shared/constants.js';
-import { playerKey } from '../shared/player.js';
+import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
+import { Accounts, Tries, passProblem } from './auth.js';
 import { buildSnapshot, newSession, townData, answerQuery, PROTOCOL, S } from '../shared/protocol.js';
 
 const LINGER_SECONDS = 12;
@@ -15,12 +16,18 @@ const OFFLINE_KEEP_MS = 30 * 60 * 1000;
 /** New Houses one address may found per window. */
 const FOUNDINGS_PER_IP = 4;
 const FOUNDING_WINDOW_MS = 15 * 60 * 1000;
+/** Wrong passwords before a name, or an address, has to wait. A device key still works meanwhile. */
+const FAILS_PER_NAME = 10;
+const FAILS_PER_IP = 30;
+const FAIL_WINDOW_MS = 15 * 60 * 1000;
+/** Names a character slot files its save under ("Huck_2") cannot become accounts of their own. */
+const SLOT_LIKE = new RegExp(`_[2-${SLOTS}]$`);
 
 const cleanName = (s, max) => (typeof s === 'string' ? s.normalize('NFC').replace(/[^\p{L} '-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 export class Shard {
   /**
-   * @param {{store:any, seed:number, bots:number, season:any, log:(lvl:string,msg:string,f?:any)=>void, maxPlayers?:number}} o
+   * @param {{store:any, seed:number, bots:number, season:any, log:(lvl:string,msg:string,f?:any)=>void, maxPlayers?:number, authCost?:{N:number,r:number,p:number}}} o
    */
   constructor(o) {
     this.store = o.store;
@@ -41,6 +48,8 @@ export class Shard {
     this.stats = { ticks: 0, slowTicks: 0, lastTickMs: 0, maxTickMs: 0, errors: 0, msgErrors: 0, lastTickAt: Date.now() };
     /** recent House foundings per IP, to stop one client filling the towns */
     /** @type {Map<string, number[]>} */ this.foundings = new Map();
+    this.accounts = new Accounts(this.store, { cost: o.authCost });
+    this.fails = { name: new Tries(FAILS_PER_NAME, FAIL_WINDOW_MS), ip: new Tries(FAILS_PER_IP, FAIL_WINDOW_MS) };
     this.backfill();
   }
 
@@ -159,9 +168,17 @@ export class Shard {
   }
 
   onConn(conn) {
-    const s = { conn, house: null, p: null, out: [], net: newSession(), rl: { t: 0, n: 0 }, lastId: -1 };
+    const s = { conn, house: null, p: null, out: [], net: newSession(), rl: { t: 0, n: 0 }, lastId: -1, account: '', authing: false, asked: false };
     this.sessions.add(s);
-    const helloTimer = setTimeout(() => { if (!s.house) conn.close(4000); }, 10000);
+    // a socket that never says hello goes; one we asked for a password or a
+    // new House gets a few minutes to answer
+    let helloTimer;
+    const check = (late) => {
+      if (s.house) return;
+      if (s.asked && !late) { helloTimer = setTimeout(() => check(true), 5 * 60 * 1000); return; }
+      conn.close(4000);
+    };
+    helloTimer = setTimeout(() => check(false), 10000);
     conn.on('message', (str) => this.onMsg(s, str));
     conn.on('close', () => { clearTimeout(helloTimer); this.onClose(s); });
   }
@@ -176,12 +193,16 @@ export class Shard {
    * dropped: it must never take down the socket handler or the valley.
    */
   onMsg(s, str) {
-    try { this.handleMsg(s, str); }
-    catch (e) {
-      this.stats.msgErrors++;
-      if (this.stats.msgErrors <= 20 || this.stats.msgErrors % 100 === 0) {
-        this.log('error', 'msg_failed', { err: String(/** @type {any} */ (e)?.stack || e), house: s.house?.name, n: this.stats.msgErrors });
-      }
+    try {
+      const r = this.handleMsg(s, str);
+      if (r && typeof r.catch === 'function') r.catch((e) => this.msgFailed(s, e));
+    } catch (e) { this.msgFailed(s, e); }
+  }
+
+  msgFailed(s, e) {
+    this.stats.msgErrors++;
+    if (this.stats.msgErrors <= 20 || this.stats.msgErrors % 100 === 0) {
+      this.log('error', 'msg_failed', { err: String(/** @type {any} */ (e)?.stack || e), house: s.house?.name, n: this.stats.msgErrors });
     }
   }
 
@@ -197,6 +218,8 @@ export class Shard {
     const sim = this.sim;
 
     if (m.t === 'hello') return this.hello(s, m);
+    if (m.t === 'signout') { if (s.account) this.accounts.dropKey(s.account, m.key); return; }
+    if (m.t === 'passwd') return this.changePassword(s, m);
     const p = this.player(s);
     if (!p) return;
     switch (m.t) {
@@ -226,28 +249,115 @@ export class Shard {
     }
   }
 
-  hello(s, m) {
-    if (s.house) return;
+  /**
+   * A client says who it is. The name must be signed in (device key or
+   * password) before it may load, found or take over any House.
+   */
+  async hello(s, m) {
+    if (s.house || s.authing) return;
     if (m.v !== PROTOCOL) { this.reply(s, { t: S.ERROR, msg: 'Please reload: the game has been updated.' }); s.conn.close(4001); return; }
+    const name = cleanPlayer(m.player);
+    const account = playerKey(name);
+    if (!account) { this.reply(s, { t: S.ERROR, auth: 'name', msg: 'Sign in with a player name.' }); return; }
+    if (s.account !== account) {
+      s.authing = true;
+      let ok = false;
+      try { ok = await this.signIn(s, account, name, m); }
+      finally { s.authing = false; }
+      if (!ok || !s.conn.open || s.house) return;
+      s.account = account;
+    }
+    this.enter(s, m, name);
+  }
+
+  /**
+   * Check a hello's device key or password. Replies with what is missing
+   * (auth: 'pass' | 'new' | 'wrong' | 'weak' | 'slow' | 'name') and resolves
+   * false, or sends a fresh device key when a password was used and resolves true.
+   * @returns {Promise<boolean>}
+   */
+  async signIn(s, account, name, m) {
+    const acc = this.accounts, ip = String(s.conn.ip || '');
+    const rec = acc.get(account);
+    const ask = (auth, msg, more = {}) => { s.asked = true; this.reply(s, { t: S.ERROR, auth, msg, ...more }); return false; };
+    if (rec && acc.useKey(account, m.key)) return true;
+    const claim = !rec && acc.hasHouse(account);
+    if (typeof m.pass !== 'string' || !m.pass) {
+      if (rec) return ask('pass', m.key ? 'This device was signed out. Enter your password.' : 'Enter your password.');
+      return ask('new', claim ? 'Your House has no password yet. Choose one to keep it yours.' : 'New name. Choose a password to make it yours.', { claim });
+    }
+    if (this.fails.name.blocked(account) || this.fails.ip.blocked(ip)) return ask(rec ? 'slow' : 'new', 'Too many tries. Wait a few minutes and try again.', { claim, slow: true });
+    if (!rec) {
+      // the client asks for the password twice before it sends create
+      if (!m.create) return ask('new', claim ? 'Your House has no password yet. Type it again to keep it yours.' : 'New name. Type the password again to make it yours.', { claim });
+      if (SLOT_LIKE.test(account)) return ask('name', 'Pick a name that does not end in _ and a number.');
+      const why = passProblem(m.pass, name);
+      if (why) return ask('weak', why, { claim });
+      this.fails.ip.add(ip); // creating accounts is limited per address like failures
+      const key = await acc.create(account, m.pass);
+      if (!key) return ask('pass', 'Enter your password.');
+      this.log('info', claim ? 'account_claimed' : 'account_created', { player: account, ip });
+      this.reply(s, { t: S.AUTH, key, player: name });
+      return true;
+    }
+    if (!(await acc.check(account, m.pass))) {
+      this.fails.name.add(account);
+      this.fails.ip.add(ip);
+      this.log('info', 'sign_in_failed', { player: account, ip });
+      return ask('wrong', 'Wrong password.');
+    }
+    this.reply(s, { t: S.AUTH, key: acc.issueKey(account), player: name });
+    return true;
+  }
+
+  /** Change the signed-in name's password. Other devices are signed out. */
+  async changePassword(s, m) {
+    const done = (ok, msg) => this.reply(s, { t: S.REPLY, id: m.id, res: { ok, msg } });
+    if (!s.account || s.authing) return done(false, 'Sign in first.');
+    const ip = String(s.conn.ip || '');
+    if (this.fails.name.blocked(s.account) || this.fails.ip.blocked(ip)) return done(false, 'Too many tries. Wait a few minutes and try again.');
+    const why = passProblem(m.pass, s.account);
+    if (why) return done(false, why);
+    s.authing = true;
+    try {
+      if (!(await this.accounts.check(s.account, m.old))) {
+        this.fails.name.add(s.account);
+        this.fails.ip.add(ip);
+        return done(false, 'Your current password is not right.');
+      }
+      const key = await this.accounts.setPassword(s.account, m.pass);
+      this.log('info', 'password_changed', { player: s.account, ip });
+      this.reply(s, { t: S.AUTH, key });
+      done(true, 'Password changed. Other devices are signed out.');
+    } finally { s.authing = false; }
+  }
+
+  /** Load (or found) the signed-in name's House in the chosen character slot. */
+  enter(s, m, playerName) {
     const sim = this.sim;
     let house = null;
     let heirState = null;
     // A player name finds its House from any device. Without one on file, a
     // device's old House token still works, and the name then claims it.
-    const player = playerKey(m.player);
-    const owned = player ? this.store.getMeta('player:' + player) : null;
+    const slot = Number.isInteger(m.slot) && m.slot >= 1 && m.slot <= SLOTS ? m.slot : 1;
+    const player = playerKey(slotName(playerName, slot));
+    const owned = this.store.getMeta('player:' + player);
     let token = owned || (typeof m.token === 'string' && /^[a-f0-9]{32}$/.test(m.token) ? m.token : null);
-    if (player && m.fresh && m.found) token = null; // "Start a new House"
-    /** another player's House is not claimable with a leftover token */
-    const mine = (h) => !player || !h.player || h.player === player;
+    if (m.fresh && m.found) token = null; // "Start a new House"
+    /** another player's House is not claimable with a leftover token, nor another account's */
+    const mine = (h) => (!h.player || h.player === player) && (!h.account || h.account === s.account);
+    let taken = false;
     if (token) {
       // reconnect to a lingering heir, or load from storage
       house = [...sim.houses.values()].find((h) => h.token === token) || null;
-      if (house && !mine(house)) house = null;
+      if (house && !mine(house)) { house = null; taken = true; }
       else if (!house) {
         const row = this.store.loadHouse(token);
         if (row && mine(row.house)) { house = sim.addHouse(row.house); heirState = row.heir; }
+        else if (row) taken = true;
       }
+      // two long names can share a slot's save name: never hand one's House to the other
+      if (taken && token === owned) { this.reply(s, { t: S.ERROR, msg: 'This character slot is kept by another player. Pick another slot.' }); return; }
       // one player, one seat: the newest sign-in wins
       if (house) for (const o of this.sessions) if (o !== s && o.house === house) { o.house = null; o.conn.close(4002); }
     }
@@ -259,7 +369,7 @@ export class Shard {
       const f = m.found || {};
       const faction = FACTIONS.includes(f.faction) ? f.faction : null;
       const given = cleanName(f.given, 14), name = cleanName(f.name, 16);
-      if (!faction || !given || !name) { this.reply(s, { t: S.ERROR, msg: 'Found a House first.', found: true }); return; }
+      if (!faction || !given || !name) { s.asked = true; this.reply(s, { t: S.ERROR, msg: 'Found a House first.', found: true }); return; }
       const now = Date.now();
       const recent = (this.foundings.get(s.conn.ip) || []).filter((t) => now - t < FOUNDING_WINDOW_MS);
       if (recent.length >= FOUNDINGS_PER_IP) { this.reply(s, { t: S.ERROR, msg: 'Too many new Houses from here. Try again later.' }); s.conn.close(4009); return; }
@@ -282,12 +392,12 @@ export class Shard {
     }
     s.house = house;
     s.net = newSession();
-    if (player) {
-      house.player = player;
-      if (this.store.getMeta('player:' + player) !== house.token) this.store.setMeta('player:' + player, house.token);
-    }
+    house.player = player;
+    house.account = s.account;
+    if (this.store.getMeta('player:' + player) !== house.token) this.store.setMeta('player:' + player, house.token);
     this.saveHouse(house, p);
-    this.reply(s, { t: S.WELCOME, you: p.id, token: house.token, seed: sim.opts.seed, house: { id: house.id, faction: house.faction, name: house.name, given: house.given }, mode: 'server' });
+    // the House token is not sent: it would load the House without a password
+    this.reply(s, { t: S.WELCOME, you: p.id, seed: sim.opts.seed, house: { id: house.id, faction: house.faction, name: house.name, given: house.given }, mode: 'server' });
     this.reply(s, townData(sim));
     this.backfill();
     this.log('info', 'join', { house: house.name, ip: s.conn.ip });

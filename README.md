@@ -12,7 +12,7 @@ You found a House as a **Witch** (Manakind) or a **Hunter** (the Helsings), buil
 npm run dev            # http://localhost:8080 : shard server + client, bots fill the valley
 ```
 
-- **Player name:** the first screen asks for one. On a shard server the same name brings back your House on any device (no password yet). Offline, each name has its own save in that browser; use Settings > *Download my save* and *Load a save file* to move it.
+- **Player name:** the first screen asks for one. On a shard server it also asks for a password: the name and password bring back your House on any device, and each device stays signed in until you sign out (Menu, Login). A House from before passwords is kept: the first sign-in under its name sets the password. There is no email reset; whoever runs the server can give a forgotten name a temporary password with `node tools/password.js reset <name>` (set `DATA_DIR` as the server has it). Offline, each name has its own save in that browser; use Settings > *Download my save* and *Load a save file* to move it.
 - **Offline / single device:** open the client with no server (any static host, or `?offline`). The full authoritative simulation runs in the page with bot Houses, and your House saves to the device.
 - **Multiplayer:** run the server. The client finds it at `/api/info` and connects over WebSocket; nothing else changes.
 - **Phones:** open the address on your phone on the same network. On iPhone use *Share, Add to Home Screen* for true full screen (Safari has no Fullscreen API); on Android the full-screen button works directly.

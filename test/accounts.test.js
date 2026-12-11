@@ -1,5 +1,6 @@
 // Player names and hunter callings: the same House from any device and across
-// restarts, and old saves moving onto the hunters' own paths.
+// restarts, and old saves moving onto the hunters' own paths. (Passwords
+// themselves are tested in auth.test.js; here every name signs in with one.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -26,6 +27,9 @@ function client(shard) {
   return c;
 }
 
+/** wait for the shard to answer (password checks run off the tick thread) */
+const settled = async (c) => { for (let i = 0; i < 300 && !c.got.some((m) => m.t === 'welcome' || (m.t === 'err' && !m.auth)) && c.open; i++) await new Promise((r) => setTimeout(r, 5)); return c; };
+
 async function world(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'wh-acct-'));
   const stores = [], conns = [];
@@ -33,8 +37,8 @@ async function world(t) {
   return async () => {
     const store = await openStore(dir);
     stores.push(store);
-    const shard = new Shard({ store, seed: 20261204, bots: 0, season, log: () => {} });
-    return { shard, join: (o) => { const c = client(shard).hello(o); conns.push(c); return c; } };
+    const shard = new Shard({ store, seed: 20261204, bots: 0, season, log: () => {}, authCost: { N: 1024, r: 8, p: 1 } });
+    return { shard, store, join: async (o) => { const c = client(shard).hello({ pass: 'letmein1', create: true, ...o }); conns.push(c); return settled(c); } };
   };
 }
 
@@ -50,7 +54,7 @@ test('player names are cleaned and ignore case', () => {
 test('the same name picks up the same heir, also after the server restarts', async (t) => {
   const boot = await world(t);
   const a = await boot();
-  const pc = a.join({ player: 'Huck', found });
+  const pc = await a.join({ player: 'Huck', found });
   const p = heirOf(a.shard, pc);
   p.level = 7; p.bag.gold = 123;
   pc.close();
@@ -60,7 +64,7 @@ test('the same name picks up the same heir, also after the server restarts', asy
   a.shard.saveAll();
 
   const b = await boot();
-  const phone = b.join({ player: 'huck' });
+  const phone = await b.join({ player: 'huck' });
   assert.equal(phone.welcome().house.name, 'Vane');
   assert.equal(heirOf(b.shard, phone).level, 7);
   assert.equal(heirOf(b.shard, phone).bag.gold, 123);
@@ -69,33 +73,35 @@ test('the same name picks up the same heir, also after the server restarts', asy
 test('an unknown name is asked to found a House; a second sign-in replaces the first', async (t) => {
   const boot = await world(t);
   const { join } = await boot();
-  const stranger = join({ player: 'Nobody' });
+  const stranger = await join({ player: 'Nobody' });
   assert.ok(stranger.got.some((m) => m.t === 'err' && m.found));
-  const one = join({ player: 'Huck', found });
-  const two = join({ player: 'Huck' });
+  const one = await join({ player: 'Huck', found });
+  const two = await join({ player: 'Huck' });
   assert.equal(one.code, 4002);
   assert.equal(two.welcome().house.id, one.welcome().house.id);
 });
 
 test('a name claims a device’s old House once, and cannot take another player’s', async (t) => {
   const boot = await world(t);
-  const { join } = await boot();
-  const old = join({ found }); // a client from before names
-  const token = old.welcome().token;
-  old.close();
-  const huck = join({ player: 'Huck', token });
-  assert.equal(huck.welcome().house.id, old.welcome().house.id);
-  const thief = join({ player: 'Other', token });
+  const { shard, join } = await boot();
+  // a House from before names: only its token, kept on that device, finds it
+  const old = shard.sim.createHouse({ ...found, human: true });
+  shard.saveHouse(old, null);
+  shard.sim.houses.delete(old.id);
+  const huck = await join({ player: 'Huck', token: old.token });
+  assert.equal(huck.welcome().house.id, old.id);
+  const thief = await join({ player: 'Other', token: old.token });
   assert.ok(!thief.welcome(), 'asked to found their own');
+  assert.ok(thief.got.some((m) => m.t === 'err' && m.found));
 });
 
 test('start a new House replaces the one under the name', async (t) => {
   const boot = await world(t);
   const { join } = await boot();
-  const first = join({ player: 'Huck', found });
-  const again = join({ player: 'Huck', fresh: true, found: { faction: 'witch', given: 'Morwen', name: 'Thorne' } });
+  const first = await join({ player: 'Huck', found });
+  const again = await join({ player: 'Huck', fresh: true, found: { faction: 'witch', given: 'Morwen', name: 'Thorne' } });
   assert.notEqual(again.welcome().house.id, first.welcome().house.id);
-  assert.equal(join({ player: 'Huck' }).welcome().house.name, 'Thorne');
+  assert.equal((await join({ player: 'Huck' })).welcome().house.name, 'Thorne');
 });
 
 test('each side has four callings of its own', () => {

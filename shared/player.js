@@ -1,9 +1,12 @@
 // @ts-check
-// Player names: the semi-account. A name is all it takes to pick up your
-// House again (there is no password yet, so it is a label, not a lock).
+// Player names: the account. On a shard server a name and its password pick
+// up your House on any device (server/auth.js); offline, a name is a label.
 
 export const PLAYER_MIN = 2;
 export const PLAYER_MAX = 20;
+/** Password length on a shard server. */
+export const PASS_MIN = 6;
+export const PASS_MAX = 128;
 
 /** The name as shown, or '' if it will not do. */
 export function cleanPlayer(s) {

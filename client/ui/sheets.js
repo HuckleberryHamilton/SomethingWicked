@@ -11,7 +11,7 @@ import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
 import { houseFootprint } from '../../shared/sim/economy.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
-import { cleanPlayer, PLAYER_MAX, SLOTS, slotName } from '../../shared/player.js';
+import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '../../shared/player.js';
 import { LocalTransport } from '../net/local.js';
 import { esc, fmtTime, gearScore, DECOR_ICON } from './hud.js';
 import { sfx } from '../audio.js';
@@ -691,7 +691,7 @@ export class Sheets {
 
   async onModalClick(e) {
     const t = /** @type {HTMLElement} */ (e.target);
-    if (t.id === 'modal' && !['founding', 'death', 'login', 'replaced'].includes(this.modalOpen)) { this.closeModal(); return; }
+    if (t.id === 'modal' && !['founding', 'death', 'login', 'replaced', 'auth'].includes(this.modalOpen)) { this.closeModal(); return; }
     const b = /** @type {HTMLElement|null} */ (t.closest('[data-m]'));
     if (!b) return;
     const a = b.dataset.m;
@@ -727,6 +727,9 @@ export class Sheets {
       case 'reset1': b.outerHTML = '<button class="btn warn" data-m="reset2">Yes, burn it all down</button>'; break;
       case 'reset2': this.app.resetHouse(); break;
       case 'login': this.submitLogin(); break;
+      case 'auth': this.submitAuth(); break;
+      case 'passwd': await this.submitPassword(b); break;
+      case 'chpass': this.changePassword(); break;
       case 'switch': this.app.switchPlayer(); break;
       case 'reload': location.reload(); break;
       case 'export': await this.exportSave(b); break;
@@ -738,27 +741,133 @@ export class Sheets {
     }
   }
 
-  /** Ask who is playing. Resolves with the cleaned player name. */
+  /** Ask who is playing. Resolves with the cleaned player name and, on a shard, the password typed. */
   login(mode) {
     return new Promise((done) => {
+      const server = mode === 'server';
       this.modal(`<h2>Who plays?</h2>
-        <p class="lead">${mode === 'server' ? 'Your name brings back your House on any device.' : 'Your name brings back your House on this device.'}</p>
-        <label class="field">Player name<input id="f-player" maxlength="${PLAYER_MAX}" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="go"></label>
+        <p class="lead">${server ? 'Your name and password bring back your House on any device.' : 'Your name brings back your House on this device.'}</p>
+        <label class="field">Player name<input id="f-player" maxlength="${PLAYER_MAX}" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="${server ? 'next' : 'go'}"></label>
+        ${server ? `<label class="field">Password<input id="f-pass" type="password" maxlength="${PASS_MAX}" autocomplete="current-password" enterkeyhint="go"></label>` : ''}
         <p class="note" id="login-err" hidden>At least two letters or numbers.</p>
         <div class="row-btns" style="margin-top:10px"><button class="btn" data-m="login" style="flex:1">Play</button></div>
-        <p class="note">${mode === 'server' ? 'There is no password yet: anyone who types your name plays your House.' : `This is the offline valley, so saves stay in this browser. To move a House between PC and phone, download its save file in Settings and load it here.${LocalTransport.unclaimed() ? ' The House already on this device will be filed under the name you enter.' : ''}`}</p>
+        <p class="note">${server ? 'New here? Pick a name and a password: the next screen asks for the password once more.' : `This is the offline valley, so saves stay in this browser. To move a House between PC and phone, download its save file in Settings and load it here.${LocalTransport.unclaimed() ? ' The House already on this device will be filed under the name you enter.' : ''}`}</p>
         ${mode === 'local' ? '<div class="row-btns"><button class="btn ghost" data-m="import" style="flex:1">Load a save file…</button></div>' : ''}`, 'login');
-      this.modalData = { done };
-      $('f-player').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.submitLogin(); });
+      this.modalData = { done, server };
+      $('f-player').addEventListener('keydown', (e) => { if (e.key === 'Enter') { if (server) $('f-pass').focus(); else this.submitLogin(); } });
+      if (server) $('f-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.submitLogin(); });
     });
   }
 
   submitLogin() {
     const name = cleanPlayer(/** @type {HTMLInputElement} */ ($('f-player')).value);
-    if (!name) { $('login-err').hidden = false; return; }
+    const err = $('login-err');
+    if (!name) { err.textContent = 'At least two letters or numbers.'; err.hidden = false; return; }
+    const pass = this.modalData.server ? /** @type {HTMLInputElement} */ ($('f-pass')).value : '';
+    if (this.modalData.server && !pass) { err.textContent = 'Enter your password, or choose one if you are new.'; err.hidden = false; return; }
     const done = this.modalData.done;
     this.closeModal();
-    done(name);
+    done({ name, pass });
+  }
+
+  /**
+   * The shard asks for a password: the name's own (auth pass / wrong / slow)
+   * or a first one (auth new / weak, `claim` when a House waits for it).
+   * `typed` is a password from the first screen still to be confirmed.
+   * @param {{auth:string, msg?:string, claim?:boolean, slow?:boolean}} m @param {string} name @param {string} typed
+   * @param {(pass:string, create:boolean)=>void} send
+   */
+  password(m, name, typed, send) {
+    const fresh = m.auth === 'new' || m.auth === 'weak';
+    // asked again while the card is up (the socket reconnected): keep what is typed
+    if (this.modalOpen === 'auth' && this.modalData?.kind === (fresh ? 'new' : m.auth === 'name' ? 'name' : 'pass')) {
+      if (m.auth !== 'new' && m.auth !== 'pass') this.authNote(m.msg || '');
+      return;
+    }
+    const field = (id, label, ac) => `<label class="field">${label}<input id="${id}" type="password" maxlength="${PASS_MAX}" autocomplete="${ac}" enterkeyhint="go"></label>`;
+    const switchBtn = '<button class="btn ghost" data-m="switch">Switch player</button>';
+    let html;
+    if (m.auth === 'name') {
+      html = `<h2>Pick another name</h2><p class="lead">${esc(m.msg || '')}</p><div class="row-btns">${switchBtn}</div>`;
+    } else if (fresh) {
+      const confirmOnly = !!typed && m.auth === 'new' && !m.slow;
+      html = `<h2>${m.claim ? 'Keep your House' : 'Make the name yours'}</h2>
+        <p class="lead">${m.claim ? `${esc(name)} has a House here but no password yet. Choose one now and only you can play it.` : `No one plays as ${esc(name)} yet. Its password is the key to your House on any device.`}</p>
+        ${confirmOnly ? '' : field('f-pass', 'Password', 'new-password')}
+        ${field('f-pass2', confirmOnly ? 'Type the password again' : 'Same password again', 'new-password')}
+        <p class="note" id="auth-err"${m.auth === 'weak' || m.slow ? '' : ' hidden'}>${esc(m.auth === 'weak' || m.slow ? m.msg || '' : '')}</p>
+        <div class="row-btns" style="margin-top:10px">${switchBtn}<button class="btn" data-m="auth" style="flex:1">${m.claim ? 'Keep it' : 'Play'}</button></div>
+        <p class="note">At least ${PASS_MIN} characters. There is no email reset: if you forget it, whoever runs the server can give you a temporary one.</p>`;
+    } else {
+      html = `<h2>Welcome back</h2>
+        <p class="lead">Enter the password for ${esc(name)}.</p>
+        ${field('f-pass', 'Password', 'current-password')}
+        <p class="note" id="auth-err"${m.auth === 'pass' ? ' hidden' : ''}>${esc(m.auth === 'pass' ? '' : m.msg || '')}</p>
+        <div class="row-btns" style="margin-top:10px">${switchBtn}<button class="btn" data-m="auth" style="flex:1">Sign in</button></div>
+        <p class="note">This device stays signed in until you switch player.</p>`;
+    }
+    this.modal(html, 'auth');
+    this.modalData = { kind: fresh ? 'new' : m.auth === 'name' ? 'name' : 'pass', typed: fresh ? typed : '', claim: !!m.claim, send };
+    for (const id of ['f-pass', 'f-pass2']) document.getElementById(id)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.submitAuth(); });
+    (document.getElementById('f-pass') || document.getElementById('f-pass2'))?.focus();
+  }
+
+  submitAuth() {
+    const d = this.modalData;
+    if (!d || d.kind === 'name') return;
+    const val = (id) => /** @type {HTMLInputElement|null} */ (document.getElementById(id))?.value ?? '';
+    if (d.kind === 'pass') {
+      const pass = val('f-pass');
+      if (!pass) { this.authNote('Enter your password.'); return; }
+      this.closeModal();
+      d.send(pass, false);
+      return;
+    }
+    const first = document.getElementById('f-pass') ? val('f-pass') : d.typed;
+    const again = val('f-pass2');
+    if (first.length < PASS_MIN) { this.authNote(`Use at least ${PASS_MIN} characters.`); return; }
+    if (first !== again) {
+      this.authNote('The two passwords are not the same.');
+      // a mistyped first-screen password: ask for both here
+      if (!document.getElementById('f-pass')) this.password({ auth: 'weak', msg: 'The two passwords are not the same. Type it twice here.', claim: d.claim }, this.app.playerName, '', d.send);
+      return;
+    }
+    this.closeModal();
+    d.send(first, true);
+  }
+
+  /** A line of trouble on the password card. */
+  authNote(msg) {
+    const n = document.getElementById('auth-err');
+    if (!n) return;
+    n.textContent = msg;
+    n.hidden = !msg;
+  }
+
+  /** Change the password from the menu. */
+  changePassword(msg = '') {
+    this.modal(`<h2>Change password</h2>
+      <p class="lead">Other devices are signed out when it changes.</p>
+      <label class="field">Current password<input id="f-old" type="password" maxlength="${PASS_MAX}" autocomplete="current-password"></label>
+      <label class="field">New password<input id="f-pass" type="password" maxlength="${PASS_MAX}" autocomplete="new-password"></label>
+      <label class="field">New password again<input id="f-pass2" type="password" maxlength="${PASS_MAX}" autocomplete="new-password"></label>
+      <p class="note" id="auth-err"${msg ? '' : ' hidden'}>${esc(msg)}</p>
+      <div class="row-btns" style="margin-top:10px"><button class="btn ghost" data-m="ptab" data-k="login">Back</button><button class="btn" data-m="passwd" style="flex:1">Change it</button></div>`, 'passwd');
+  }
+
+  async submitPassword(btn) {
+    const val = (id) => /** @type {HTMLInputElement} */ ($(id)).value;
+    const old = val('f-old'), pass = val('f-pass');
+    if (!old) { this.authNote('Enter your current password.'); return; }
+    if (pass.length < PASS_MIN) { this.authNote(`Use at least ${PASS_MIN} characters.`); return; }
+    if (pass !== val('f-pass2')) { this.authNote('The two new passwords are not the same.'); return; }
+    btn.disabled = true;
+    const r = await this.app.changePassword(old, pass);
+    if (this.modalOpen !== 'passwd') return;
+    btn.disabled = false;
+    if (r.ok) this.settings('login');
+    else this.authNote(r.msg || 'That did not work. Try again.');
+    if (r.ok && this.app.hud) this.app.hud.toast(r.msg || 'Password changed', 'warn');
   }
 
   /** Another sign-in under this name took over. */
@@ -889,7 +998,8 @@ export class Sheets {
         const what = info ? `House ${esc(info.name)}<small>${esc(info.given || '')}${info.level ? ` · level ${info.level}` : ''} · ${info.faction === 'hunter' ? 'Hunters' : 'Witches'}</small>` : local ? 'Empty<small>Found a new House here</small>' : `Character ${n}<small>${cur ? 'Playing now' : 'Kept on the shard under your name'}</small>`;
         return `<button class="slot${cur ? ' on' : ''}" data-m="slot" data-k="${n}"><b>${n}</b><span>${what}</span>${cur ? '<em>Playing</em>' : ''}</button>`;
       }).join('');
-      body = `${row(`Player <b>${esc(this.app.playerName)}</b>`, local ? 'Saved in this browser' : 'This name works on any device', '<button class="btn ghost" data-m="switch">Switch player</button>')}
+      body = `${row(`Player <b>${esc(this.app.playerName)}</b>`, local ? 'Saved in this browser' : 'Your name and password work on any device', `<button class="btn ghost" data-m="switch">${local ? 'Switch player' : 'Sign out'}</button>`)}
+        ${local ? '' : row('Password', 'Changing it signs out your other devices', '<button class="btn ghost" data-m="chpass">Change</button>')}
         <div class="sec">Characters</div><div class="slots">${slots}</div>
         <div class="row-btns"><button class="btn ghost" data-m="reset1">Start this slot over…</button></div>`;
     } else {

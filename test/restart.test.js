@@ -23,6 +23,7 @@ const join = (port, hello) => new Promise((resolve, reject) => {
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     st.got.push(m);
+    if (m.t === 'auth') st.key = m.key;
     if (m.t === 'welcome') { st.welcome = m; resolve(st); }
   };
 });
@@ -39,9 +40,8 @@ test('SIGTERM warns players and a restart keeps the House', { timeout: 30000 }, 
   const health = await (await fetch(`http://localhost:${port}/healthz`)).json();
   assert.equal(health.build, info.build);
 
-  const a = await join(port, { found: { faction: 'witch', given: 'Morwen', name: 'Thorne' } });
-  const token = a.welcome.token;
-  assert.match(token, /^[a-f0-9]{32}$/);
+  const a = await join(port, { player: 'Morwen', pass: 'hexfire9', create: true, found: { faction: 'witch', given: 'Morwen', name: 'Thorne' } });
+  assert.match(a.key, /^[a-f0-9]{64}$/, 'a device key comes back with the first sign-in');
   await new Promise((r) => setTimeout(r, 300));
 
   const done = exited(proc);
@@ -50,9 +50,9 @@ test('SIGTERM warns players and a restart keeps the House', { timeout: 30000 }, 
   assert.ok(a.got.some((m) => m.t === 'err' && /restarting/i.test(m.msg)), 'connected players are told the valley is restarting');
 
   proc = await start(port, data);
-  const b = await join(port, { token });
-  assert.equal(b.welcome.house.name, 'Thorne', 'same House after the restart');
-  assert.equal(b.welcome.token, token);
+  const b = await join(port, { player: 'morwen', key: a.key });
+  assert.equal(b.welcome.house.name, 'Thorne', 'same House after the restart, signed in by the device key');
+  assert.equal(b.key, undefined, 'no password, so no new key');
   b.ws.close();
 });
 
@@ -65,7 +65,7 @@ test('a stop file makes the server save and exit cleanly (the Windows way to sto
   t.after(() => { proc.kill('SIGKILL'); rmSync(data, { recursive: true, force: true }); });
   const health = await (await fetch(`http://localhost:${port}/healthz`)).json();
   assert.equal(health.pid, proc.pid, '/healthz reports the server process id');
-  const a = await join(port, { found: { faction: 'hunter', given: 'Aric', name: 'Vane' } });
+  const a = await join(port, { player: 'Aric', pass: 'silverbolt', create: true, found: { faction: 'hunter', given: 'Aric', name: 'Vane' } });
   const done = exited(proc);
   writeFileSync(stopFile, 'stop');
   assert.equal(await done, 0, 'clean exit after the stop file appears');
