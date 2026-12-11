@@ -367,7 +367,7 @@ export class Sim {
   // ── input & commands ─────────────────────────────────────────────
   /**
    * @param {any} p
-   * @param {{mx?:number, mz?:number, to?:[number,number]|null, tgt?:any, cast?:number, key?:string, dodge?:boolean, act?:boolean}} inp
+   * @param {{mx?:number, mz?:number, to?:[number,number]|null, tgt?:any, cast?:number, key?:string, dodge?:boolean|number[], act?:boolean}} inp
    */
   setInput(p, inp) {
     if (!p || p.dead) return;
@@ -391,7 +391,12 @@ export class Sim {
     }
     if (typeof inp.cast === 'number') { combat.cast(this, p, inp.cast | 0); p.lastAct = this.time; }
     if (typeof inp.key === 'string') { combat.castKey(this, p, inp.key); p.lastAct = this.time; }
-    if (inp.dodge) { combat.dodge(this, p); p.lastAct = this.time; }
+    // a dodge is `true` (the way you are moving) or [x, z]: the way a thumb flicked
+    if (inp.dodge) {
+      const d = Array.isArray(inp.dodge) && inp.dodge.length === 2 ? [n(inp.dodge[0]), n(inp.dodge[1])] : null;
+      combat.dodge(this, p, d && Math.hypot(d[0], d[1]) > 0.15 ? d : null);
+      p.lastAct = this.time;
+    }
   }
 
   /** Menu actions. Validated here; never trust the client. */

@@ -239,7 +239,8 @@ export function think(sim, m) {
     fire(sim, m, tgt, m.dmg, d.drain ? 'drain' : 'spit', { drain: d.drain });
   } else {
     sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
-    const done = damage(sim, m, tgt, m.dmg, { melee: true });
+    // ghouls mend on every bite they land
+    const done = damage(sim, m, tgt, m.dmg, { melee: true, drain: d.drain });
     // thornlings snag your legs
     if (d.root && done > 0 && !tgt.dead && sim.rng.chance(0.3)) tgt.rootT = Math.max(tgt.rootT || 0, d.root);
   }

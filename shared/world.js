@@ -292,6 +292,20 @@ const BIOME_MONSTERS = {
 };
 /** Weakest level each biome monster appears at. */
 const BIOME_MONSTER_MIN = { thornling: 4, bog_wisp: 7, skeleton: 14, ashwolf: 4 };
+/**
+ * Later arrivals, by biome: [type, weakest level, pack size]. Rolled from a
+ * hash of the spawn's spot, not the world's random stream, so adding them
+ * left every spawn point, lair and landmark of the valley where it was.
+ * @type {Record<string, [string, number, [number, number]]>}
+ */
+const BIOME_MONSTERS_2 = {
+  meadow: ['bristleback', 3, [1, 2]], farmland: ['bristleback', 3, [1, 2]],
+  tors: ['cairn_troll', 12, [1, 1]], crags: ['cairn_troll', 12, [1, 1]],
+  hollows: ['carrion_crow', 6, [2, 4]], reach: ['carrion_crow', 6, [2, 4]],
+  ashen: ['ghoul', 14, [1, 2]], ridge: ['ghoul', 14, [1, 2]],
+};
+/** Share of a biome's spawns the later arrivals take. */
+const BIOME_MONSTERS_2_SHARE = 0.3;
 
 /**
  * Points sampled uniformly over the valley's area, between |z| aMin and aMax
@@ -634,6 +648,17 @@ export function buildWorld(seed) {
     { t: 'gorb', w: 0.25, n: [2, 3] },
     { t: 'gorb_shaman', w: 0.2, n: [1, 2] },
   ], true);
+
+  // the later arrivals take a share of their biomes' spawns
+  for (const s of spawns) {
+    const fav = BIOME_MONSTERS_2[regionPair(s.x, s.z).a.biome];
+    if (!fav || s.lvl < fav[1] || s.type === 'barrow_wight') continue; // wights are few enough already
+    const roll = hash2(Math.round(s.x * 10), Math.round(s.z * 10), seed ^ 0x2ea5);
+    if (roll >= BIOME_MONSTERS_2_SHARE) continue;
+    const [lo, hi] = fav[2];
+    s.type = fav[0];
+    s.n = lo + Math.floor((roll / BIOME_MONSTERS_2_SHARE) * (hi - lo + 1));
+  }
 
   // the doorstep: lone gorblets just past each town, on the frontier side, so
   // a new heir meets a fight within a short walk. Own RNG stream, so adding

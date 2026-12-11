@@ -720,6 +720,7 @@ export class Sheets {
       }
       case 'set': this.app.setSetting(b.dataset.k, b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : isNaN(+(/** @type {string} */ (b.dataset.v))) ? b.dataset.v : +(/** @type {string} */ (b.dataset.v))); this.settings(); break;
       case 'ptab': this.settings(b.dataset.k); break;
+      case 'flick': this.app.setFlick(String(b.dataset.k)); this.settings(); break;
       case 'unmute': if (b.dataset.k) this.app.chat?.unmute(b.dataset.k); this.settings(); break;
       case 'slot': this.app.switchSlot(+(/** @type {string} */ (b.dataset.k))); break;
       case 'exit': this.app.switchPlayer(); break;
@@ -1003,7 +1004,10 @@ export class Sheets {
         <div class="sec">Characters</div><div class="slots">${slots}</div>
         <div class="row-btns"><button class="btn ghost" data-m="reset1">Start this slot over…</button></div>`;
     } else {
+      const flicks = this.app.flickMenu?.() || [];
       body = row('Thumb', 'Mirror controls for your hand', seg('hand', [['left', 'Left'], ['right', 'Right']]))
+        + row('Thumb flick', 'Swipe the world and let go. Any ability works, even one on your bar', '')
+        + `<div class="seg wrap">${flicks.map((f) => `<button class="${f.on ? 'on' : ''}" data-m="flick" data-k="${esc(f.key)}">${esc(f.name)}${f.bar ? ' <small>bar</small>' : ''}</button>`).join('')}</div>`
         + row('Keyboard', 'Game pad stays under chat', seg('kbd', [['game', 'Game'], ['system', 'System']]))
         + row('Autobattle', 'Engage monsters, answer attackers', onOff('auto'))
         + row('Frame rate', '30 saves battery', seg('fps', [[30, '30'], [60, '60']]))

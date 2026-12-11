@@ -12,6 +12,8 @@ import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout } from '../../shared/delves.js';
 import { F } from '../../shared/protocol.js';
 import { decorLinks } from '../../shared/data/items.js';
+import { intake, presence } from './views.js';
+import { bodyOf, cullRadius, standY, monsterMeshes } from './bodies.js';
 
 const CHUNK = 24;
 const ENV = [
@@ -144,7 +146,8 @@ export class Scene {
       m[f + 'Leg'] = up(M.limb(f, 'leg'));
     }
     for (const k of ['wand', 'staff', 'sickle', 'crossbow', 'saber']) m['w_' + k] = up(M.weapon(k));
-    for (const k of ['gorblet', 'gorb', 'gorb_shaman', 'gorb_brute', 'ashwolf', 'barrow_wight', 'gorb_mother', 'thornling', 'bog_wisp', 'skeleton', 'bear']) m[k] = up(M.monster(k));
+    // every mesh the monster table names, so a new monster can't go undrawn
+    for (const k of monsterMeshes()) m[k] = up(M.monster(k));
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
     for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard']) m['n_' + k] = up(M.node(k));
     for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame']) m[k] = up(M.simple(k));
@@ -241,29 +244,7 @@ export class Scene {
 
   // ── snapshot intake ──
   applySnapshot(snap, interval, age = 0) {
-    const now = performance.now();
-    const live = new Set();
-    for (const e of snap.ents) {
-      const [id, kind, x, z, rot, hp, flags, level, extra, wk] = e;
-      live.add(id);
-      let v = this.views.get(id);
-      if (!v) {
-        v = { id, kind, x, z, rot, fx: x, fz: z, frot: rot, tx: x, tz: z, trot: rot, t0: now, dur: interval, hp, flags, level, extra, wk, hitT: -9, swingT: -9, born: now, seen: now, walk: Math.random() * 6 };
-        this.views.set(id, v);
-      }
-      // interpolate from the previous snapshot to this one; snap through teleports
-      const jump = Math.hypot(x - v.tx, z - v.tz) > 6;
-      v.fx = jump ? x : v.tx; v.fz = jump ? z : v.tz; v.frot = jump ? rot : v.trot;
-      v.tx = x; v.tz = z; v.trot = rot;
-      v.t0 = now - age; v.dur = interval;
-      v.hp = hp; v.flags = flags; v.level = level; v.extra = extra; v.wk = wk; v.seen = now;
-    }
-    for (const [id, v] of this.views) {
-      if (!live.has(id)) {
-        if (v.kind === 'm' && !v.gone) { v.gone = now; continue; }
-        if (!v.gone || now - v.gone > 600) this.views.delete(id);
-      }
-    }
+    intake(this.views, snap.ents, performance.now(), interval, age);
     this.nodesDown = new Set(snap.nodes || []);
     if (snap.dvs) this.delves = snap.dvs.map((d) => ({ id: d[0], x: d[1], z: d[2], kind: DELVE_KIND_LIST[d[3]], lvl: d[4], closes: d[5], name: d[6] }));
     this.setDelve(snap.me.dl);
@@ -486,8 +467,9 @@ export class Scene {
     for (const v of this.views.values()) {
       if (v.gone || v.kind === 'j' || v.kind === 't' || v.kind === 'z') continue;
       if (v.id === this.selfId) continue;
-      const h = v.kind === 'm' ? (0.8 + (v.extra === 'gorb_mother' ? 2 : modelOf(v.extra) === 'gorb_brute' ? 0.8 : 0)) * scaleOf(v.extra) : 0.9;
-      const p = this.project(v.x, this.world.heightAt(v.x, v.z) + h, v.z);
+      const B = bodyOf(v.kind, v.extra);
+      const h = v.kind === 'm' ? Math.max(0.8, B.tall * 0.55) : 0.9;
+      const p = this.project(v.x, standY(this.world, v.x, v.z, B.tall) + h, v.z);
       if (!p) continue;
       const d = Math.hypot(p[0] - sx, p[1] - sy) - (v.extra === 'gorb_mother' ? 40 : 0);
       if (d < bd) { bd = d; best = { type: v.kind === 'p' ? 'player' : v.kind === 'm' ? 'monster' : v.kind === 'c' ? 'cache' : 'ent', id: v.id, v }; }
@@ -809,11 +791,12 @@ export class Scene {
     const wm = mat4();
     for (const v of this.views.values()) {
       if (!this.near(v.x, v.z, 60)) continue;
-      const y = H(v.x, v.z);
+      const body = v.kind === 'p' || v.kind === 'm' ? bodyOf(v.kind, v.extra) : null;
+      const y = body ? standY(this.world, v.x, v.z, body.tall) : H(v.x, v.z);
       // off screen: skip (the shadow pass keeps anything whose shadow may show)
-      if (!shadowPass && v.kind !== 'j' && !this.inView(v.x, y + 1, v.z, v.kind === 'm' ? 2 * scaleOf(v.extra) + 1 : 2)) continue;
+      if (!shadowPass && v.kind !== 'j' && !this.inView(v.x, y + 1, v.z, v.kind === 'm' ? cullRadius('m', v.extra) : 2)) continue;
       const flash = now - v.hitT < 110 ? FLASH : null;
-      const goneA = v.gone ? Math.max(0, 1 - (now - v.gone) / 500) : 1;
+      const goneA = presence(v, now);
       if (v.kind === 'p') {
         const dead = v.flags & F.DEAD;
         const moving = v.flags & F.MOVING;
@@ -831,9 +814,8 @@ export class Scene {
         const breathe = moving || dead ? 1 : 1 + Math.sin(T * 2.2 + v.id) * 0.012;
         trs(m, v.x, y + bob, v.z, v.rot, 1, breathe, 1, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0), roll);
         const fac = v.extra === 'hunter' ? 'hunter' : 'witch';
-        const body = this.meshes[fac];
         const tint = flash || (v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
-        R.draw(body, m, tint);
+        R.draw(this.meshes[fac], m, tint);
         if (!dead) {
           const lm = this.meshes[fac + 'Leg'], am = this.meshes[fac + 'Arm'];
           if (fac === 'hunter') {
@@ -902,8 +884,7 @@ export class Scene {
     // blob shadows
     for (const v of this.views.values()) {
       if (!this.near(v.x, v.z, 40) || v.kind === 'j' || v.kind === 'z') continue;
-      const base = modelOf(v.extra);
-      const s = v.kind === 'm' ? (base === 'gorb_mother' ? 3 : base === 'gorb_brute' ? 1.3 : base === 'gorblet' ? 0.5 : 0.8) * scaleOf(v.extra) : 0.5;
+      const s = v.kind === 'm' ? bodyOf('m', v.extra).foot : 0.5;
       trs(m, v.x, H(v.x, v.z) + 0.04, v.z, 0, s);
       R.draw(this.meshes.shadow, m, null, this.shadows ? 0.12 : 0.28, 0);
     }
@@ -912,7 +893,7 @@ export class Scene {
       if (v.kind !== 'p' && v.kind !== 'm') continue;
       const tg = v.flags & F.TARGETED, pt = v.flags & F.PARTY;
       if (!tg && !pt && v.id !== this.selfId) continue;
-      const s = (v.extra === 'gorb_mother' ? 3.2 : modelOf(v.extra) === 'gorb_brute' ? 1.5 : 0.8) * (v.kind === 'm' ? scaleOf(v.extra) : 1) * (tg ? 1 + Math.sin(T * 6) * 0.06 : 1);
+      const s = bodyOf(v.kind, v.extra).ring * (tg ? 1 + Math.sin(T * 6) * 0.06 : 1);
       trs(m, v.x, H(v.x, v.z) + 0.06, v.z, T, s);
       const col = tg ? [1, 0.3, 0.25, 1] : v.id === this.selfId ? [1, 1, 1, 1] : [0.4, 1, 0.6, 1];
       R.draw(this.meshes.ring, m, col, tg ? 0.9 : 0.35, 0);
@@ -920,8 +901,8 @@ export class Scene {
     // marked / cursed foes: a sigil ring that hovers over them
     for (const v of this.views.values()) {
       if (!(v.flags & F.MARKED) || v.gone || !this.near(v.x, v.z, 40)) continue;
-      const sc = v.kind === 'm' ? scaleOf(v.extra) : 1;
-      const top = v.kind === 'm' ? (modelOf(v.extra) === 'gorb_brute' ? 2.9 : 2.0) * sc : 2.6;
+      const B = bodyOf(v.kind, v.extra), sc = B.scale;
+      const top = v.kind === 'm' ? B.top + 0.3 * sc : 2.6;
       trs(m, v.x, H(v.x, v.z) + top, v.z, T * 2.2, 0.38 * sc);
       R.draw(this.meshes.ring, m, [1, 0.35, 0.25, 1], 0.85, 0);
       trs(m, v.x, H(v.x, v.z) + 0.08, v.z, -T * 1.4, 0.95 * sc);

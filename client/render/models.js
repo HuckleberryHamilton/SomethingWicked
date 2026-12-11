@@ -233,6 +233,65 @@ export function monster(type) {
       g.box(0.38, 1.0, 0.35, 0.05, 0.05, 0.75, C.rust); // a rusted blade
       g.box(-0.4, 1.0, 0.2, 0.06, 0.5, 0.38, C.ore); // a dented shield
       break;
+    case 'bristleback': {
+      // a hedge boar: humped back, a ridge of bristles, tusks out front
+      const hide = hex('#6b4a3a'), dark = hex('#3f2a22'), snout = hex('#b88a72');
+      g.ball(0, 0.68, -0.22, 0.55, hide, { sy: 0.85, jitter: 0.1 });
+      g.ball(0, 0.76, 0.24, 0.58, shade(hide, 1.05), { sy: 0.9, jitter: 0.1 });
+      for (let i = 0; i < 6; i++) g.cyl(0, 1.12 - i * 0.04, 0.42 - i * 0.17, 0.07, 0, 0.3, 3, dark, { tipZ: -0.18 });
+      g.ball(0, 0.68, 0.72, 0.34, hide, { detail: 1 });
+      g.box(0, 0.6, 1.0, 0.26, 0.22, 0.24, snout);
+      g.cyl(-0.14, 0.52, 0.98, 0.04, 0, 0.3, 4, C.bone, { tipX: -0.08, tipZ: 0.1 });
+      g.cyl(0.14, 0.52, 0.98, 0.04, 0, 0.3, 4, C.bone, { tipX: 0.08, tipZ: 0.1 });
+      g.box(-0.15, 0.84, 0.94, 0.06, 0.05, 0.03, C.ember); g.box(0.15, 0.84, 0.94, 0.06, 0.05, 0.03, C.ember);
+      g.cyl(-0.2, 0.92, 0.6, 0.07, 0, 0.2, 3, dark, { tipX: -0.08 }); g.cyl(0.2, 0.92, 0.6, 0.07, 0, 0.2, 3, dark, { tipX: 0.08 });
+      for (const [x, z] of [[-0.25, 0.42], [0.25, 0.42], [-0.25, -0.42], [0.25, -0.42]]) g.box(x, 0.18, z, 0.15, 0.36, 0.15, dark);
+      g.cyl(0, 0.74, -0.72, 0.04, 0.01, 0.25, 3, dark, { tipZ: -0.15 });
+      break;
+    }
+    case 'carrion_crow': {
+      // a big black crow on the wing, talons down, eyes like coals
+      const ink = hex('#1f1c26'), sheen = hex('#3a3550');
+      g.ball(0, 1.05, 0, 0.32, ink, { sy: 1.1, detail: 1 });
+      g.ball(0, 1.32, 0.26, 0.2, ink, { detail: 1 });
+      g.cyl(0, 1.27, 0.4, 0.07, 0, 0.06, 4, C.ore, { tipZ: 0.26 });
+      g.box(-0.1, 1.38, 0.39, 0.05, 0.05, 0.03, C.flowerR); g.box(0.1, 1.38, 0.39, 0.05, 0.05, 0.03, C.flowerR);
+      for (const sd of [-1, 1]) {
+        g.box(sd * 0.4, 1.14, -0.04, 0.5, 0.05, 0.4, sheen, sd * 0.12);
+        g.box(sd * 0.82, 1.08, -0.1, 0.42, 0.04, 0.3, ink, sd * 0.28);
+      }
+      g.box(0, 1.0, -0.4, 0.24, 0.05, 0.32, ink);
+      g.cyl(-0.08, 0.66, 0.02, 0.02, 0.035, 0.2, 3, C.bone); g.cyl(0.08, 0.66, 0.02, 0.02, 0.035, 0.2, 3, C.bone);
+      break;
+    }
+    case 'ghoul': {
+      // hunched grave-eater: long arms, head thrust forward, cold eyes
+      const flesh = hex('#8c9a86'), rot = hex('#4e5a4c'), rag = hex('#3b3440');
+      g.box(-0.16, 0.3, 0, 0.12, 0.6, 0.12, rot); g.box(0.16, 0.3, 0, 0.12, 0.6, 0.12, rot);
+      g.cyl(0, 0.48, 0, 0.32, 0.26, 0.32, 7, rag);
+      g.ball(0, 1.0, 0.12, 0.38, flesh, { sy: 1.05, jitter: 0.15 });
+      for (let i = 0; i < 3; i++) g.ball(0, 1.28 - i * 0.16, -0.2 + i * 0.02, 0.07, rot, { detail: 0 });
+      g.ball(0, 1.3, 0.42, 0.22, flesh, { detail: 1 });
+      g.box(0, 1.16, 0.56, 0.2, 0.08, 0.14, rot);
+      g.box(-0.08, 1.34, 0.62, 0.06, 0.05, 0.03, C.glowcap); g.box(0.08, 1.34, 0.62, 0.06, 0.05, 0.03, C.glowcap);
+      g.ball(-0.32, 1.14, 0.18, 0.15, flesh, { detail: 0 }); g.ball(0.32, 1.14, 0.18, 0.15, flesh, { detail: 0 });
+      g.box(-0.37, 0.74, 0.28, 0.11, 0.8, 0.11, flesh, 0.3); g.box(0.37, 0.74, 0.28, 0.11, 0.8, 0.11, flesh, -0.3);
+      g.ball(-0.38, 0.32, 0.32, 0.1, rot, { detail: 0 }); g.ball(0.38, 0.32, 0.32, 0.1, rot, { detail: 0 });
+      break;
+    }
+    case 'cairn_troll': {
+      // a cairn that stood up: boulder body, mossed shoulders, a standing stone on its back
+      const st = C.stone, st2 = C.rock2, moss = shade(C.leaf, 0.8);
+      g.ball(-0.45, 0.45, 0, 0.42, st2, { jitter: 0.3, detail: 0 }); g.ball(0.45, 0.45, 0, 0.42, st2, { jitter: 0.3, detail: 0 });
+      g.ball(0, 1.45, 0, 0.95, st, { jitter: 0.25, sy: 0.9 });
+      g.ball(-0.55, 2.0, -0.1, 0.35, moss, { detail: 0, jitter: 0.3 }); g.ball(0.6, 1.95, -0.15, 0.3, moss, { detail: 0, jitter: 0.3 });
+      g.ball(0, 2.32, 0.35, 0.38, st2, { jitter: 0.25, detail: 0 });
+      g.box(-0.13, 2.36, 0.7, 0.09, 0.06, 0.03, C.fire); g.box(0.13, 2.36, 0.7, 0.09, 0.06, 0.03, C.fire);
+      g.box(-1.05, 1.35, 0.15, 0.4, 0.9, 0.4, st2, 0.2); g.box(1.05, 1.35, 0.15, 0.4, 0.9, 0.4, st2, -0.2);
+      g.ball(-1.12, 0.75, 0.3, 0.38, st, { jitter: 0.3, detail: 0 }); g.ball(1.12, 0.75, 0.3, 0.38, st, { jitter: 0.3, detail: 0 });
+      g.box(0, 2.0, -0.72, 0.35, 1.1, 0.25, st2, 0.1);
+      break;
+    }
     case 'gorb_mother':
       g.ball(0, 2.6, 0, 2.6, shade(C.gorb, 0.65), { sy: 0.9, jitter: 0.16, flatBottom: true });
       g.ball(0, 2.1, 1.3, 1.5, C.gorbBelly, { sy: 0.8, jitter: 0.1 });

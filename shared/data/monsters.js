@@ -13,6 +13,15 @@ export const MONSTERS = {
   thornling: { name: 'Thornling', family: 'beast', hp: 62, dmg: 7, speed: 2.9, range: 1.6, atk: 1.4, xp: 1.4, r: 0.55, aggro: 7, root: 0.6, drops: { herb: [1, 2], timber: [0, 1] }, gold: [1, 4] },
   bog_wisp: { name: 'Bog Wisp', family: 'undead', hp: 46, dmg: 9, speed: 3.9, range: 6.5, atk: 2.0, xp: 1.5, r: 0.45, aggro: 8.5, ranged: true, drain: 0.25, drops: { herb: [0, 2], dust: [0, 1] }, gold: [2, 6] },
   skeleton: { name: 'Restless Bones', family: 'undead', hp: 64, dmg: 9, speed: 3.6, range: 1.7, atk: 1.2, xp: 1.4, r: 0.5, aggro: 8, drops: { dust: [0, 2] }, gold: [2, 7] },
+  // v0.3 additions: one for each stretch of country that had none of its own
+  // hedge boar of the meadows and farms: lowers its tusks (a short, red-ringed gore) before it charges in
+  bristleback: { name: 'Bristleback', family: 'beast', hp: 88, dmg: 8, speed: 4.4, range: 1.6, atk: 1.5, xp: 1.5, r: 0.75, aggro: 6.5, slam: { r: 1.9, wind: 0.6 }, drops: { hide: [1, 2], herb: [0, 1] }, gold: [2, 6] },
+  // the hinterlands' crows: fast, frail, and never alone
+  carrion_crow: { name: 'Carrion Crow', family: 'beast', hp: 28, dmg: 5, speed: 6.4, range: 1.4, atk: 0.85, xp: 0.9, r: 0.4, aggro: 9.5, drops: { hide: [0, 1], dust: [0, 1] }, gold: [1, 3] },
+  // grave-eater of the ashen middle and the crypts: every bite it lands mends it
+  ghoul: { name: 'Barrow Ghoul', family: 'undead', hp: 92, dmg: 10, speed: 4.2, range: 1.7, atk: 1.25, xp: 1.9, r: 0.6, aggro: 8.5, drain: 0.35, drops: { dust: [1, 2], ore: [0, 1] }, gold: [4, 10] },
+  // a heap of standing stones that got up: slow, and its fist comes down hard
+  cairn_troll: { name: 'Cairn Troll', family: 'beast', hp: 250, dmg: 18, speed: 2.6, range: 2.4, atk: 2.8, xp: 3.3, r: 1.15, aggro: 7, slam: { r: 3.0, wind: 1.0 }, drops: { stone: [2, 4], ore: [1, 2] }, gold: [7, 15] },
   // creatures that fight for players (druid and tracker summons, siren illusions)
   spirit_wolf: { name: 'Spirit Wolf', family: 'beast', hp: 60, dmg: 6, speed: 6.6, range: 1.5, atk: 1.0, xp: 0, r: 0.55, aggro: 9, model: 'ashwolf', scale: 0.9, pet: true, drops: {}, gold: [0, 0] },
   bear: { name: 'Wild Bear', family: 'beast', hp: 220, dmg: 12, speed: 5.6, range: 2.0, atk: 1.5, xp: 0, r: 1.0, aggro: 9, model: 'bear', pet: true, drops: {}, gold: [0, 0] },

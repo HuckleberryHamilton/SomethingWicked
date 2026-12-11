@@ -130,6 +130,9 @@ svg { width: 22px; height: 22px; display: block; }
 #stick { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255,255,255,.22); background: radial-gradient(rgba(255,255,255,.08), rgba(255,255,255,.02)); display: none; pointer-events: none; }
 #stick.on { display: block; }
 #stick .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255,255,255,.28); border: 2px solid rgba(255,255,255,.45); }
+/* the thumb flick: a streak that shoots off the way you threw it */
+.flick { position: fixed; width: 90px; height: 6px; margin-top: -3px; border-radius: 3px; transform-origin: 0 50%; pointer-events: none; z-index: 30; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.85)); animation: flick .35s ease-out forwards; }
+@keyframes flick { from { opacity: 1; clip-path: inset(0 100% 0 0); } 40% { opacity: 1; clip-path: inset(0 0 0 0); } to { opacity: 0; clip-path: inset(0 0 0 60%); } }
 
 /* ── thumb arc (bottom right; mirrored for left hands) ── */
 #controls { position: absolute; right: calc(var(--sar) + 6px); bottom: calc(var(--tabh) + var(--sab) + 8px); width: 210px; height: 266px; pointer-events: none; }
@@ -352,6 +355,8 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 2
 .seg { display: flex; background: rgba(0,0,0,.35); border-radius: 12px; padding: 3px; flex: none; }
 .seg button { min-height: 38px; min-width: 52px; padding: 4px 10px; border-radius: 9px; font-weight: 800; font-size: 13px; color: var(--dim); }
 .seg button.on { background: var(--acc); color: #1a1420; }
+.seg.wrap { flex-wrap: wrap; margin: 4px 0 8px; gap: 2px; }
+.seg.wrap button small { font-weight: 600; opacity: .7; }
 .death h2 { color: #ffb3a8; } .death .epi { margin-top: 10px; }
 .mapfull { position: relative; height: min(64vh, 560px); border-radius: 14px; overflow: hidden; background: #0e0b12; margin-top: 8px; }
 .mapfull canvas { width: 100%; height: 100%; display: block; }
