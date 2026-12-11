@@ -1,0 +1,16 @@
+[Unit]
+Description=SomethingWicked: keep the DuckDNS name pointing at this network
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=wicked
+Group=wicked
+EnvironmentFile=/etc/somethingwicked/wicked.env
+ExecStart=/usr/bin/env node /opt/somethingwicked/tools/duckdns.js
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true

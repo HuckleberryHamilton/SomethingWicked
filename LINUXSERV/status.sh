@@ -49,6 +49,12 @@ fi
 if [ -f "$state/state/bad-commit" ]; then
   ok "ATTENTION" "commit $(cut -c1-7 "$state/state/bad-commit") failed to deploy and was rolled back. See $state/state/test.log and build.log"
 fi
+if [ -f "$state/state/held-commit" ]; then
+  ok "ATTENTION" "commit $(cut -c1-7 "$state/state/held-commit") changes the save format, so it was not deployed and the old version keeps running. When you are ready for a new valley: sudo bash $app/LINUXSERV/reset-valley.sh"
+fi
+if systemctl cat wicked-duckdns.timer >/dev/null 2>&1 && [ "$(active wicked-duckdns.timer)" = active ]; then
+  ok "DuckDNS" "timer active, last result: $(journalctl -u wicked-duckdns -n 1 --no-pager -o cat 2>/dev/null | cut -c1-120 || echo 'run with sudo to see')"
+fi
 
 if [ -n "$domain" ]; then
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 6 "https://$domain/healthz" 2>/dev/null || true)"

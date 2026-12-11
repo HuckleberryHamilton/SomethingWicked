@@ -9,7 +9,10 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = path.join(ROOT, 'dist');
+const FINAL = path.join(ROOT, 'dist');
+// Build next to dist/ and swap it in at the end, so a running server (which
+// serves dist/ and picks up a new build by itself) never shows a half-built tree.
+const OUT = path.join(ROOT, 'dist.next');
 
 function walk(dir, base = dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -54,8 +57,21 @@ for (const f of files) {
 const sw = path.join(OUT, 'sw.js');
 fs.writeFileSync(sw, fs.readFileSync(sw, 'utf8').replace('__BUILD__', build));
 
+const OLD = path.join(ROOT, 'dist.old');
+fs.rmSync(OLD, { recursive: true, force: true });
+try {
+  if (fs.existsSync(FINAL)) fs.renameSync(FINAL, OLD);
+  fs.renameSync(OUT, FINAL);
+} catch {
+  // a file held open (Windows) can block the rename: fall back to replacing it
+  fs.rmSync(FINAL, { recursive: true, force: true });
+  fs.renameSync(OUT, FINAL);
+}
+fs.rmSync(OLD, { recursive: true, force: true });
+const shipped = files.map((f) => path.join(FINAL, path.relative(OUT, f)));
+
 let raw = 0, gz = 0, code = 0;
-for (const f of files) {
+for (const f of shipped) {
   const b = fs.readFileSync(f);
   raw += b.length;
   gz += zlib.gzipSync(b, { level: 9 }).length;

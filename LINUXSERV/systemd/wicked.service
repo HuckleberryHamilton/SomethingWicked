@@ -10,6 +10,8 @@ Group=wicked
 WorkingDirectory=/opt/somethingwicked
 EnvironmentFile=/etc/somethingwicked/wicked.env
 Environment=NODE_ENV=production NODE_NO_WARNINGS=1 STATIC=dist
+# the game has no use for the DuckDNS password
+UnsetEnvironment=DUCKDNS_TOKEN
 ExecStart=/usr/bin/env node server/index.js --dist
 Restart=on-failure
 RestartSec=3
