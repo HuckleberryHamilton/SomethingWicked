@@ -17,9 +17,10 @@ const exited = (proc) => new Promise((res) => (proc.exitCode !== null ? res(proc
 /** open a socket, say hello, resolve once welcomed; keeps collecting messages in `got` */
 const join = (port, hello) => new Promise((resolve, reject) => {
   const ws = new WebSocket(`ws://localhost:${port}/ws`);
-  const st = { ws, got: [] };
+  const st = { ws, got: [], closeCode: null };
   ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...hello }));
   ws.onerror = reject;
+  ws.onclose = (e) => { st.closeCode = e.code; };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     st.got.push(m);
@@ -48,6 +49,8 @@ test('SIGTERM warns players and a restart keeps the House', { timeout: 30000 }, 
   proc.kill('SIGTERM');
   assert.equal(await done, 0, 'clean exit on SIGTERM');
   assert.ok(a.got.some((m) => m.t === 'err' && /restarting/i.test(m.msg)), 'connected players are told the valley is restarting');
+  for (let i = 0; i < 20 && a.closeCode == null; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(a.closeCode, 1012, 'sockets close as "service restart", so clients come straight back');
 
   proc = await start(port, data);
   const b = await join(port, { token });

@@ -17,6 +17,8 @@ export class SocketTransport {
     this.cb = () => {};
     this.ws = null;
     this.tries = 0;
+    /** quick retries left after the server said it is restarting */
+    this.restarting = 0;
     this.queue = [];
     this.snapInterval = 100;
     this.snapAge = 0;
@@ -39,6 +41,7 @@ export class SocketTransport {
     this.ws = ws;
     ws.onopen = () => {
       this.tries = 0;
+      this.restarting = 0;
       this.status = 'online';
       ws.send(this.hello());
       for (const m of this.queue.splice(0)) ws.send(m);
@@ -57,9 +60,17 @@ export class SocketTransport {
     ws.onclose = (e) => {
       // signed in elsewhere: reconnecting would just throw the other one off
       if (e.code === 4002) { this.status = 'replaced'; this.cb({ t: 'net', status: 'replaced' }); return; }
+      // the server runs a newer game than this page: only a reload can fix that
+      if (e.code === 4001) { this.status = 'outdated'; this.cb({ t: 'net', status: 'outdated' }); return; }
+      // 1012 = the server is restarting (an update): it is back in a second or
+      // two, so retry at a steady pace instead of backing off
+      const restart = e.code === 1012 || this.restarting > 0;
+      if (e.code === 1012) this.restarting = 20;
       this.status = 'reconnecting';
-      this.cb({ t: 'net', status: 'reconnecting' });
-      const wait = Math.min(8000, 400 * 2 ** this.tries++);
+      this.cb({ t: 'net', status: restart ? 'restarting' : 'reconnecting' });
+      let wait;
+      if (restart) { this.restarting--; wait = 1000; }
+      else wait = Math.min(8000, 400 * 2 ** this.tries++);
       setTimeout(() => this.connect(), wait);
     };
     ws.onerror = () => { try { ws.close(); } catch { /* ignore */ } };
