@@ -1,8 +1,10 @@
 // @ts-check
 // Chat: Say (those near you, either side), Kin (your whole faction) and
-// Party. Text is cleaned and rate-limited here, in the sim, so the server
-// and the offline valley behave the same. Bot Houses chatter in character.
+// Party. Text is cleaned, word-filtered and rate-limited here, in the sim, so
+// the server and the offline valley behave the same. Bot Houses chatter in
+// character.
 import { INTEREST_RADIUS } from '../constants.js';
+import { maskBadWords } from './chatfilter.js';
 
 export const CHANNELS = ['say', 'kin', 'party'];
 const MAX_LEN = 140;
@@ -27,7 +29,8 @@ export function cleanText(s) {
 /** Say something. Returns a reply for the sender. */
 export function say(sim, p, ch, text) {
   if (!CHANNELS.includes(ch)) return { ok: false, msg: 'No such channel' };
-  const msg = cleanText(text);
+  // listed words are masked before the line reaches anyone (see chatfilter.js)
+  const msg = maskBadWords(cleanText(text));
   if (!msg) return { ok: false };
   const t = sim.time;
   const b = (p.chatB ||= { tokens: BURST, at: t, last: '', lastAt: -99 });
