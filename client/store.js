@@ -38,6 +38,10 @@ export const DEFAULT_SETTINGS = {
   fx: 'full',
   chat: true,
   wind: true,
+  /** scenery size variety, 0..1.5 (the Options slider) */
+  scenery: 1,
+  /** tall scenery between the camera and you dissolves */
+  seeThru: true,
   kbd: 'game',
   v: 2,
 };

@@ -7,6 +7,7 @@ import { roadX, WATER_Y, DECK_Y } from '../../shared/world.js';
 import { edges, outside, hinterlandAt, HINTERLANDS, wardX } from '../../shared/shape.js';
 import { fbm, hash2, vnoise } from '../../shared/rng.js';
 import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
+import { sceneryScale, sceneryTint, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT } from './scenery.js';
 
 export const C = {
   witchRobe: hex('#4b3672'), witchRobe2: hex('#6a4c9c'), witchHat: hex('#221a2e'), witchBand: hex('#3fc0ad'),
@@ -311,7 +312,12 @@ export function monster(type) {
 }
 
 // ── props & structures ───────────────────────────────────────────────
-export function prop(g, k, x, y, z, s, r, zi) {
+/**
+ * One prop at (x, y, z). For the blockers (outcrop, spire, oak, bigpine) s is
+ * the collision radius, and m grows the prop without moving its footprint:
+ * a tree's crown and height grow, a rock or spire grows taller.
+ */
+export function prop(g, k, x, y, z, s, r, zi, m = 1) {
   const ry = r;
   switch (k) {
     case 'tree': {
@@ -460,7 +466,7 @@ export function prop(g, k, x, y, z, s, r, zi) {
     // ── blockers: s carries the collision radius ──
     case 'outcrop': {
       const r = s;
-      g.at(x, y - 0.3, z, ry, 1);
+      g.at(x, y - 0.3, z, ry, 1, m);
       const col = zi === 2 ? C.rock2 : C.crag;
       g.ball(0, r * 0.55, 0, r * 0.95, col, { detail: 1, jitter: 0.35, sy: 0.8 });
       g.ball(r * 0.55, r * 0.3, r * 0.3, r * 0.6, shade(col, 1.1), { detail: 0, jitter: 0.4 });
@@ -470,7 +476,7 @@ export function prop(g, k, x, y, z, s, r, zi) {
     }
     case 'spire': {
       const r = s;
-      g.at(x, y - 0.4, z, ry, 1);
+      g.at(x, y - 0.4, z, ry, 1, m);
       g.cyl(0, 0, 0, r * 0.95, r * 0.3, r * 3.6, 6, C.spire, { tipX: r * 0.25, tipZ: -r * 0.1 });
       g.cyl(r * 0.6, 0, r * 0.4, r * 0.55, r * 0.08, r * 2.2, 5, C.spire2, { tipX: r * 0.2 });
       g.cyl(-r * 0.55, 0, -r * 0.3, r * 0.5, r * 0.05, r * 1.6, 5, shade(C.spire, 1.15), { tipX: -r * 0.15 });
@@ -478,9 +484,10 @@ export function prop(g, k, x, y, z, s, r, zi) {
       break;
     }
     case 'oak': {
-      const r = s;
+      // the whole tree grows by m, the trunk by 1/m less: same footprint
+      const r = s / m;
       const leaf = zi === 3 || zi === 4 ? mix(C.leaf2, C.autumn, 0.5) : zi === 1 && hinterlandAt(x, z) ? mix(C.leaf, C.glowcap, 0.15) : shade(C.leaf, 0.9);
-      g.at(x, y - 0.2, z, ry, 1);
+      g.at(x, y - 0.2, z, ry, m);
       g.cyl(0, 0, 0, r * 0.85, r * 0.5, 2.6, 8, shade(C.bark, 0.85), { bottom: false });
       for (let i = 0; i < 5; i++) { const a = i * 1.26; g.cyl(Math.cos(a) * r * 0.6, 0, Math.sin(a) * r * 0.6, r * 0.35, 0.05, 0.7, 4, shade(C.bark, 0.75), { tipX: Math.cos(a) * r * 0.5, tipZ: Math.sin(a) * r * 0.5 }); }
       g.wind(0.45, 3.0);
@@ -492,8 +499,8 @@ export function prop(g, k, x, y, z, s, r, zi) {
       break;
     }
     case 'bigpine': {
-      const r = s;
-      g.at(x, y - 0.2, z, ry, 1);
+      const r = s / m;
+      g.at(x, y - 0.2, z, ry, m);
       g.cyl(0, 0, 0, r * 0.6, r * 0.35, 2.0, 7, C.bark);
       g.wind(0.35, 1.5);
       for (let i = 0; i < 4; i++) g.cyl(0, 1.4 + i * 1.5, 0, 2.3 - i * 0.45, 0, 2.4, 8, shade(C.pine, 0.9 + i * 0.1));
@@ -687,6 +694,8 @@ export function groundColor(x, z, h, seed, rp = regionPair(x, z)) {
 
 /** Props whose shape depends on where they stand (their size is their collision radius). */
 const BUILT_IN_PLACE = new Set(['outcrop', 'spire', 'oak', 'bigpine']);
+/** Living things get a per-prop colour lean; stone and timber keep theirs. */
+const TINTED = new Set(['tree', 'pine', 'bush', 'fern', 'grass', 'heather', 'hedge', 'reeds', 'wheat', 'bigshroom', 'mushroom', 'flowers']);
 /** @type {Map<string, Geo>} */
 const PREFABS = new Map();
 /** A prop kind built once at the origin (per band and variant), smoothed, ready to stamp. */
@@ -715,7 +724,8 @@ const jit = (px, pz) => [px + (hash2(px, pz, 3) - 0.5) * 0.5, pz + (hash2(pz, px
  * @param {any} world @param {any[]} props props already bucketed into this chunk
  * @returns {{g: Geo, water: Geo|null}}
  */
-export function buildChunk(world, x0, z0, x1, z1, props, extras) {
+export function buildChunk(world, x0, z0, x1, z1, props, extras, opts = {}) {
+  const variety = opts.variety ?? VARIETY_DEFAULT;
   const g = new Geo();
   g.seed = Math.abs(z0 * 31 + x0 * 17 + 7) || 3;
   const G = world.groundAt || world.heightAt;
@@ -767,15 +777,29 @@ export function buildChunk(world, x0, z0, x1, z1, props, extras) {
   const zi = (z) => (z < -VALLEY.havenEdge ? 0 : z < -VALLEY.frontierEdge ? 1 : z <= VALLEY.frontierEdge ? 2 : z <= VALLEY.havenEdge ? 3 : 4);
   // scenery is stamped from prefabs (built and smoothed once); rocks big
   // enough to block your way, and the structures, are built in place
+  // Sizes and tints are the drawing's own (scenery.js): a few of the trees,
+  // rocks and odd things grow into giants, and tall ones carry the cutaway
+  // mark so they dissolve when they stand between you and the camera.
   for (const p of props) {
     const y = H(p.x, p.z);
     if (BUILT_IN_PLACE.has(p.k)) continue;
     const variant = (Math.floor(p.x * 7.3) ^ Math.floor(p.z * 5.1)) & 3;
-    g.stamp(prefab(p.k, zi(p.z), variant % 3), p.x, p.k === 'lily' ? WATER_Y + 0.03 : y, p.z, p.s, p.r);
+    const sc = sceneryScale(p.k, p.x, p.z, variety);
+    // a giant sits a touch deeper, so its roots meet sloping ground
+    const sink = sc > 1.3 ? 0.08 * sc : 0;
+    g.stamp(prefab(p.k, zi(p.z), variant % 3), p.x, p.k === 'lily' ? WATER_Y + 0.03 : y - sink, p.z, p.s * sc, p.r, TINTED.has(p.k) ? sceneryTint(p.x, p.z) : null, CUTAWAY.has(p.k) ? CUT_FLAG : 0);
   }
   const placed = g.count;
-  for (const p of props) if (BUILT_IN_PLACE.has(p.k)) prop(g, p.k, p.x, H(p.x, p.z), p.z, p.s, p.r, zi(p.z));
+  for (const p of props) {
+    if (!BUILT_IN_PLACE.has(p.k)) continue;
+    const from = g.count;
+    prop(g, p.k, p.x, H(p.x, p.z), p.z, p.s, p.r, zi(p.z), sceneryScale(p.k, p.x, p.z, variety));
+    if (CUTAWAY.has(p.k)) g.flag(from, g.count, CUT_FLAG);
+  }
+  // towns, camps and ruins are tall enough to hide you too
+  const built = g.count;
   if (extras) extras(g, H, x0, z0, x1, z1);
+  g.flag(built, g.count, CUT_FLAG);
   // rounded things read round; boxes and cut stone keep their edges
   g.smooth(placed, g.count, 0.8);
 

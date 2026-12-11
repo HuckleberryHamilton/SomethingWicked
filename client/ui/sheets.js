@@ -1014,6 +1014,8 @@ export class Sheets {
         + row('Sharpness', 'Auto drops it when slow', seg('res', [['auto', 'Auto'], [0.75, 'Low'], [1, 'High']]))
         + row('Camera', '', seg('zoom', [[0.8, 'Near'], [1, 'Mid'], [1.25, 'Far']]))
         + row('Shadows', '', onOff('shadows'))
+        + row('Scenery size', 'Giant trees, stones and toadstools. 0% keeps them all true to size', `<span class="range"><input type="range" id="o-scenery" min="0" max="150" step="10" value="${Math.round((s.scenery ?? 1) * 100)}" aria-label="Scenery size variety"><b id="o-scenery-v">${Math.round((s.scenery ?? 1) * 100)}%</b></span>`)
+        + row('See-through trees', 'Tall scenery in front of you fades away', onOff('seeThru'))
         + row('Effects', '', seg('fx', [['full', 'Full'], ['lite', 'Lite']]))
         + row('Wind', '', onOff('wind'))
         + row('Names', '', onOff('names'))
@@ -1028,6 +1030,12 @@ export class Sheets {
       <button class="btn resume" data-m="close">Resume</button>
       <div class="pane">${body}</div>
       <button class="btn ghost exit" data-m="exit">Exit</button>`, 'pause');
+    // the scenery slider shows its value as it moves and rebuilds the world when let go
+    const rg = /** @type {HTMLInputElement|null} */ (document.getElementById('o-scenery'));
+    if (rg) {
+      rg.addEventListener('input', () => { const v = $('o-scenery-v'); if (v) v.textContent = rg.value + '%'; });
+      rg.addEventListener('change', () => this.app.setSetting('scenery', +rg.value / 100));
+    }
   }
 
   installHelp() {

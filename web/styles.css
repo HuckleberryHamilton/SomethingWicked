@@ -357,6 +357,9 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 2
 .seg button.on { background: var(--acc); color: #1a1420; }
 .seg.wrap { flex-wrap: wrap; margin: 4px 0 8px; gap: 2px; }
 .seg.wrap button small { font-weight: 600; opacity: .7; }
+.range { display: flex; align-items: center; gap: 8px; flex: none; }
+.range input { width: 128px; accent-color: var(--acc); }
+.range b { min-width: 40px; text-align: right; font-size: 13px; color: var(--dim); }
 .death h2 { color: #ffb3a8; } .death .epi { margin-top: 10px; }
 .mapfull { position: relative; height: min(64vh, 560px); border-radius: 14px; overflow: hidden; background: #0e0b12; margin-top: 8px; }
 .mapfull canvas { width: 100%; height: 100%; display: block; }

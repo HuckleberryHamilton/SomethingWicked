@@ -153,7 +153,7 @@ class App {
     document.body.classList.toggle('lefty', s.hand === 'left');
     setSound(s.sound);
     setMusic(s.music !== false);
-    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; }
+    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; this.scene.cutaway = s.seeThru !== false; this.scene.setVariety(s.scenery ?? 1); }
     if (s.res !== 'auto') this.dynRes = 1;
     if (this.hud) this.hud.settings = s;
     this.chat?.useKeyboard();
@@ -259,6 +259,8 @@ class App {
       this.scene.lite = this.settings.fx === 'lite';
       this.scene.shadowEvery = this.settings.fps >= 60 ? 2 : 1;
       this.scene.r.wind = this.settings.wind === false ? 0 : 1;
+      this.scene.cutaway = this.settings.seeThru !== false;
+      this.scene.setVariety(this.settings.scenery ?? 1);
       this.hud = new Hud(this.scene, this.settings);
       this.hud.quick = store.get('quick.' + this.player) || 'dodge';
       this.input = new Input($('gl'), $('stick'));

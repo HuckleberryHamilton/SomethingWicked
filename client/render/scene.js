@@ -14,6 +14,7 @@ import { F } from '../../shared/protocol.js';
 import { decorLinks } from '../../shared/data/items.js';
 import { intake, presence } from './views.js';
 import { bodyOf, cullRadius, standY, monsterMeshes } from './bodies.js';
+import { sphereNearSight, VARIETY_DEFAULT, VARIETY_MAX } from './scenery.js';
 
 const CHUNK = 24;
 const ENV = [
@@ -68,6 +69,12 @@ export class Scene {
     /** @type {string[]} */
     this.chunkQueue = [];
     this.chunkAt = { x: 1e9, z: 1e9 };
+    /** chunks waiting for a rebuild (the size slider moved) */
+    this.stale = new Set();
+    /** scenery size variety, 0..VARIETY_MAX */
+    this.variety = VARIETY_DEFAULT;
+    /** tall scenery between camera and player dissolves */
+    this.cutaway = true;
     /** props bucketed by chunk, so a chunk build only touches its own */
     this.propBins = new Map();
     // rock blockers are props too; their size is their collision radius
@@ -173,7 +180,7 @@ export class Scene {
         const d = Math.hypot(cx - x, cz - z);
         if (d > R) continue;
         const k = i + ',' + j;
-        if (this.chunks.has(k)) continue;
+        if (this.chunks.has(k) && !this.stale.has(k)) continue;
         if (!M.chunkVisible(i * CHUNK, j * CHUNK, (i + 1) * CHUNK, (j + 1) * CHUNK)) continue;
         want.push({ k, d });
       }
@@ -182,18 +189,34 @@ export class Scene {
     this.chunkQueue = want.map((w) => w.k);
     const drop = R + CHUNK * 2;
     for (const [k, c] of this.chunks) {
-      if (Math.hypot(c.cx - x, c.cz - z) > drop) { this.r.free(c.mesh); this.r.free(c.wmesh); this.chunks.delete(k); }
+      if (Math.hypot(c.cx - x, c.cz - z) > drop) { this.r.free(c.mesh); this.r.free(c.wmesh); this.chunks.delete(k); this.stale.delete(k); }
     }
+  }
+
+  /**
+   * Scenery size variety (the Options slider, 0..1.5). Chunks already built
+   * are rebuilt in place, nearest first, and stay drawn until then.
+   */
+  setVariety(v) {
+    const next = Math.max(0, Math.min(VARIETY_MAX, +v || 0));
+    if (next === this.variety) return;
+    this.variety = next;
+    for (const k of this.chunks.keys()) this.stale.add(k);
+    this.ensureChunks(this.camT.x, this.camT.z);
   }
 
   buildSomeChunks(budgetMs = 6) {
     const t0 = performance.now();
     while (this.chunkQueue.length && performance.now() - t0 < budgetMs) {
       const k = /** @type {string} */ (this.chunkQueue.shift());
-      if (this.chunks.has(k)) continue;
+      const old = this.chunks.get(k);
+      if (old && !this.stale.has(k)) continue;
+      // a stale chunk stays on screen until its rebuild is ready
+      if (old) { this.r.free(old.mesh); this.r.free(old.wmesh); this.chunks.delete(k); }
+      this.stale.delete(k);
       const [i, j] = k.split(',').map(Number);
       const x0 = i * CHUNK, z0 = j * CHUNK;
-      const built = M.buildChunk(this.world, x0, z0, x0 + CHUNK, z0 + CHUNK, this.propBins.get(k) || [], this.extras);
+      const built = M.buildChunk(this.world, x0, z0, x0 + CHUNK, z0 + CHUNK, this.propBins.get(k) || [], this.extras, { variety: this.variety });
       const data = built.g.data();
       const wmesh = built.water ? this.r.mesh(built.water.data()) : null;
       // a bounding sphere for culling (props can overhang the chunk)
@@ -597,6 +620,16 @@ export class Scene {
     // ── lights: the four that matter most near the camera ──
     this.pickLights(night);
 
+    // ── the cutaway: tall scenery between the camera and you dissolves ──
+    const self = this.selfId != null ? this.views.get(this.selfId) : null;
+    const foc = R.focus;
+    if (self && this.cutaway && !this.delve) {
+      foc[0] = self.x; foc[1] = H(self.x, self.z) + 1.1; foc[2] = self.z; foc[3] = 1;
+      R.cutCol.set(this.faction === 'hunter' ? [1, 0.62, 0.3] : [0.78, 0.55, 1]);
+    } else foc[3] = 0;
+    const cam = this.camPos;
+    const cutNear = (x, y, z, r) => foc[3] > 0 && sphereNearSight(cam, foc, x, y, z, r, R.cutR);
+
     R.time = this.time;
     R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, ground: this.env.ground, sunCol: this.env.sun, sun: SUN, fogR: this.delve ? [this.camDist * 0.7, this.camDist * 1.7] : [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc, expo: 1.0 - 0.08 * night });
     const waters = [];
@@ -604,13 +637,16 @@ export class Scene {
     else for (const c of this.chunks.values()) {
       if (Math.hypot(c.cx - this.camT.x, c.cz - this.camT.z) > VR + CHUNK) continue;
       if (!this.inView(c.bx, c.by, c.bz, c.br)) continue;
+      R.useCut(cutNear(c.bx, c.by, c.bz, c.br));
       R.draw(c.mesh, m);
       if (c.wmesh) waters.push(c.wmesh);
     }
     for (const h of this.homes.values()) {
       if (this.delve || !this.near(h.x, h.z, 75) || !this.inView(h.x, H(h.x, h.z) + 2, h.z, 7)) continue;
+      R.useCut(cutNear(h.x, H(h.x, h.z) + 2, h.z, 7));
       R.draw(h.mesh, m);
     }
+    R.useCut(false);
     // resource nodes, each with a glint so it reads apart from scenery
     this.glints.length = 0;
     for (const n of this.delve ? [] : this.nearNodes()) {
