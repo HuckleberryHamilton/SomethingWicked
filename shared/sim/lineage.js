@@ -69,7 +69,7 @@ export function newLedger(house, gen, season, time, level) {
 export const monsterKills = (L) => L.kills.gorb + L.kills.beast + L.kills.undead + L.kills.boss;
 
 function fmtLife(sec) {
-  if (sec < 90) return `${Math.max(1, Math.round(sec))} seconds`;
+  if (sec < 90) { const n = Math.max(1, Math.round(sec)); return `${n} second${n === 1 ? '' : 's'}`; }
   const m = Math.round(sec / 60);
   if (m < 90) return `${m} minute${m === 1 ? '' : 's'}`;
   const h = Math.floor(m / 60);

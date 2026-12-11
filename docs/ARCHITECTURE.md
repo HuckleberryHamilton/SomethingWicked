@@ -47,7 +47,7 @@ flowchart LR
 | Snapshot rate | 10 Hz on the server (every 2nd tick), every tick offline |
 | Interest management | 42 m box around the player; enemy traps never sent to the other faction |
 | Snapshot size | about 1.2 KB average (JSON), so about 12 KB/s per client; lairs within 60 m add a few bytes |
-| Protocol version | `PROTOCOL = 7`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 3`) wake at the hearth |
+| Protocol version | `PROTOCOL = 7`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 4`) wake at the hearth |
 | Save format | `SAVE_FORMAT = 1`; a server refuses saves of another format (exit code 3), so an auto-deploy rolls back or is held instead of breaking them. Shrines, bastions and a Raid Night in progress are saved as meta `world` and carry over a restart in the same season |
 | Metadata | names and Houses sent once per entity per session |
 | Inventory | only when it changes (dirty flag), plus every 20th snapshot |
