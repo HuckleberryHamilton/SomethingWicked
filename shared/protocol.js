@@ -7,6 +7,8 @@ import { xpToNext, DODGE, apCost, AFFINITY_LVL } from './data/progression.js';
 import { loadoutOf, spareAbilities } from './sim/combat.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
+import { standingFor } from './sim/standings.js';
+import { wellView } from './sim/well.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys. */
 export const PROTOCOL = 7;
@@ -129,7 +131,9 @@ export function buildSnapshot(sim, p, session, events) {
       sh: sim.shrines.map((x) => [Math.round(x.prog), x.owner, x.present.witch, x.present.hunter]),
       bs: sim.bastions.map((b) => [Math.round((b.hp / b.maxHp) * 100), b.vuln, b.ruined]),
       lr: lairsNear(sim, p),
-      se: { n: s.n, name: s.name, left: Math.max(0, Math.round(s.len - (sim.time - s.start))), raid: s.raid, rl: s.raid ? Math.round(s.raidEnd - sim.time) : Math.round(s.nextRaid - sim.time), sc: s.score },
+      se: { n: s.n, name: s.name, left: Math.max(0, Math.round(s.len - (sim.time - s.start))), raid: s.raid, rl: s.raid ? Math.round(s.raidEnd - sim.time) : Math.round(s.nextRaid - sim.time), sc: s.score,
+        // where you stand: [mode, score, place, of, ahead, aheadScore, behind, behindScore]
+        st: standingFor(sim, p) },
     },
     nodes: [...sim.nodesDown].map((n) => n.id),
     ev: events,
@@ -159,7 +163,7 @@ export function invData(sim, p) {
     loadout: h.loadout,
     house: {
       id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, look: h.look ?? 0, renown: Math.floor(h.renown),
-      perks: h.perks, home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge, grudgeName: h.grudge != null ? sim.houses.get(h.grudge)?.name ?? null : null,
+      perks: h.perks, well: wellView(sim, h), home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge, grudgeName: h.grudge != null ? sim.houses.get(h.grudge)?.name ?? null : null,
     },
   };
 }

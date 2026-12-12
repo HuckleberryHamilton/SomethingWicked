@@ -78,6 +78,20 @@ export function gearScore(it) {
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+/** 1st, 2nd, 3rd, 4th, 11th, 21st... */
+export function ordinal(n) {
+  const t = n % 100;
+  const s = t >= 11 && t <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+  return n + s;
+}
+
+/** Longer spans: 2d 4h, 5h 12m, 9m. */
+export function fmtLong(s) {
+  s = Math.max(0, Math.round(s));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m` : `${s}s`;
+}
+
 export function fmtTime(s) {
   s = Math.max(0, Math.round(s));
   const m = Math.floor(s / 60), r = s % 60;
@@ -115,9 +129,12 @@ export class Hud {
     this.vialAt = performance.now();
     /** the portrait drawn last, as faction:look */
     this.portraitKey = '';
-    // where the map sits and whether the strip is folded, kept per device
+    // which banner comes first and which are unrolled, kept per device
     document.body.classList.toggle('mapleft', !!store.get('hud.mapleft'));
-    document.body.classList.toggle('stripfold', !!store.get('hud.stripfold'));
+    for (const id of ['evb', 'locb']) this.setRoll(id, !!store.get('hud.open.' + id));
+    // what hangs under the banners (the target frame) follows how far they drop
+    const bn = $('banners');
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => document.documentElement.style.setProperty('--bh', bn.offsetHeight + 'px')).observe(bn);
     /** the region the camera was last in, for the area banner */
     this.regionId = null;
     this.regionAt = 0;
@@ -216,12 +233,12 @@ export class Hud {
     this.areaBanner(me);
 
     const zoneCls = 'r' + Math.min(3, me.rel);
-    if (this.vals.get('zone:c') !== zoneCls) { this.vals.set('zone:c', zoneCls); this.el('zone').className = zoneCls; this.vals.delete('zone:hl'); }
+    if (this.vals.get('zone:c') !== zoneCls) { this.vals.set('zone:c', zoneCls); const lb = this.el('locb'); lb.classList.remove('r0', 'r1', 'r2', 'r3'); lb.classList.add(zoneCls); }
     const hl = me.rel === 1 && hinterlandAt(me.x, me.z) === this.faction;
     const hlName = hl ? this.scene.world.regions.find((r) => r.faction === this.faction)?.name : null;
     this.txt('zone-name', me.camp ? (this.scene.world.camps.find((c) => c.faction === this.faction)?.name || 'Camp') : hlName || ZONES[me.zone].name);
     this.txt('zone-rule', (me.camp ? 'Camp: safe, banks your bag' : hl ? HINTER_RULE : REL_RULE[me.rel]) + (me.wnd ? ` · wounded ${me.wnd}s` : '') + (me.idle ? ' · idle' : ''));
-    this.flag('zone', 'hl', !!(hl || me.camp));
+    this.flag('locb', 'hl', !!(hl || me.camp));
 
     if (me.ab) this.setLoadout(me.ab);
     this.abBtns ||= /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.ab[data-ab]')]);
@@ -247,11 +264,8 @@ export class Hud {
     else if (me.rec > 0) { this.flag('channel', 'on', true); this.txt('channel-label', me.tr ? 'Travelling' : 'Recalling to the hearth'); this.width('channel-fill', 1 - me.rec / (me.tr ? 2.5 : 4)); }
     else this.flag('channel', 'on', false);
 
-    const se = snap.obj.se;
-    this.txt('season-name', `Season ${se.n} · ${fmtTime(se.left)}`);
-    this.html('season-score', `<b class="w">${se.sc.witch}</b> · <b class="h">${se.sc.hunter}</b>`);
-    this.flag('season-raid', 'on', !!se.raid);
-    this.txt('season-raid', se.raid ? `Raid Night · ${fmtTime(se.rl)}` : `Raid in ${fmtTime(se.rl)}`);
+    this.standing(snap.obj.se);
+    this.well(inv);
 
     this.html('party-frames', snap.party.map((m) => `<div class="pf${m.dead ? ' dead' : ''}">${esc(m.n)} <small>${m.l}</small><div class="bar"><i style="width:${Math.round(Math.max(0, (m.hp / m.mh) * 100))}%"></i></div></div>`).join(''));
 
@@ -325,6 +339,7 @@ export class Hud {
       ${row('Level', String(me.l))}
       ${row('Calling', A ? `<em style="color:${A.color}">${esc(A.name)}</em>` : me.l < 3 ? 'from level 3' : 'not chosen')}
       ${inv?.house ? row('Renown', String(inv.house.renown ?? 0)) : ''}
+      ${inv?.house?.well ? row('The Well', inv.house.well.r ? '<em style="color:#9fe0ff">full: draw it</em>' : `fills in ${fmtLong(inv.house.well.in / 1000)}`) : ''}
       ${inv?.ways ? row('Waystones', String(inv.ways.length)) : ''}
       ${inv?.bag ? row('Gold', String(inv.bag.gold ?? 0)) : ''}
     </div>
@@ -575,7 +590,7 @@ export class Hud {
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
 
     const now = performance.now();
-    if (now > this.mmAt) { this.mmAt = now + 220; this.drawMinimap(snap); }
+    if (now > this.mmAt && this.el('locb').classList.contains('open')) { this.mmAt = now + 220; this.drawMinimap(snap); }
   }
 
   /**
@@ -588,7 +603,7 @@ export class Hud {
     if (!g) return;
     this.valley ||= valleyImage();
     const W = c.width, Hh = c.height;
-    const u = W / 96; // canvas pixels per CSS pixel
+    const u = W / (c.clientWidth || 96); // canvas pixels per CSS pixel
     const me = snap.me;
     // the local view: the world map itself, about 100 feet (30 m) round the heir
     const span = 60; // world metres across the circle
@@ -716,19 +731,59 @@ export class Hud {
     g.restore();
   }
 
-  /** The map's corner: the top right, or under the card on the left. */
+  /** Swap the two banners: the map first, or where you stand first. */
   flipMap() {
     const left = !document.body.classList.contains('mapleft');
     document.body.classList.toggle('mapleft', left);
     store.set('hud.mapleft', left);
   }
 
-  /** Fold the season strip to one line, or open it again. */
-  foldStrip() {
-    const folded = !document.body.classList.contains('stripfold');
-    document.body.classList.toggle('stripfold', folded);
-    this.el('btn-fold').setAttribute('aria-expanded', String(!folded));
-    store.set('hud.stripfold', folded);
+  /** Roll a banner up, or let it down. */
+  setRoll(id, open) {
+    const b = $(id);
+    b.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', String(open));
+    if (id === 'locb' && open) this.mmAt = 0;
+  }
+
+  /** A tap on a banner: unroll it, or roll it back up. Kept per device. */
+  toggleRoll(id) {
+    const open = !$(id).classList.contains('open');
+    this.setRoll(id, open);
+    store.set('hud.open.' + id, open);
+  }
+
+  /**
+   * The first banner: where you stand. Rolled up it shows only your score and
+   * place; unrolled, the time left and the heirs just ahead of you and just
+   * behind. The season's world numbers (its clock and the two peoples' tally)
+   * hang under the map instead, since they are about the valley, not you.
+   * @param {any} se snap.obj.se
+   */
+  standing(se) {
+    const st = se.st || ['s', 0, 0, 0, '', 0, '', 0];
+    const [mode, score, place, of, upN, upS, dnN, dnS] = st;
+    const raid = mode === 'r';
+    this.flag('evb', 'raid', raid);
+    this.txt('ev-score', String(score));
+    this.txt('ev-place', place ? ordinal(place) : '—');
+    const what = raid ? `Raid Night · ${fmtTime(se.rl)} left` : `Season ${se.n} · ends in ${fmtLong(se.left)}`;
+    this.txt('ev-what', what);
+    this.html('ev-ahead', upN ? `<i>${ordinal(place - 1)}</i><span>${esc(upN)}</span><b>${upS - score}</b>` : place === 1 ? '<i>1st</i><span>No one ahead</span>' : '');
+    this.html('ev-behind', dnN ? `<i>${ordinal(place + 1)}</i><span>${esc(dnN)}</span><b>${score - dnS}</b>` : '');
+    this.txt('ev-next', raid ? 'Hold two shrines to breach their bastion' : `Raid Night in ${fmtTime(se.rl)}`);
+    const label = `${raid ? 'Raid Night' : 'Season ' + se.n}: ${raid ? 'renown this raid' : 'renown'} ${score}, ${place ? ordinal(place) + ' of ' + of : 'not placed'}. Tap to ${this.el('evb').classList.contains('open') ? 'roll up' : 'unroll'}`;
+    if (this.vals.get('ev:lbl') !== label) { this.vals.set('ev:lbl', label); this.el('evb').setAttribute('aria-label', label); }
+    // the valley's numbers, under the map
+    this.txt('world-season', `Season ${se.n} · ${fmtLong(se.left)} left`);
+    this.html('world-score', `<b class="w">Witches ${se.sc.witch}</b> · <b class="h">${se.sc.hunter} Hunters</b>`);
+  }
+
+  /** The House Well's bucket hangs under the first banner while the well is full. */
+  well(inv) {
+    const w = inv?.house?.well;
+    const ready = !!w?.r;
+    if (this.vals.get('well') !== ready) { this.vals.set('well', ready); this.el('btn-well').hidden = !ready; }
   }
 
   /** Floating combat text and gains. */

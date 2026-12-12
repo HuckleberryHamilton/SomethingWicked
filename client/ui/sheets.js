@@ -10,12 +10,13 @@ import { BAG_SLOTS } from '../../shared/constants.js';
 import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
 import { houseFootprint } from '../../shared/sim/economy.js';
+import { BUCKETS } from '../../shared/sim/well.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
 import { LOOKS } from '../../shared/data/looks.js';
 import { portraitSVG } from './portrait.js';
 import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '../../shared/player.js';
 import { LocalTransport } from '../net/local.js';
-import { esc, fmtTime, gearScore, DECOR_ICON } from './hud.js';
+import { esc, fmtTime, fmtLong, gearScore, DECOR_ICON } from './hud.js';
 import { sfx } from '../audio.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -747,6 +748,12 @@ export class Sheets {
       case 'import2': if (this.pending) this.app.loadSave(this.pending.player, this.pending.save); break;
       case 'map': this.map(); break;
       case 'card': if (this.cardRec) { b.textContent = 'Drawing…'; const r = await shareCard(this.cardRec); b.textContent = r === 'shared' ? 'Shared' : r === 'saved' ? 'Saved to your device' : 'Could not share'; } break;
+      case 'draw': {
+        b.setAttribute('disabled', '');
+        const r = await this.app.cmd({ c: 'well' });
+        if (!r?.ok) { this.closeModal(); this.app.hud?.toast(r?.msg || 'The well did not answer. Try again', 'warn'); }
+        break;
+      }
       case 'travel': this.closeModal(); await this.app.cmd({ c: 'travel', id: +(/** @type {string} */ (b.dataset.id)) }); break;
     }
   }
@@ -957,6 +964,28 @@ export class Sheets {
       <p class="note">Your Haven is safe. Your Frontier costs you your bag. The Contested middle is where heirs truly die.</p>`, 'founding');
     this.modalData = { cb, faction: 'witch', look: 0 };
     document.body.classList.remove('hunter');
+  }
+
+  /**
+   * The House Well: seven buckets on a rope. Those already drawn on this run
+   * are ticked, today's glows, and the rest show what they hold.
+   * @param {{r:boolean, s:number, d:number, sl:number, in:number}|undefined} w
+   */
+  well(w) {
+    if (!w) return;
+    const label = (b) => b.keep ? 'A keepsake' : b.renown ? `${b.renown} renown` : b.draughts ? `${b.draughts} draughts` : b.gold && b.res ? `${b.gold} gold +` : b.gold ? `${b.gold} gold` : Object.entries(b.res || {}).map(([k, n]) => `${n} ${RESOURCES[k]?.name.toLowerCase() || k}`).join(', ');
+    const icon = (b) => b.keep ? 'house' : b.renown ? 'crown' : b.draughts ? 'flask' : b.gold ? 'coin' : RESOURCES[Object.keys(b.res || {})[0]]?.icon || 'well';
+    const cells = BUCKETS.map((b, i) => {
+      const cls = i < w.s ? 'got' : i === w.s ? (w.r ? 'now' : 'next') : '';
+      return `<div class="bk ${cls}${i === 6 ? ' big' : ''}"><i>${i + 1}</i><svg><use href="#i-${i < w.s ? 'check' : icon(b)}"/></svg><small>${esc(label(b))}</small></div>`;
+    }).join('');
+    const say = w.r
+      ? (w.sl ? `The rope slipped back ${w.sl} while you were away. Today's bucket is number ${w.s + 1}.` : w.d ? `Today's bucket is number ${w.s + 1}.` : 'Draw once a day. Each day in a row brings up a better bucket, and the seventh brings a keepsake for the home.')
+      : `You drew today. It fills again in ${fmtLong(w.in / 1000)}.`;
+    this.modal(`<h2>The House Well</h2><p>${esc(say)}</p>
+      <div class="bks">${cells}</div>
+      <p class="note">What it brings goes to the House stash, so it outlives this heir. A missed day slips the rope back one bucket, not to the start.</p>
+      <div class="row-btns"><button class="btn ghost" data-m="close">${w.r ? 'Later' : 'Close'}</button>${w.r ? '<button class="btn" data-m="draw" style="flex:1">Draw the bucket</button>' : ''}</div>`, 'well');
   }
 
   boons(offer) {

@@ -406,6 +406,7 @@ class App {
       case 'newheir': this.lastLevel = null;
         hud.splash({ title: ev.name, sub: 'The line continues', icon: 'crown', color: this.faction === 'witch' ? '#b88cff' : '#ff9a52', big: true, lines: ['takes up the name'] }); this.pred = null; break;
       case 'season_end': this.sheets.seasonEnd(ev.summary, ev.record, ev.next); break;
+      case 'well': this.onWell(ev); break;
       case 'raid': sfx('raid'); hud.toast(ev.on ? 'Raid Night falls. Hold two shrines to breach their bastion.' : 'Dawn. The bastions are rebuilt.', 'warn'); break;
       case 'invite': hud.toast(`${ev.from} invites you to their party`, 'good'); break;
       case 'zone': {
@@ -447,6 +448,25 @@ class App {
   }
 
   /** Something crafted, brewed, built or bought. */
+  /** A bucket from the House Well: what it brought up, and how the rope stands. */
+  onWell(ev) {
+    const hud = this.hud;
+    if (!hud) return;
+    sfx('shrine');
+    this.sheets.closeModal();
+    const g = ev.gift || {};
+    const bits = [];
+    if (g.gold) bits.push(`${g.gold} gold`);
+    for (const [k, n] of Object.entries(g.res || {})) bits.push(`${n} ${RESOURCES[k]?.name.toLowerCase() || k}`);
+    if (g.draughts) bits.push(`${g.draughts} healing draughts`);
+    if (g.renown) bits.push(`${g.renown} renown`);
+    if (g.keep) bits.push(`a ${DECOR[g.keep]?.name.toLowerCase() || g.keep} for the home`);
+    const lines = [esc(bits.join(' · ')) + (g.renown && bits.length === 1 ? '' : ' · in your stash')];
+    lines.push(ev.next === 0 ? 'The rope starts over tomorrow' : `Tomorrow: bucket ${ev.next + 1} of 7`);
+    if (ev.slip) lines.push(`The rope slipped back ${ev.slip} while you were away`);
+    hud.splash({ title: g.step === 6 ? 'The seventh bucket' : `Bucket ${g.step + 1} of 7`, sub: 'The House Well', icon: 'well', color: '#9fe0ff', big: g.step === 6, lines });
+  }
+
   onMade(ev) {
     const hud = this.hud;
     sfx('level');
@@ -567,7 +587,15 @@ class App {
     tap('btn-full', () => this.fullscreen());
     tap('minimap', () => this.sheets.map());
     tap('btn-flip', () => this.hud?.flipMap());
-    tap('btn-fold', () => this.hud?.foldStrip());
+    // the two banners unroll on a tap (Enter or Space with a keyboard)
+    for (const id of ['evb', 'locb']) {
+      const b = $(id);
+      b.addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); sfx('ui'); this.hud?.toggleRoll(id); });
+      b.addEventListener('keydown', (e) => { if (e.target === b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.hud?.toggleRoll(id); } });
+    }
+    // reading the unrolled lines should not roll the banner back up
+    for (const el of document.querySelectorAll('.scroll .more')) el.addEventListener('click', (e) => { if (!(/** @type {HTMLElement} */ (e.target)).closest('button')) e.stopPropagation(); });
+    tap('btn-well', () => this.sheets.well(this.inv?.house?.well));
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
   }

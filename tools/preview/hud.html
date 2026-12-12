@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HUD preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../web/styles.css">
+<style>
+  /* a stand-in for the 3D valley behind the HUD */
+  #gl { background: radial-gradient(60% 40% at 50% 62%, #4a5a34, transparent 70%), radial-gradient(40% 30% at 20% 30%, #2c3a24, transparent 70%), linear-gradient(180deg, #1c2418, #2e3a22 40%, #3a4628 70%, #26301c); }
+  #boot { display: none !important; }
+  #previewerr { position: fixed; z-index: 999; left: 0; right: 0; bottom: 0; background: #400; color: #fff; font: 12px monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body class="witch">
+<div id="previewerr"></div>
+<!-- A dev preview of the HUD with a real offline valley behind its numbers.
+     Query: f=hunter, ev=1 / loc=1 (unrolled), raid=1, well=0 (already drawn), modal=well, qp=1 -->
+<script type="module" src="./hud.js"></script>
+</body>
+</html>

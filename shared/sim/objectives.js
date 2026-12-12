@@ -17,6 +17,8 @@ export function newSeason(sim, n) {
     nextRaid: sim.time + c.firstRaid,
     raidEnd: 0,
     raid: false,
+    /** counts this season's raids, so Raid Night standings start fresh each time */
+    raidN: 0,
     score: { witch: 0, hunter: 0 },
     over: false,
   };
@@ -78,6 +80,7 @@ export function tick(sim) {
   // ── raid night ──
   if (!s.raid && t >= s.nextRaid && !s.over) {
     s.raid = true;
+    s.raidN = (s.raidN || 0) + 1;
     s.raidEnd = t + sim.seasonCfg.raidLength;
     sim.feedLine('Raid Night! Hold two shrines to breach the enemy bastion.', 'raid');
     sim.emit({ e: 'raid', all: true, on: true });

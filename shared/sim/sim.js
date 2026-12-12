@@ -21,6 +21,7 @@ import * as lairs from './lairs.js';
 import * as quests from './quests.js';
 import * as delves from './delves.js';
 import * as chat from './chat.js';
+import * as well from './well.js';
 import { own, EQUIP_SLOTS } from './guard.js';
 import { cleanLook } from '../data/looks.js';
 
@@ -76,12 +77,16 @@ const realItems = (list) => (Array.isArray(list) ? list.filter(isItem) : []);
 
 export class Sim {
   /**
-   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number}} opts
+   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number}} opts
    */
   constructor(opts = {}) {
     this.opts = { seed: 20261204, bots: 24, ...opts };
     this.seasonCfg = { ...SEASON_DEFAULTS, ...(opts.season || {}) };
     this.rng = new RNG((opts.rngSeed ?? Date.now()) >>> 0);
+    /** wall-clock milliseconds, for things that follow the real day (the House Well) */
+    this.clock = opts.clock || (() => Date.now());
+    /** @type {any} the standings board, re-sorted every few seconds (standings.js) */
+    this._st = null;
     this.world = buildWorld(this.opts.seed);
     this.tickN = 0;
     this.time = 0;
@@ -439,6 +444,7 @@ export class Sim {
       case 'move': res = eco.moveDecor(this, p, cmd.i | 0, cmd.cx | 0, cmd.cz | 0); break;
       case 'unplace': res = eco.removeDecor(this, p, cmd.i | 0); break;
       case 'perk': res = eco.buyPerk(this, p, cmd.key); break;
+      case 'well': res = well.draw(this, p); break;
       case 'invite': res = this.invite(p, cmd.id); break;
       case 'accept': res = this.acceptInvite(p); break;
       case 'decline': p.invite = null; res = { ok: true }; break;

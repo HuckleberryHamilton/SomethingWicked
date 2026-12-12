@@ -964,3 +964,118 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
 @media (max-height: 480px) and (orientation: landscape) { #heir-house { display: block; } }
 /* the build revision (bump it in index.html with every push to main) */
 #rev { position: fixed; z-index: 70; left: calc(var(--sal) + 3px); bottom: calc(var(--sab) + 2px); font-size: 10px; line-height: 1; opacity: .45; color: #fff; pointer-events: none; user-select: none; }
+
+/* ════════════════════════════════════════════════════════════════════
+   0.8 HUD: two roll-up banners hang beside the heir card. The first says
+   where you stand (your renown this season and your place, or Raid Night);
+   the second says where you are (the place name, and the map when unrolled).
+   Rolled up, each is one line with the cloth rolled under the rod; a tap
+   unrolls it. The card and both banners share the top of a phone.
+   ════════════════════════════════════════════════════════════════════ */
+:root { --bmax: 190px; --mapd: 88px; }
+#banners { position: absolute; z-index: 2; top: calc(var(--sat) + var(--pad)); left: calc(var(--sal) + var(--pad) + var(--cardw) + 4px); right: calc(var(--sar) + var(--pad)); display: flex; align-items: flex-start; gap: 5px; pointer-events: none; }
+.scroll { position: relative; flex: 1 1 0; min-width: 0; max-width: var(--bmax); padding-top: 2px; pointer-events: auto; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; filter: drop-shadow(0 4px 6px rgba(0,0,0,.55));
+  --c1: var(--cloth); --c2: var(--cloth2); --tr: var(--trim); }
+.scroll:focus-visible { filter: drop-shadow(0 0 4px var(--acc)); }
+.scroll .rod { position: relative; z-index: 2; display: block; height: 6px; margin: 0 -2px; border-radius: 3px; background: linear-gradient(180deg, #fff0c4, #d8b06a 40%, #8a6230 75%, #4a3218); box-shadow: 0 2px 3px rgba(0,0,0,.6); }
+.scroll .rod::before, .scroll .rod::after { content: ''; position: absolute; top: -2px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff0c4, #c9a463 50%, #5a3e1c); box-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.scroll .rod::before { left: -4px; } .scroll .rod::after { right: -4px; }
+.scroll .cloth { position: relative; margin: -2px 3px 0; padding: 6px 6px 4px; color: #fbf0dc;
+  background: linear-gradient(90deg, rgba(0,0,0,.3), transparent 20%, rgba(255,255,255,.06) 40%, transparent 60%, rgba(0,0,0,.3)), linear-gradient(180deg, color-mix(in srgb, var(--c1) 88%, #fff), var(--c1) 30%, var(--c2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tr) 55%, transparent), inset 0 0 0 3px rgba(0,0,0,.18); }
+/* rolled up: the rest of the cloth is a roll under the first line */
+.scroll .roll { position: relative; z-index: 1; display: block; height: 9px; margin: -2px 1px 0; border-radius: 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 70%, #fff) 0%, var(--c1) 35%, var(--c2) 75%, #0c0810); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tr) 60%, transparent), 0 2px 3px rgba(0,0,0,.5); }
+.scroll .roll::before, .scroll .roll::after { content: ''; position: absolute; top: 1px; width: 5px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, color-mix(in srgb, var(--c1) 40%, #000), #0c0810); }
+.scroll .roll::before { left: 1px; } .scroll .roll::after { right: 1px; }
+.scroll .head { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; white-space: nowrap; font: 700 15px/1.1 var(--display); letter-spacing: .4px; text-shadow: 0 1px 0 rgba(0,0,0,.7); }
+.scroll .head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.scroll .ic { flex: none; width: 14px; height: 14px; color: var(--tr); filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
+.scroll .more { max-height: 0; overflow: hidden; transition: max-height .26s ease; font: 600 12px/1.25 var(--ui); cursor: default; }
+/* unrolled: the cloth drops, the roll is gone and the foot is cut in a swallowtail */
+.scroll.open .roll { display: none; }
+.scroll.open .cloth { padding-bottom: 14px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%); }
+.scroll.open .more { max-height: 230px; }
+
+/* where you stand: renown and place; Raid Night turns the cloth red */
+#ev-score { font: 700 17px/1 var(--display); color: #fff3dc; }
+#ev-place { flex: none; font: 800 12px/1 var(--ui); padding: 2px 5px 2px; border-radius: 6px; background: rgba(0,0,0,.32); color: var(--xp); box-shadow: inset 0 0 0 1px rgba(232, 195, 90, .35); }
+#evb.raid { --c1: #7a1622; --c2: #3c0a10; --tr: #ffb0a0; }
+#evb.raid .ic { color: #ffd0c0; }
+#evb.raid .rod { animation: raidrod 1.6s ease-in-out infinite; }
+@keyframes raidrod { 50% { box-shadow: 0 2px 3px rgba(0,0,0,.6), 0 0 10px rgba(255, 70, 60, .8); } }
+#evb .what { margin-top: 5px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--tr) 30%, transparent); text-align: center; color: #e9d8b4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#evb .nb { display: flex; align-items: baseline; gap: 4px; margin-top: 3px; white-space: nowrap; }
+#evb .nb:empty { display: none; }
+#evb .nb i { flex: none; font-style: normal; font: 800 11px var(--ui); color: var(--dim); width: 26px; }
+#evb .nb span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #fbf0dc; }
+#evb .nb b { flex: none; font: 800 12px var(--ui); color: var(--xp); }
+#evb .nb.up b::before { content: '+'; opacity: .6; }
+#evb .nb.dn b::before { content: '−'; opacity: .6; }
+#evb .next { margin-top: 4px; text-align: center; font-size: 11.5px; color: #ffd0c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#evb .next:empty { display: none; }
+
+/* the House Well: a bucket on a rope under the first banner, only while full */
+#btn-well { position: absolute; z-index: 3; right: 8px; top: calc(100% + 10px); width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #dff6ff; background: radial-gradient(circle at 40% 30%, #3e6a80, #12222c 75%); box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #d9b46a, 0 0 0 4px #5a3e1c, 0 3px 8px rgba(0,0,0,.55); animation: wellglow 1.8s ease-in-out infinite; cursor: pointer; }
+#btn-well[hidden] { display: none; }
+#btn-well svg { width: 18px; height: 18px; }
+#btn-well .rope { position: absolute; left: 50%; bottom: 100%; width: 2px; height: 12px; margin-left: -1px; background: repeating-linear-gradient(180deg, #c9a463 0 3px, #6a4a24 3px 5px); }
+@keyframes wellglow { 50% { box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #f3d48a, 0 0 0 4px #5a3e1c, 0 0 14px 3px rgba(130, 220, 255, .75); transform: translateY(2px); } }
+
+/* where you are: the cloth's colour is the place's danger */
+#locb { --c1: #24483c; --c2: #102620; --tr: #a8e0c0; }
+#locb.r1 { --c1: #6a4a1a; --c2: #34230a; --tr: #ffd28a; }
+#locb.r2, #locb.r3 { --c1: #6e1a20; --c2: #360a0e; --tr: #ffb0a8; }
+#locb.hl { --c1: #1f4a4a; --c2: #0e2424; --tr: #8fe8d0; }
+#locb #zone { display: flex; background: none; border: 0; border-radius: 0; padding: 0; max-width: none; }
+#locb #zone b { display: block; font: 700 15px/1.1 var(--display); letter-spacing: .4px; }
+#locb #minimap { display: block; position: relative; margin: 6px auto 0; width: min(100%, var(--mapd)); height: auto; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; overflow: hidden; background: #17121c; box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px var(--trim), 0 0 0 4px #5a3e1c, 0 4px 10px rgba(0,0,0,.5); cursor: pointer; }
+#locb #minimap::after { border-radius: 50%; box-shadow: inset 0 0 10px 2px rgba(10, 7, 14, .6); }
+#locb #minimap canvas { width: 100%; height: 100%; display: block; }
+#locb .rule { margin-top: 7px; text-align: center; color: #f1e2c4; font-size: 11.5px; }
+#locb.r2 .rule, #locb.r3 .rule { color: #ffd0c8; font-weight: 800; }
+#locb .world { margin-top: 4px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--tr) 30%, transparent); display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11.5px; color: #e9d8b4; }
+#world-score b.w { color: #d2b6ff; } #world-score b.h { color: #ffc699; }
+
+/* the small buttons: a column at the far edge */
+#banners #mapbtns { position: static; flex: none; display: flex; flex-direction: column; gap: 5px; padding-top: 2px; pointer-events: auto; }
+#banners #mapbtns .ico, #banners #mapbtns #btn-menu, #banners #mapbtns #btn-full { position: static; width: 28px; height: 28px; border-radius: 50%; padding: 0; background: radial-gradient(circle at 40% 30%, #3b2e4a, #16111b 75%); border: 0; box-shadow: 0 0 0 1.5px #140e18, 0 0 0 2.5px rgba(201, 164, 99, .7), 0 3px 8px rgba(0,0,0,.5); color: #ecdcc0; }
+#banners #mapbtns svg { width: 15px; height: 15px; }
+/* the swap: the map banner first, the standing banner second */
+body.mapleft #locb { order: -1; }
+
+/* errands now sit under the heir card, on the left */
+#leftcol #tracker { max-width: var(--rail, 200px); display: flex; flex-direction: column; gap: 3px; }
+#leftcol #tracker:empty { display: none; }
+
+/* what hangs under the banners follows however far they are unrolled */
+#target { top: calc(var(--sat) + var(--pad) + var(--bh, 44px) + 8px); width: min(240px, calc(100% - 2 * var(--cardw))); }
+#lairbar { top: calc(var(--sat) + var(--pad) + var(--bh, 44px) + 8px); }
+#target:not([hidden]) ~ #lairbar { top: calc(var(--sat) + var(--pad) + var(--bh, 44px) + 58px); }
+
+/* narrow phones: the banners share what the card leaves */
+@media (max-width: 400px) { :root { --mapd: 82px; } .scroll .head { font-size: 14px; } #ev-score { font-size: 16px; } }
+/* wide windows: roomier banners; the standing hangs by the card, the map in the corner */
+@media (min-width: 760px) {
+  :root { --bmax: 230px; --mapd: 140px; }
+  .scroll { flex: 0 1 var(--bmax); }
+  #evb { margin-right: auto; }
+  body.mapleft #locb { margin-right: auto; } body.mapleft #evb { margin-right: 0; }
+  .scroll .head { font-size: 17px; } #ev-score { font-size: 19px; }
+  .scroll .more { font-size: 13px; }
+}
+/* a phone on its side: the map unrolls a little smaller */
+@media (max-height: 520px) { :root { --mapd: 76px; } .scroll.open .more { max-height: 170px; } }
+
+/* the House Well: seven buckets on a rope */
+#modal .card.well { height: auto; align-self: center; max-width: 440px; }
+.bks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 10px 0 6px; position: relative; }
+.bks::before { content: ''; position: absolute; left: 4%; right: 4%; top: 13px; height: 2px; background: repeating-linear-gradient(90deg, #c9a463 0 4px, #6a4a24 4px 7px); }
+.bk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 1px 5px; border-radius: 10px; background: rgba(0,0,0,.25); border: 1px solid rgba(201, 164, 99, .2); text-align: center; }
+.bk i { position: relative; z-index: 1; font: 800 11px/18px var(--ui); font-style: normal; width: 20px; height: 20px; border-radius: 50%; background: #241a2c; box-shadow: 0 0 0 1.5px rgba(201, 164, 99, .6); color: var(--dim); }
+.bk svg { width: 20px; height: 20px; color: #bfe6f5; }
+.bk small { font-size: 10px; line-height: 1.1; color: var(--dim); min-height: 22px; }
+.bk.got { opacity: .55; } .bk.got svg { color: var(--good); }
+.bk.now { border-color: #9fe0ff; background: rgba(80, 160, 200, .18); box-shadow: 0 0 12px rgba(130, 220, 255, .35); }
+.bk.now i { background: #3e6a80; color: #fff; }
+.bk.next { border-style: dashed; border-color: rgba(159, 224, 255, .5); }
+.bk.big svg { color: var(--xp); }

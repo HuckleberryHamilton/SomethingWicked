@@ -107,13 +107,38 @@
   </header>
   <div id="target" hidden><div class="tn"><b id="tgt-name"></b><em id="tgt-lvl"></em></div><div class="tbar"><i id="tgt-fill"></i></div><div id="tgt-tags"></div></div>
 
-  <div id="sub">
-    <div id="zone"><b id="zone-name">—</b><span id="zone-rule">—</span></div>
-    <div id="mapwrap"><button id="minimap" aria-label="Open the world map"><canvas width="200" height="200"></canvas></button>
-      <div id="mapbtns"><button class="ico" id="btn-flip" aria-label="Move the map to the other side"><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3m3 3-3 3M17 17H6l3 3m-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-menu"/></svg></button><button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button></div></div>
+  <!-- two roll-up banners beside the heir card: where you stand (the season, or
+       Raid Night) and where you are (the map). Tap one to unroll it. -->
+  <div id="banners">
+    <div class="scroll" id="evb" role="button" tabindex="0" aria-expanded="false" aria-label="Where you stand. Tap to unroll">
+      <i class="rod"></i>
+      <div class="cloth">
+        <div class="head"><svg class="ic"><use href="#i-crown"/></svg><b id="ev-score">0</b><span id="ev-place">—</span></div>
+        <div class="more">
+          <div id="ev-what" class="what"></div>
+          <div id="ev-ahead" class="nb up"></div>
+          <div id="ev-behind" class="nb dn"></div>
+          <div id="ev-next" class="next"></div>
+        </div>
+      </div>
+      <i class="roll"></i>
+      <button id="btn-well" class="well" hidden aria-label="The House Well is full: draw today's bucket"><i class="rope"></i><svg><use href="#i-well"/></svg></button>
+    </div>
+    <div class="scroll" id="locb" role="button" tabindex="0" aria-expanded="false" aria-label="Where you are. Tap to unroll the map">
+      <i class="rod"></i>
+      <div class="cloth">
+        <div class="head" id="zone"><svg class="ic"><use href="#i-map"/></svg><b id="zone-name">—</b></div>
+        <div class="more">
+          <button id="minimap" aria-label="Open the world map"><canvas width="200" height="200"></canvas></button>
+          <div id="zone-rule" class="rule">—</div>
+          <div id="world" class="world"><span id="world-season"></span><span id="world-score"></span></div>
+        </div>
+      </div>
+      <i class="roll"></i>
+    </div>
+    <div id="mapbtns"><button class="ico" id="btn-flip" aria-label="Swap the two banners"><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3m3 3-3 3M17 17H6l3 3m-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-menu"/></svg></button><button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button></div>
   </div>
-  <div id="season"><div class="se-head"><span id="season-name"></span><button id="btn-fold" aria-label="Fold the strip" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><span id="season-score"></span><span id="season-raid"></span><div id="tracker" aria-live="polite"></div></div>
-  <div id="leftcol"><div id="party-frames"></div><div id="rail"><div id="coach" hidden role="status"></div><div id="banner" aria-live="polite"></div><div id="splash" aria-live="polite"></div></div></div>
+  <div id="leftcol"><div id="tracker" aria-live="polite"></div><div id="party-frames"></div><div id="rail"><div id="coach" hidden role="status"></div><div id="banner" aria-live="polite"></div><div id="splash" aria-live="polite"></div></div></div>
   <div id="lairbar" hidden role="status"></div>
   <div id="feed" aria-live="polite"></div>
   <div id="toasts" aria-live="polite"></div>
@@ -170,7 +195,7 @@
 <!-- Build revision, shown tiny in the bottom-left corner so Ham can tell which
      update a phone is running. Future Claude: add 1 to this number (rev2, rev3, ...)
      in every change you push to main. -->
-<div id="rev" aria-hidden="true">rev2</div>
+<div id="rev" aria-hidden="true">rev3</div>
 <script type="module" src="./client/main.js"></script>
 </body>
 </html>
