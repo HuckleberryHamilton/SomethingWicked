@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openStore, checkSaveFormat, saveFormatProblem } from '../server/store.js';
@@ -15,7 +15,10 @@ import { planDeploy } from '../tools/deploy-plan.js';
 import { readSaveFormat } from '../tools/check-saves.js';
 import { duckSettings, updateUrl, updateDuck } from '../tools/duckdns.js';
 
-const tmp = (t, tag) => { const d = mkdtempSync(path.join(tmpdir(), tag)); t.after(() => rmSync(d, { recursive: true, force: true })); return d; };
+// Windows will not delete a file something still holds open, and may hold it a
+// moment after it is closed: retry a little before giving up
+const rmTemp = (d) => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+const tmp = (t, tag) => { const d = mkdtempSync(path.join(tmpdir(), tag)); t.after(() => rmTemp(d)); return d; };
 const TOKEN = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0';
 
 // ── which pushes restart the game ─────────────────────────────────────
@@ -39,7 +42,7 @@ test('deploy-plan reads a real git range and says restart when in doubt', (t) =>
   writeFileSync(path.join(repo, 'a.txt'), '1');
   g('add', '.'); g('commit', '-qm', 'one');
   const one = g('rev-parse', 'HEAD').stdout.trim();
-  spawnSync('mkdir', ['-p', path.join(repo, 'client')]);
+  mkdirSync(path.join(repo, 'client'), { recursive: true }); // not `mkdir -p`: Windows has no such program
   writeFileSync(path.join(repo, 'client', 'x.js'), '1');
   g('add', '.'); g('commit', '-qm', 'two');
   const two = g('rev-parse', 'HEAD').stdout.trim();
@@ -101,7 +104,9 @@ test('the server refuses saves from another format and leaves them alone', { tim
 // ── world state across a restart ──────────────────────────────────────
 
 test('shrines, bastion damage and a Raid Night in progress survive a restart', async (t) => {
-  const dir = tmp(t, 'wh-world-');
+  // cleanup closes the store before deleting its folder (cleanups run in the
+  // order they are added, and Windows will not delete an open database)
+  const dir = mkdtempSync(path.join(tmpdir(), 'wh-world-'));
   const season = { length: 3600, firstRaid: 60, raidEvery: 600, raidLength: 300 };
   let store = await openStore(dir);
   let shard = new Shard({ store, seed: 7, bots: 0, season, log: () => {} });
@@ -115,7 +120,7 @@ test('shrines, bastion damage and a Raid Night in progress survive a restart', a
 
   store = await openStore(dir);
   shard = new Shard({ store, seed: 7, bots: 0, season, log: () => {} });
-  t.after(() => store.close());
+  t.after(() => { store.close(); rmTemp(dir); });
   const s2 = shard.sim;
   assert.equal(s2.shrines[0].owner, 'witch');
   assert.equal(s2.shrines[2].owner, 'hunter');

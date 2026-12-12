@@ -17,7 +17,14 @@ test('a shard accepts two Houses and replicates the world', { timeout: 20000 }, 
   const port = 18000 + Math.floor(Math.random() * 2000);
   const data = mkdtempSync(path.join(tmpdir(), 'wh-'));
   const proc = spawn(process.execPath, ['--no-warnings', 'server/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: data, BOTS: '6' }, stdio: 'pipe' });
-  t.after(() => { proc.kill('SIGTERM'); rmSync(data, { recursive: true, force: true }); });
+  // wait for the server to exit before deleting its folder: Windows will not
+  // delete a database a running process still holds open
+  t.after(async () => {
+    const gone = proc.exitCode !== null ? Promise.resolve() : new Promise((r) => proc.once('exit', r));
+    proc.kill('SIGTERM');
+    await gone;
+    rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
   await new Promise(/** @type {(res: (v?: any) => void, rej: (e: any) => void) => void} */ ((res, rej) => {
     proc.stdout.on('data', (d) => { if (String(d).includes('listening')) res(); });
     proc.on('exit', (c) => rej(new Error('server exited ' + c)));
