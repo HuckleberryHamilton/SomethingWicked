@@ -6,7 +6,7 @@ import { sceneryScale, scenerySizes, ROAD_CLEAR, sceneryTint, sphereNearSight, C
 const BLOCKER_KINDS = new Set(['oak', 'bigpine', 'spire', 'outcrop']);
 import { buildChunk, staticStructures } from '../client/render/models.js';
 import { STRIDE } from '../client/render/geo.js';
-import { SHADERS } from '../client/render/gl.js';
+import { SHADERS, CUT_LIFT } from '../client/render/gl.js';
 import { readFileSync } from 'node:fs';
 const gl = readFileSync(new URL('../client/render/gl.js', import.meta.url), 'utf8');
 
@@ -16,18 +16,24 @@ const world = buildWorld(7);
 const giants = world.props.filter((p) => p.g);
 const small = world.props.filter((p) => SCALE_PROFILE[p.k] && !BLOCKER_KINDS.has(p.k));
 
-test('giant sizes come in steps: 1 in 10 at the top, then 1 in 10 of the rest at 90%, and so on', () => {
+test('giant sizes come in steps, each taking an equal share (an even spread, not a few giants among saplings)', () => {
   const count = new Array(GIANT_STEPS).fill(0);
   let none = 0;
   const N = 40000;
   for (let i = 0; i < N; i++) { const k = giantStep(i * 0.37 + 0.11, i * 0.73 - 5.3); if (k < 0) none++; else count[k]++; }
-  let left = 1;
-  for (let k = 0; k < GIANT_STEPS; k++) {
-    const want = left * 0.1;
-    assert.ok(Math.abs(count[k] / N - want) < 0.012, `step ${k}: ${count[k] / N} vs ${want}`);
-    left -= want;
+  const share = 1 / (GIANT_STEPS + 1);
+  for (let k = 0; k < GIANT_STEPS; k++) assert.ok(Math.abs(count[k] / N - share) < 0.012, `step ${k}: ${count[k] / N} vs ${share}`);
+  assert.ok(Math.abs(none / N - share) < 0.012);
+});
+
+test('the trees the wood shows spread evenly over heights: no more than 2 in 5 stay small', () => {
+  for (const k of ['tree', 'pine']) {
+    const shown = world.props.filter((p) => p.k === k && !p.hid);
+    const small = shown.filter((p) => GIANTS[k].base * (p.s || 1) * (p.g || 1) < 4).length;
+    const mid = shown.filter((p) => { const h = GIANTS[k].base * (p.s || 1) * (p.g || 1); return h >= 8 && h < 20; }).length;
+    assert.ok(small / shown.length < 0.4, `${k}: ${small} of ${shown.length} small`);
+    assert.ok(mid / shown.length > 0.2, `${k}: ${mid} of ${shown.length} middle-sized`);
   }
-  assert.ok(Math.abs(none / N - left) < 0.02);
 });
 
 test('the tallest trees nearly reach the camera, and giants of every kind stand in the wood', () => {
@@ -205,8 +211,13 @@ test('the cutaway lives only in its own shader variant', () => {
   // every uniform the cutaway reads is declared in the fragment shader
   for (const u of ['uTime', 'uFocus', 'uCutR', 'uCutCol', 'uCam']) assert.match(SHADERS.FS_CUT, new RegExp(`uniform \\w+ ${u};`));
   assert.match(SHADERS.VS, /out float vCut;/);
-  // the see-through circle is wide enough that one giant never hides you
-  assert.match(gl.toString(), /this\.cutR = 9\.0;/);
+  // the see-through circle still reaches 9 m up the screen (one giant never
+  // hides you), but is lifted so its bottom edge stays near the feet and the
+  // ground in front of the player stays solid
+  const R = Number(gl.toString().match(/this\.cutR = ([\d.]+);/)[1]);
+  assert.ok(CUT_LIFT + R >= 9, `reaches ${CUT_LIFT + R} m up the screen`);
+  assert.ok(R - CUT_LIFT <= 2.5, `bottom edge ${R - CUT_LIFT} m below the player`);
+  assert.match(SHADERS.FS_CUT, new RegExp(`up \\* ${CUT_LIFT.toFixed(2)}`));
   assert.match(SHADERS.FS, /in float vCut;/);
 });
 

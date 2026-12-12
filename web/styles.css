@@ -962,3 +962,5 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
   #target { top: calc(var(--sat) + 70px); }
 }
 @media (max-height: 480px) and (orientation: landscape) { #heir-house { display: block; } }
+/* the build revision (bump it in index.html with every push to main) */
+#rev { position: fixed; z-index: 70; left: calc(var(--sal) + 3px); bottom: calc(var(--sab) + 2px); font-size: 10px; line-height: 1; opacity: .45; color: #fff; pointer-events: none; user-select: none; }

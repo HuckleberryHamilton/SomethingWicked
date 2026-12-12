@@ -1,7 +1,7 @@
 // @ts-check
 // World view: builds static chunks lazily, interpolates replicated entities,
 // runs cosmetic effects, owns the camera and answers screen-space picking.
-import { Renderer } from './gl.js';
+import { Renderer, CUT_LIFT } from './gl.js';
 import { mat4, perspective, lookAt, mul, invert, trs, attach, transform4, ortho } from './mat.js';
 import { Geo, hex, mix } from './geo.js';
 import * as M from './models.js';
@@ -643,7 +643,8 @@ export class Scene {
       R.cutCol.set(this.faction === 'hunter' ? [1, 0.62, 0.3] : [0.78, 0.55, 1]);
     } else foc[3] = 0;
     const cam = this.camPos;
-    const cutNear = (x, y, z, r) => foc[3] > 0 && sphereNearSight(cam, foc, x, y, z, r, R.cutR);
+    // the circle is lifted CUT_LIFT up the screen, so the coarse check reaches that far too
+    const cutNear = (x, y, z, r) => foc[3] > 0 && sphereNearSight(cam, foc, x, y, z, r, R.cutR + CUT_LIFT);
 
     R.time = this.time;
     R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, ground: this.env.ground, sunCol: this.env.sun, sun: SUN, fogR: this.delve ? [this.camDist * 0.7, this.camDist * 1.7] : [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc, expo: 1.0 - 0.08 * night });

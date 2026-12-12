@@ -3,6 +3,15 @@
 // variant of it with the see-through cutaway), one additive point-sprite
 // program for particles. No dependencies.
 
+/**
+ * How far (m, at the player's depth) the see-through circle is lifted up the
+ * screen from the player, toward the camera along the sight line. Its bottom
+ * edge sits just below the player's feet, so things on the ground in front
+ * of the player stay solid, while tall scenery between the camera and the
+ * player still dissolves (Ham asked for this). The circle's radius is cutR.
+ */
+export const CUT_LIFT = 3.5;
+
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNor;
@@ -96,13 +105,17 @@ float cutaway(){
   vec3 toF = vW - uCam;
   float t = dot(toF, dir);
   if (t <= 0.0 || t > dP - 0.5) return 0.0;
-  // distance from the line of sight, measured at the player's depth: a
-  // circle on screen around them
-  float perp = length(toF - dir * t) * dP / t;
-  float a = 1.0 - smoothstep(uCutR * 0.5, uCutR, perp);
-  // ease in just in front of the player, and leave the ground and anything
-  // below their knees alone (bridges, plots, stumps)
-  a *= 1.0 - smoothstep(dP - 2.5, dP - 0.5, t);
+  // where this point lands at the player's depth, from the player: a circle
+  // on screen, its centre lifted CUT_LIFT up the screen (toward the camera
+  // along the sight line) so its bottom edge stops just below the feet
+  vec3 up = normalize(vec3(0.0, 1.0, 0.0) - dir * dir.y);
+  vec3 q = toF * (dP / t) - toP;
+  float perp = length(q - up * ${CUT_LIFT.toFixed(2)});
+  float a = 1.0 - smoothstep(uCutR * 0.6, uCutR, perp);
+  // ease in just in front of the player (so a crown right over them still
+  // goes), and leave the ground and anything below their knees alone
+  // (bridges, plots, stumps)
+  a *= 1.0 - smoothstep(dP - 1.2, dP - 0.2, t);
   a *= smoothstep(uFocus.y - 0.75, uFocus.y - 0.4, vW.y);
   return a * uFocus.w;
 }
@@ -371,9 +384,9 @@ export class Renderer {
     this.cur = this.lit;
     /** cutaway focus: player x, y (chest), z, strength 0..1 */
     this.focus = new Float32Array(4);
-    // the see-through circle around you (m at your depth): wide enough that
-    // one giant never hides you
-    this.cutR = 9.0;
+    // the see-through circle (m at your depth), lifted CUT_LIFT up the
+    // screen: wide enough that one giant never hides you
+    this.cutR = 5.5;
     this.cutCol = new Float32Array([1, 0.7, 0.35]);
     this.pts = program(gl, PVS, PFS);
     this.sdw = program(gl, SVS, SFS);

@@ -4,9 +4,10 @@
 // both work them out from the seed, the same way, and their trunks are as
 // solid as any rock, for players and monsters alike.
 //
-// Sizes come in steps, the way Ham asked: about 1 in 10 of each kind stands
-// at the very largest height, then 1 in 10 of the rest at 90% of it, then 1
-// in 10 of what is left at 80%, and so on down. Each giant is then fitted
+// Sizes come in steps: 100%, 90%, 80% ... 20% of the very largest height,
+// plus a share that keeps its everyday size, each step taking an equal share
+// (Ham asked for an even spread of sizes, not lots of small trees and a few
+// huge ones; the older 1-in-10 ladder left about 3 in 4 trees small). Each giant is then fitted
 // to where it stands: it keeps its crown off the road and out of towns,
 // camps, bridges, waystones, shrines and lairs, keeps its trunk off nodes,
 // spawn points and landmarks, and leaves a gap a body can walk through
@@ -29,8 +30,11 @@ export const GIANTS = {
   rock: { top: 15, base: 0.48, core: 0.55, crown: 0.65, slim: 0.75 },
 };
 
-/** Steps below the top: 100%, 90%, ... 30% of the largest height. */
-export const GIANT_STEPS = 8;
+/** Kinds whose crowded saplings are thinned out under a giant's crown. */
+const TREE_KINDS = new Set(['tree', 'pine', 'deadtree']);
+
+/** Steps below the top: 100%, 90%, ... 20% of the largest height. */
+export const GIANT_STEPS = 9;
 /** Below this the prop just keeps its world size. */
 export const GIANT_MIN = 1.4;
 /** A trunk this thick or thicker is solid: you walk around it. */
@@ -41,20 +45,14 @@ export const SOLID_GAP = 2.6;
 export const ROAD_CLEAR = 3.2;
 
 /**
- * Which step a prop at (x, z) falls on: 0 is the very largest, -1 is none.
- * Each step takes 1 in 10 of what the steps above it left.
+ * Which step a prop at (x, z) falls on: 0 is the very largest, -1 is none
+ * (it keeps its everyday size). The steps and "none" take equal shares.
  * @param {number} x @param {number} z
  */
 export function giantStep(x, z) {
   const ix = Math.round(x * 100), iz = Math.round(z * 100);
-  // one roll, read as a ladder: [0, .1) step 0, [.1, .19) step 1, ...
-  let h = hash2(ix, iz, 101), left = 1;
-  for (let k = 0; k < GIANT_STEPS; k++) {
-    const take = left * 0.1;
-    if (h < take) return k;
-    h -= take; left -= take;
-  }
-  return -1;
+  const k = Math.floor(hash2(ix, iz, 101) * (GIANT_STEPS + 1));
+  return k < GIANT_STEPS ? k : -1;
 }
 
 /**
@@ -139,8 +137,8 @@ class CircleGrid {
  * Fit the giants into the world. Returns, per prop, the size it stands at
  * (1 for all but giants), the solid trunks [{x, z, r}], and which ordinary
  * props stand where a giant's trunk now is (those are left out).
- * Deterministic: same world, same giants. The biggest are fitted first, so a
- * stand keeps its tallest tree and the smaller ones make room.
+ * Deterministic: same world, same giants. Fitted in a hashed order, so sizes
+ * stay evenly spread instead of the tallest crowding everything else small.
  * @param {any} world
  * @param {{k:string,x:number,z:number,s:number}[]} props
  * @param {(z:number)=>number} [roadX]
@@ -159,11 +157,17 @@ export function giantSizes(world, props, roadX) {
   const placed = new CircleGrid(8);
 
   const order = [];
-  for (let i = 0; i < n; i++) { const w = giantWant(props[i]); if (w > 1) order.push([w, i]); }
-  // biggest first; ties by position, so the order never depends on the sort
-  order.sort((a, b) => b[0] - a[0] || props[a[1]].x - props[b[1]].x || props[a[1]].z - props[b[1]].z);
+  for (let i = 0; i < n; i++) {
+    const w = giantWant(props[i]);
+    if (w > 1) order.push([hash2(Math.round(props[i].x * 100), Math.round(props[i].z * 100), 107), i, w]);
+  }
+  // a hashed order, not biggest first: biggest first let each giant crowd its
+  // neighbours back to everyday size (lots of small trees, a few huge ones);
+  // this way a crowded tree is fitted to whatever room is left and lands at a
+  // middle height. Ties by position, so the order never depends on the sort.
+  order.sort((a, b) => a[0] - b[0] || props[a[1]].x - props[b[1]].x || props[a[1]].z - props[b[1]].z);
 
-  for (const [want, i] of order) {
+  for (const [, i, want] of order) {
     const p = props[i], G = GIANTS[p.k];
     const s = p.s || 1;
     let w = widthOf(p.k, want); // width multiplier we would like
@@ -196,6 +200,9 @@ export function giantSizes(world, props, roadX) {
   // ordinary props that would stand inside (or poke out of) a giant's trunk
   const solidGrid = new CircleGrid(8);
   for (let i = 0; i < n; i++) if (m[i] > 1) solidGrid.add([props[i].x, props[i].z, coreOf(props[i], m[i]), i], 3);
+  // and the crowns of the giant trees, for thinning the stand beneath them
+  const canopy = new CircleGrid(16);
+  for (let i = 0; i < n; i++) if (m[i] > 1 && TREE_KINDS.has(props[i].k)) canopy.add([props[i].x, props[i].z, GIANTS[props[i].k].crown * (props[i].s || 1) * widthOf(props[i].k, m[i]) * 1.1, i], 0);
   for (let i = 0; i < n; i++) {
     if (m[i] > 1) continue;
     const p = props[i];
@@ -203,6 +210,12 @@ export function giantSizes(world, props, roadX) {
     for (const c of solidGrid.at(p.x, p.z)) {
       if (c[3] === i) continue;
       if (Math.hypot(p.x - c[0], p.z - c[1]) < c[2] + own) { hidden[i] = 1; break; }
+    }
+    // a tree left at everyday size within reach of a giant's crown is left
+    // out (Ham: sparse the forests as needed). Otherwise the wood is mostly
+    // saplings with a few giants, not an even spread of heights.
+    if (!hidden[i] && TREE_KINDS.has(p.k)) {
+      for (const c of canopy.at(p.x, p.z)) if (Math.hypot(p.x - c[0], p.z - c[1]) < c[2]) { hidden[i] = 1; break; }
     }
   }
   return { m, trunks, hidden };
