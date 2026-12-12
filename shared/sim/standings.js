@@ -69,3 +69,24 @@ export function standingFor(sim, p) {
   const up = b.rows[i - 1], dn = b.rows[i + 1];
   return [mode, me.score, i + 1, b.rows.length, up ? up.name : '', up ? up.score : 0, dn ? dn.name : '', dn ? dn.score : 0];
 }
+
+/**
+ * The ways to earn renown, as lines for the standing banner: [what to do, what it is worth].
+ * The worths follow lineage.renownFor. On Raid Night only what is earned that night counts.
+ * The way that would pass the heir just ahead (gap) comes first.
+ * @param {boolean} raid @param {string} faction @param {number} gap
+ * @returns {[string, string][]}
+ */
+export function climbTips(raid, faction, gap = 0) {
+  const foe = faction === 'hunter' ? 'a Witch' : 'a Hunter';
+  /** @type {[string, string, number][]} */
+  const all = raid
+    ? [['Breach their bastion', '+15', 15], [`Beat ${foe}`, '+6 or more', 6], ['Take a shrine', '+3', 3], ['Only tonight\u2019s renown counts', '', 0]]
+    : [['Slay the Gorb Mother', '+20', 20], [`Beat ${foe}`, '+6 or more', 6], ['Take a shrine', '+3', 3], ['Gain a level', '+2', 2], ['Every 8 monsters', '+1', 1]];
+  if (gap > 0) {
+    // the smallest single deed that passes them (worth more than the gap), else the biggest
+    const pass = all.filter((t) => t[2] > gap).sort((a, b) => a[2] - b[2])[0];
+    if (pass) all.splice(all.indexOf(pass), 1), all.unshift(pass);
+  }
+  return all.map(([a, b]) => [a, b]);
+}

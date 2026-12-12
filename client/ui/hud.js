@@ -15,6 +15,7 @@ import { scaleOf } from '../../shared/data/monsters.js';
 import { bodyOf, standY } from '../render/bodies.js';
 import { AFFINITIES } from '../../shared/data/progression.js';
 import { regionAt, REGION_BY_ID } from '../../shared/regions.js';
+import { climbTips } from '../../shared/sim/standings.js';
 import { Vessel } from './vessel.js';
 import { store } from '../store.js';
 import { portraitSVG } from './portrait.js';
@@ -92,6 +93,11 @@ export function fmtLong(s) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m` : `${s}s`;
 }
 
+/** How long each way to climb stays on the standing banner, in ms. */
+export const TIP_EVERY = 6000;
+/** How long after a fight the banners wait before unrolling again, in ms. */
+const TUCK_HOLD = 3000;
+
 export function fmtTime(s) {
   s = Math.max(0, Math.round(s));
   const m = Math.floor(s / 60), r = s % 60;
@@ -139,6 +145,11 @@ export class Hud {
       const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--bh', Math.max(...scrolls.map((e) => e.offsetHeight)) + 'px'));
       for (const e of scrolls) ro.observe(e);
     }
+    /** when the last fight was seen, and which banners it rolled up */
+    /** @type {number|undefined} */
+    this.fightAt = undefined;
+    /** @type {string[]|null} */
+    this.tucked = null;
     /** the region the camera was last in, for the area banner */
     this.regionId = null;
     this.regionAt = 0;
@@ -234,6 +245,7 @@ export class Hud {
     if (this.vals.get('affbtn') !== !!me.affOffer) { this.vals.set('affbtn', !!me.affOffer); this.el('btn-aff').hidden = !me.affOffer; }
     this.buffs(me, inv);
     this.targetFrame(snap);
+    this.tuck(snap.me.tgt != null && !snap.me.dead);
     this.areaBanner(me);
 
     const zoneCls = 'r' + Math.min(3, me.rel);
@@ -753,6 +765,24 @@ export class Hud {
     if (id === 'locb' && open) this.mmAt = 0;
   }
 
+  /**
+   * In a fight the open banners roll themselves up, so they don't cover what you're hitting,
+   * and unroll again a few seconds after it ends. A banner you tap mid-fight stays as you left it.
+   * @param {boolean} fighting
+   */
+  tuck(fighting) {
+    const now = performance.now();
+    if (fighting) this.fightAt = now;
+    const inFight = now - (this.fightAt ?? -1e9) < TUCK_HOLD;
+    if (inFight && !this.tucked) {
+      this.tucked = ['evb', 'locb'].filter((id) => $(id).classList.contains('open'));
+      for (const id of this.tucked) this.setRoll(id, false);
+    } else if (!inFight && this.tucked) {
+      for (const id of this.tucked) if (store.get('hud.open.' + id)) this.setRoll(id, true);
+      this.tucked = null;
+    }
+  }
+
   /** A tap on a banner: unroll it, or roll it back up. Kept per device. */
   toggleRoll(id) {
     const open = !$(id).classList.contains('open');
@@ -774,17 +804,23 @@ export class Hud {
     this.flag('evb', 'raid', raid);
     this.txt('ev-score', String(score));
     this.txt('ev-place', place ? ordinal(place) : '—');
-    const what = raid ? `Raid Night · ${fmtTime(se.rl)} left` : `Season ${se.n} · ends in ${fmtLong(se.left)}`;
-    this.txt('ev-what', what);
-    // the narrow cloth has room for a name and a gap, so the arrow stands in for their place (yours is on the head)
-    this.html('ev-ahead', upN ? `<i>▲</i><span title="${ordinal(place - 1)}">${esc(upN)}</span><b>${upS - score}</b>` : place === 1 ? '<i>▲</i><span>No one ahead</span>' : '');
-    this.html('ev-behind', dnN ? `<i>▼</i><span title="${ordinal(place + 1)}">${esc(dnN)}</span><b>${score - dnS}</b>` : '');
+    // the time never splits across two lines
+    const what = raid ? `Raid Night · <span class="nw">${fmtTime(se.rl)} left</span>` : `Season ${se.n} · ends <span class="nw">in ${fmtLong(se.left)}</span>`;
+    this.html('ev-what', what);
+    // the narrow cloth has room for a name and a gap, so the arrow stands in for their place (yours is on the head);
+    // a gap of nothing is a tie, and +0 reads like a bug, so it shows only once there is one
+    const gap = (n) => (n > 0 ? `<b>${n}</b>` : '');
+    this.html('ev-ahead', upN ? `<i>▲</i><span title="${ordinal(place - 1)}">${esc(upN)}</span>${gap(upS - score)}` : place === 1 ? '<i>▲</i><span>No one ahead</span>' : '');
+    this.html('ev-behind', dnN ? `<i>▼</i><span title="${ordinal(place + 1)}">${esc(dnN)}</span>${gap(score - dnS)}` : '');
+    // how to climb: one way at a time, turning over every few seconds, the one that would pass the heir ahead first
+    const tips = climbTips(raid, this.faction, upN ? upS - score : 0);
+    const tip = tips[Math.floor(performance.now() / TIP_EVERY) % tips.length];
+    this.html('ev-tip', `${esc(tip[0])}${tip[1] ? ` <b>${esc(tip[1])}</b>` : ''}`);
     this.txt('ev-next', raid ? 'Hold two shrines to breach their bastion' : `Raid Night in ${fmtTime(se.rl)}`);
     const label = `${raid ? 'Raid Night' : 'Season ' + se.n}: ${raid ? 'renown this raid' : 'renown'} ${score}, ${place ? ordinal(place) + ' of ' + of : 'not placed'}. Tap to ${this.el('evb').classList.contains('open') ? 'roll up' : 'unroll'}`;
     if (this.vals.get('ev:lbl') !== label) { this.vals.set('ev:lbl', label); this.el('evb').setAttribute('aria-label', label); }
-    // the valley's numbers, under the map
-    this.txt('world-season', `Season ${se.n} · ${fmtLong(se.left)} left`);
-    this.html('world-score', `<b class="w">Witches ${se.sc.witch}</b> · <b class="h">${se.sc.hunter} Hunters</b>`);
+    // the valley's numbers, under the map (the season clock already hangs on the standing banner)
+    this.html('world-score', `<b class="w">Witches ${se.sc.witch}</b> <span>·</span> <b class="h">${se.sc.hunter} Hunters</b>`);
   }
 
   /** The House Well's bucket hangs under the first banner while the well is full. */

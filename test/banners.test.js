@@ -149,3 +149,18 @@ test('bots never draw from the well', () => {
   assert.ok(bot);
   assert.equal(sim.command(bot, { c: 'well' }).ok, false);
 });
+
+test('the standing banner says how to climb, the deed that passes the heir ahead first', async () => {
+  const { climbTips } = await import('../shared/sim/standings.js');
+  const season = climbTips(false, 'witch', 0);
+  assert.equal(season[0][0], 'Slay the Gorb Mother');
+  assert.ok(season.some(([t]) => t === 'Beat a Hunter'));
+  // two behind: a shrine (+3) is the smallest deed that passes them
+  assert.equal(climbTips(false, 'witch', 2)[0][0], 'Take a shrine');
+  assert.equal(climbTips(false, 'hunter', 5)[0][0], 'Beat a Witch');
+  // on Raid Night only that night's deeds are offered, and it says so
+  const raid = climbTips(true, 'witch', 0);
+  assert.ok(raid.some(([t]) => /tonight/.test(t)));
+  assert.ok(!raid.some(([t]) => /level|Gorb/.test(t)));
+  assert.equal(climbTips(true, 'witch', 40)[0][0], 'Breach their bastion');
+});

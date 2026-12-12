@@ -1013,6 +1013,13 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
 #evb .nb.dn b::before { content: '−'; opacity: .6; }
 #evb .next { margin-top: 4px; text-align: center; font-size: 11.5px; color: #ffd0c8; text-wrap: balance; }
 #evb .next:empty { display: none; }
+#evb .nw, #world-score b { white-space: nowrap; }
+#world-score { text-align: center; }
+/* how to climb: one way at a time, under the heirs ahead and behind */
+#evb .tip { margin-top: 4px; padding-top: 3px; border-top: 1px dashed color-mix(in srgb, var(--tr) 35%, transparent); text-align: center; font-size: 11.5px; color: #f1e2c4; text-wrap: balance; animation: tipin .4s ease; }
+#evb .tip b { color: var(--xp); font-weight: 800; white-space: nowrap; }
+#evb .tip:empty { display: none; }
+@keyframes tipin { from { opacity: .3; } }
 
 /* the House Well: a bucket on a rope under the first banner, only while full */
 #btn-well { position: relative; z-index: 3; flex: none; width: 32px; height: 32px; margin: 2px -2px 0; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #dff6ff; background: radial-gradient(circle at 40% 30%, #3e6a80, #12222c 75%); box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #d9b46a, 0 0 0 4px #5a3e1c, 0 3px 8px rgba(0,0,0,.55); animation: wellglow 1.8s ease-in-out infinite; cursor: pointer; }
