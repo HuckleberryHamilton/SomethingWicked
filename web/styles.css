@@ -388,6 +388,12 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 2
 #update-banner button { font: inherit; color: var(--ink); background: var(--acc); border: 0; border-radius: 9px; padding: 6px 12px; min-height: 36px; touch-action: manipulation; }
 #update-banner button.later { background: transparent; color: var(--dim); }
 
+/* landing (GitHub Pages): enter the live valley a PC is hosting, or play offline */
+#landing { display: grid; gap: 10px; justify-items: center; margin: 18px auto 0; width: min(86vw, 320px); }
+#landing .go, #landing button { box-sizing: border-box; width: 100%; min-height: 48px; display: grid; place-items: center; font: 700 17px/1 var(--display); letter-spacing: .5px; text-decoration: none; border-radius: 12px; border: 1px solid rgba(201, 164, 99, .7); color: #f6ead8; background: linear-gradient(#4a2f5e, #2c1d38); box-shadow: 0 0 18px rgba(184,140,255,.25); cursor: pointer; touch-action: manipulation; }
+#landing button.alt { font-family: inherit; font-weight: 500; font-size: 15px; min-height: 42px; background: transparent; border-color: var(--line, rgba(255,255,255,.2)); color: var(--dim); box-shadow: none; }
+#landing .note { font-size: 13px; margin: 2px 0 0; }
+
 /* delve mouths and the delve banner */
 .lbl.delve b { font: 700 13px var(--display); color: #e8dcff; background: rgba(30, 18, 44, .7); border: 1px solid rgba(201, 166, 255, .45); border-radius: 8px; padding: 2px 8px; }
 .lbl.delve small { font: 700 10.5px var(--ui); color: #cbbfe0; text-shadow: 0 1px 2px #000; }

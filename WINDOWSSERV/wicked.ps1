@@ -1,12 +1,12 @@
 # Control the installed SomethingWicked server.
-#   wicked status | update | backup | restart | pause | resume | reset | logs | uninstall
+#   wicked status | link | update | backup | restart | pause | resume | reset | logs | nowake | uninstall
 param([Parameter(Position = 0)][string]$Command = 'status')
 $PSDefaultParameterValues['*:ErrorAction'] = 'Stop'
 $Root = if ($env:WICKED_HOME) { $env:WICKED_HOME } else { 'C:\SomethingWicked' }
 $env:WICKED_HOME = $Root
 $ops = Join-Path $Root 'app\WINDOWSSERV\ops'
 $state = Join-Path $Root 'state'
-$tasks = @('SomethingWicked', 'SomethingWicked-Update', 'SomethingWicked-Backup', 'SomethingWicked-Caddy', 'SomethingWicked-DuckDNS')
+$tasks = @('SomethingWicked', 'SomethingWicked-Update', 'SomethingWicked-Backup', 'SomethingWicked-Caddy', 'SomethingWicked-DuckDNS', 'SomethingWicked-Tunnel', 'SomethingWicked-Wake')
 
 function Task-Do($verb) {
   foreach ($t in $tasks) {
@@ -20,6 +20,19 @@ switch ($Command) {
   'backup'  { & node (Join-Path $ops 'backup.mjs') }
   'restart' { New-Item -ItemType File -Force -Path (Join-Path $state 'stop.request') | Out-Null; Write-Host 'Asked the game to save and restart. It is back in a few seconds.' }
   'logs'    { Get-Content -Path (Join-Path $Root 'logs\server.log') -Tail 40 -Wait }
+  'link' {
+    # the quick tunnel's address right now, and what the landing page was told
+    $f = Join-Path $state 'tunnel.json'
+    if (-not (Test-Path $f)) { Write-Host 'No tunnel yet (setup.ps1 -QuickTunnel sets one up).'; break }
+    $t = Get-Content -Raw $f | ConvertFrom-Json
+    Write-Host ('Tunnel address:  ' + $(if ($t.url) { $t.url } else { '(none yet)' }))
+    Write-Host ('Landing page:    ' + $(if ($t.publishedUrl) { $t.publishedUrl + '   (published ' + $t.published + ')' } else { 'not published yet' }))
+    if ($t.note) { Write-Host ('Note:            ' + $t.note) -ForegroundColor Yellow }
+    Write-Host ('Log:             ' + (Join-Path $Root 'logs\tunnel.log'))
+  }
+  'nowake' {
+    if (Get-ScheduledTask -TaskName 'SomethingWicked-Wake' -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName 'SomethingWicked-Wake' -Confirm:$false; Write-Host 'The PC will no longer be woken in the morning.' } else { Write-Host 'There is no wake task.' }
+  }
   'pause' {
     New-Item -ItemType File -Force -Path (Join-Path $state 'halt') | Out-Null
     New-Item -ItemType File -Force -Path (Join-Path $state 'stop.request') | Out-Null
@@ -61,8 +74,16 @@ switch ($Command) {
     New-Item -ItemType File -Force -Path (Join-Path $state 'stop.request') | Out-Null
     Start-Sleep -Seconds 4
     foreach ($t in $tasks) { if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $t -Confirm:$false } }
+    # the tunnel's own programs can outlive their task: stop them by the ids it saved
+    $pf = Join-Path $state 'tunnel.pids'
+    if (Test-Path $pf) {
+      $p = Get-Content -Raw $pf | ConvertFrom-Json
+      foreach ($pair in @(@($p.cloudflared, 'cloudflared'), @($p.runner, 'node'))) {
+        if ($pair[0]) { Get-Process -Id $pair[0] -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq $pair[1] } | Stop-Process -Force }
+      }
+    }
     Get-NetFirewallRule -DisplayName 'SomethingWicked*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     Write-Host "Removed the scheduled tasks and firewall rules. Your saves and backups are still in $Root. Delete that folder yourself when you are sure."
   }
-  default { Write-Host 'Usage: wicked status | update | backup | restart | pause | resume | reset | logs | uninstall' }
+  default { Write-Host 'Usage: wicked status | link | update | backup | restart | pause | resume | reset | logs | nowake | uninstall' }
 }

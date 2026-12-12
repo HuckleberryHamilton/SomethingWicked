@@ -23,7 +23,9 @@ test('a shard accepts two Houses and replicates the world', { timeout: 20000 }, 
     proc.on('exit', (c) => rej(new Error('server exited ' + c)));
   }));
 
-  const info = await (await fetch(`http://localhost:${port}/api/info`)).json();
+  const infoRes = await fetch(`http://localhost:${port}/api/info`);
+  assert.equal(infoRes.headers.get('access-control-allow-origin'), '*', 'the landing page on another site can read /api/info');
+  const info = await infoRes.json();
   assert.equal(info.mode, 'server');
   assert.equal((await fetch(`http://localhost:${port}/%2e%2e/package.json`)).status !== 200, true);
 

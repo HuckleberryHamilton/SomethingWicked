@@ -3,7 +3,7 @@
 // Zero runtime dependencies. Configure with environment variables:
 //   PORT=8080 HOST=0.0.0.0 DATA_DIR=./data BOTS=20 MAX_PLAYERS=100
 //   SEASON_MINUTES=720 RAID_EVERY_MINUTES=45 RAID_MINUTES=10 SEED=20261204
-//   ALLOWED_ORIGINS=https://play.example.com   (comma list; empty = any)
+//   ALLOWED_ORIGINS=https://play.example.com   (comma list; empty = any; https://*.trycloudflare.com matches any name under it)
 //   TRUST_PROXY=1   (believe X-Forwarded-For; only behind your own proxy)
 //   STATIC=dist   (serve the built bundle instead of the source tree)
 //   STOP_FILE=path   (creating this file makes the server save and exit; used on Windows)
@@ -88,7 +88,8 @@ const server = http.createServer((req, res) => {
   const url = req.url || '/';
   const base = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' };
   if (url.startsWith('/api/info')) {
-    res.writeHead(200, { ...base, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    // readable from any page: the landing page on GitHub Pages asks it whether the valley is awake
+    res.writeHead(200, { ...base, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({ mode: 'server', ws: '/ws', version: VERSION, build: currentBuild(), players: shard.humans.length, season: shard.sim.season.n }));
     return;
   }

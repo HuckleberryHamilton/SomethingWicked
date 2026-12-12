@@ -9,8 +9,13 @@ import { layout, loadEnvFile, sleep } from './common.mjs';
 
 const L = layout();
 for (const d of [L.state, L.data, L.backups, L.logs]) fs.mkdirSync(d, { recursive: true });
-const conf = loadEnvFile(L.conf);
-delete conf.DUCKDNS_TOKEN; // the game has no use for the DuckDNS password
+/** wicked.env, read again before each start so "wicked restart" picks up edits */
+const settings = () => {
+  const conf = loadEnvFile(L.conf);
+  delete conf.DUCKDNS_TOKEN; // the game has no use for the DuckDNS password
+  delete conf.PLAYLINK_TOKEN; // nor for the GitHub token the tunnel uses
+  return conf;
+};
 const stopFile = path.join(L.state, 'stop.request');
 const haltFile = path.join(L.state, 'halt');
 const logFile = path.join(L.logs, 'server.log');
@@ -34,6 +39,7 @@ while (!stopping) {
   try { if (fs.statSync(logFile).size > 20 * 1024 * 1024) fs.renameSync(logFile, logFile + '.1'); } catch { /* no log yet */ }
   const out = fs.openSync(logFile, 'a');
   const started = Date.now();
+  const conf = settings();
   child = spawn(process.execPath, ['server/index.js', '--dist'], {
     cwd: L.app,
     env: { ...process.env, ...conf, NODE_ENV: 'production', NODE_NO_WARNINGS: '1', STATIC: 'dist', STOP_FILE: stopFile, DATA_DIR: conf.DATA_DIR || L.data },

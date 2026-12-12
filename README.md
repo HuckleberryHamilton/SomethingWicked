@@ -80,6 +80,6 @@ Self-hosting on a spare computer: [WINDOWSSERV/](WINDOWSSERV/README.md) for Wind
 
 ## Publishing
 
-Pushing to `main` runs CI and `.github/workflows/pages.yml`, which deploys the offline build to GitHub Pages (enable it once under Settings > Pages > Source: GitHub Actions). The page lives at `https://<your-user>.github.io/<repo>/`; the exact link is on the repo's Settings > Pages screen and on each "pages" run in the Actions tab. Use `npm run dev` for the real multiplayer server.
+Pushing to `main` runs CI and `.github/workflows/pages.yml`, which deploys the offline build to GitHub Pages (enable it once under Settings > Pages > Source: GitHub Actions). The page lives at `https://<your-user>.github.io/<repo>/`; the exact link is on the repo's Settings > Pages screen and on each "pages" run in the Actions tab. Use `npm run dev` for the real multiplayer server. When a PC hosts the live valley through a quick tunnel (`WINDOWSSERV/setup.ps1 -QuickTunnel`), that PC writes its current address to the `play-link` branch, and the Pages site opens on a choice: *Enter the valley* (the live server, while the PC is awake) or *Play offline*; while the PC is off it says the valley is asleep.
 
 Saves from 0.1 and 0.2 carry over: the House, stash, perks and current heir are kept, and the heir wakes at the hearth of the new, bigger valley. Clients from an older protocol (now 6) are told to reload.

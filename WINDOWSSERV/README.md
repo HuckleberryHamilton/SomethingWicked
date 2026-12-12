@@ -47,8 +47,9 @@ Use this on the PC that will stay on (a mini PC works well). Requirements: Windo
 | **Friends on the same Wi-Fi** (no domain, no router changes) | `powershell -ExecutionPolicy Bypass -File .\WINDOWSSERV\setup.ps1` |
 | **Anyone on the internet** with a domain and a static IP | `powershell -ExecutionPolicy Bypass -File .\WINDOWSSERV\setup.ps1 -Domain play.example.com` |
 | Internet, but **no router changes** (Cloudflare Tunnel) | add `-NoCaddy` to the line above, then do the tunnel steps below |
+| Internet with **no domain and no router changes**, players start from the GitHub Pages site | `powershell -ExecutionPolicy Bypass -File .\WINDOWSSERV\setup.ps1 -QuickTunnel -WakeAt 7:00AM` (see "Quick tunnel" below) |
 
-Useful extras: `-Branch live` (follow a different branch), `-KeepAwake` (never sleep while plugged in), `-Repo URL`.
+Useful extras: `-Branch live` (follow a different branch), `-KeepAwake` (never sleep while plugged in), `-WakeAt 7:00AM` and `-AwakeHours 14` (wake from sleep every morning and stay up), `-Repo URL`.
 
 ### What the installer does
 
@@ -73,24 +74,53 @@ Then test from a phone on **mobile data** (not Wi-Fi): `https://play.example.com
 
 The domain must use Cloudflare's free DNS. Run the installer with `-NoCaddy`. Then in the Cloudflare dashboard (Zero Trust, Networks, Tunnels) create a tunnel, choose Windows, and run the install command it shows in an Administrator PowerShell (it installs a Windows service). Add a public hostname `play.example.com` pointing at `http://localhost:8080`.
 
+### Quick tunnel: your own PC, no domain, players start from the landing page
+
+For a PC that is on when you are, not all the time. Players go to the game's GitHub Pages site (`https://<you>.github.io/<repo>/`). While the PC is awake it says *The valley is awake* with an **Enter the valley** button that opens the live game on your PC, always the newest version. While the PC is off or asleep it says the valley is asleep, and *Play offline* still works.
+
+How it works: a `SomethingWicked-Tunnel` task starts a free Cloudflare quick tunnel at boot (no Cloudflare account needed). Each tunnel gets a new random address like `https://crow-lantern-hollow-ridge.trycloudflare.com`. The task reads that address and writes it to `server.json` on a branch called `play-link` in your GitHub repo (never `main`, so nothing redeploys). The landing page reads that file. When the PC wakes from sleep, or the address stops answering, the task starts a new tunnel and publishes the new address within a few minutes.
+
+Saves are not touched by any of this: they stay in `C:\SomethingWicked\data`, and updates swap only the game files.
+
+**Set it up (once):**
+
+1. In an Administrator PowerShell, in the SomethingWicked folder: `powershell -ExecutionPolicy Bypass -File .\WINDOWSSERV\setup.ps1 -QuickTunnel` (add `-WakeAt 7:00AM` to wake the PC every morning, see below). It installs `cloudflared` with winget, sets `wicked.env` up for the tunnel (game on this PC only, `TRUST_PROXY=1`, any trycloudflare address allowed), and prints the first address. Running it again is safe, also over an older Wi-Fi or DuckDNS setup.
+2. Make a GitHub token that can only write this repo: github.com, Settings, Developer settings, **Fine-grained tokens**, Generate new token. Repository access: **Only select repositories**, this game's repo. Permissions: **Contents: Read and write** (GitHub adds Metadata: Read by itself). Nothing else. Pick an expiry you are happy to renew.
+3. `notepad C:\SomethingWicked\wicked.env`, replace `your-github-token-here` after `PLAYLINK_TOKEN=` with the token, save. The token is a password: keep it in that file only, never in git or chat.
+4. Restart the tunnel task (or the PC): `Stop-ScheduledTask SomethingWicked-Tunnel; Start-ScheduledTask SomethingWicked-Tunnel`.
+5. `wicked link` shows the address and whether the landing page was told. Open the GitHub Pages site on a phone on mobile data: it should say the valley is awake.
+
+**Wake in the morning (optional):** `-WakeAt 7:00AM` adds a `SomethingWicked-Wake` task that wakes the PC from sleep at that time and keeps it from dozing off by itself for `-AwakeHours` hours (14 by default). Closing the lid (if set to sleep) or choosing Sleep still puts it to sleep. For it to work: keep the PC **plugged in**, and in Control Panel, Power Options, *Choose what closing the lid does*, set **When I close the lid, Plugged in** to **Do nothing**. Setup turns on *Allow wake timers* for when it is plugged in. Some laptops with Modern Standby ignore wake timers; setup says so if yours is one. Test it once: run setup with a time a few minutes ahead, put the PC to sleep, and check that it wakes. `wicked nowake` removes the wake task.
+
+**Know these first:**
+
+- The address changes every time the tunnel starts (each boot or wake). Your browser keeps a player signed in per address, so players sign in again with their name and password after a change. Their Houses are safe on the server. A domain of your own (about $10 a year) with a named Cloudflare Tunnel keeps one address forever and ends this.
+- Cloudflare's quick tunnels are meant for testing: free, no account, no uptime promise, and a limit of a few hundred requests at once. Fine for a group of friends.
+- The token can write this repo (all branches, `main` too). That is why it lives only in `wicked.env` on this PC, which setup makes readable only by your account and Administrators. To take it away, delete the token on GitHub.
+- `wicked status` shows the tunnel; its log is `C:\SomethingWicked\logs\tunnel.log`.
+- A file named `config.yml` in your `.cloudflared` folder (from an earlier named tunnel) stops quick tunnels from starting; setup warns about it.
+- Moving to another PC later: run the same setup there with the same token (or a new one), and stop the tasks on the old one (`wicked uninstall`). Copy `C:\SomethingWicked\data` across first to keep the valley.
+
 ### Day to day: the `wicked` command
 
 From the app folder, `C:\SomethingWicked\app\WINDOWSSERV\wicked.cmd <word>` (add that folder to your PATH if you like):
 
 | Word | Does |
 |---|---|
-| `status` | One screen: is it running, who is on, last update, backups. |
+| `status` | One screen: is it running, who is on, last update, backups, the tunnel. |
+| `link` | The quick tunnel's address right now, and what the landing page was told. |
 | `update` | Check git right now. |
 | `backup` | Make a backup right now. |
 | `restart` | Save and restart the game (takes a few seconds). |
 | `pause` / `resume` | Stop the game and turn auto-update off (and back on). |
 | `reset` | Start a brand-new valley (asks you to type RESET). The old saves are moved aside, not deleted. Only needed for an update that changes the save format. |
 | `logs` | Watch the game log live. |
+| `nowake` | Stop waking the PC in the morning. |
 | `uninstall` | Remove the tasks and firewall rules. Saves are left alone. |
 
 **Shipping an update:** push to the branch. Within about a minute the PC fetches it, builds and tests it in a separate copy while the game keeps running, and puts it live. A change only to what the browser loads (`client`, `web`) goes live without a restart; a change to `server` or `shared` restarts the game for a second or two (players are told, reconnect by themselves, and keep their Houses, heirs, the season, shrines and a Raid Night in progress). Open pages then show a "new version ready, Reload" banner. If the tests fail the live game is never touched; if the new version will not start, it puts the last good version back. `wicked status` says ATTENTION either way. It will not retry the same broken commit; push a fix. An update that bumps `SAVE_FORMAT` is held back until you run `wicked reset`. Details, and the free DuckDNS address option: [docs/HOSTING-DUCKDNS.md](../docs/HOSTING-DUCKDNS.md).
 
-**Change settings:** `notepad C:\SomethingWicked\wicked.env`, then `wicked restart`.
+**Change settings:** `notepad C:\SomethingWicked\wicked.env`, then `wicked restart` (the game reads the file again each time it starts; the tunnel task reads it when it starts).
 
 **Installed before TRUST_PROXY was in the example?** Running setup again leaves an existing `wicked.env` alone. For a public setup (Caddy or a tunnel), add the line `TRUST_PROXY=1` yourself and run `wicked restart`. Without it, every player looks like 127.0.0.1 and the limit of 4 new Houses every 15 minutes is shared by everyone. Leave it out on a Wi-Fi only setup.
 

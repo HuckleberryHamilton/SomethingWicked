@@ -83,7 +83,8 @@ Sign-in is a player name and its password (`server/auth.js`). The password is ke
 
 - Portrait-first CSS with safe-area insets; controls in the bottom third; mirrored layout for left hands.
 - Fullscreen API on Android (with portrait lock); iOS gets an install prompt because Safari only hides its UI for home-screen web apps. `manifest.webmanifest` sets `display: fullscreen` and portrait.
-- Service worker (network-first for code, cache-first for fonts) so the installed app opens offline. It is skipped inside sandboxed frames.
+- Service worker (network-first for code, cache-first for fonts, hands-off for any other site) so the installed app opens offline. It is skipped inside sandboxed frames.
+- Landing (`client/net/landing.js`): on GitHub Pages, before the offline valley starts, the page reads `server.json` from the repo's `play-link` branch (GitHub API, then the raw file) and asks that address's `/api/info` (sent with `Access-Control-Allow-Origin: *`) whether the live valley is awake. `WINDOWSSERV/ops/tunnel.mjs` keeps that file current.
 
 ## Scaling notes
 

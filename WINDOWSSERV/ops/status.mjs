@@ -20,6 +20,14 @@ console.log(`SomethingWicked status  (${new Date().toLocaleString()})\n`);
 row('game server', task('SomethingWicked'));
 row('web (Caddy)', task('SomethingWicked-Caddy'));
 row('auto-update', task('SomethingWicked-Update'));
+const tun = (() => { try { return JSON.parse(readText(path.join(L.state, 'tunnel.json'), 'null')); } catch { return null; } })();
+if (tun || isWin) {
+  const t = task('SomethingWicked-Tunnel');
+  if (t !== 'not installed' || tun) {
+    row('tunnel', `${t}${tun?.url ? `, ${tun.url} (since ${tun.since ? new Date(tun.since).toLocaleString() : '?'})` : ''}`);
+    row('play link', tun?.note ? tun.note : tun?.publishedUrl ? `landing page points at ${tun.publishedUrl} (published ${new Date(tun.published).toLocaleString()})` : 'not published yet');
+  }
+}
 const h = await health(port, 3000);
 row('game', h ? `${h.humans} players online, tick ${h.lastTickMs.toFixed(2)} ms (worst ${h.maxTickMs.toFixed(1)} ms, slow ticks ${h.slowTicks}), saves: ${h.store}, build ${h.build}` : `NOT ANSWERING on 127.0.0.1:${port}   (see ${path.join(L.logs, 'server.log')})`);
 if (fs.existsSync(path.join(L.app, '.git'))) row('version', (git(L.app, ['log', '-1', '--format=%h  %s  (%cr)']).stdout.trim() || '?') + ` [${conf.WICKED_BRANCH || '?'}]`);

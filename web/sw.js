@@ -29,7 +29,9 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  // fonts: cache first
+  // fonts: cache first. Anything else from another site (the play link, a
+  // live valley's /api/info) goes straight to the network, never the cache.
+  if (!/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return;
   e.respondWith(caches.match(req).then((r) => r || fetch(req).then((res) => {
     const copy = res.clone();
     caches.open(CACHE).then((c) => c.put(req, copy));

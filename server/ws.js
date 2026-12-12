@@ -108,7 +108,7 @@ export function attachWs(server, path, onConn, opts = {}) {
     if (url.pathname !== path) { sock.destroy(); return; }
     const key = req.headers['sec-websocket-key'];
     if (!key || req.headers.upgrade?.toLowerCase() !== 'websocket') { sock.destroy(); return; }
-    if (allowed && req.headers.origin && !allowed.includes(req.headers.origin)) {
+    if (allowed && req.headers.origin && !originAllowed(req.headers.origin, allowed)) {
       sock.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       sock.destroy();
       return;
@@ -126,6 +126,25 @@ export function attachWs(server, path, onConn, opts = {}) {
     const ip = fwd || String(req.socket.remoteAddress || '');
     onConn(new WsConn(sock, ip), req);
   });
+}
+
+/**
+ * Is this page origin on the list? An entry may start with a wildcard label,
+ * like `https://*.trycloudflare.com`: that matches any name ending in
+ * `.trycloudflare.com` on that scheme, with no port (a quick tunnel's address
+ * changes every time it starts).
+ * @param {string} origin
+ * @param {string[]} allowed
+ */
+export function originAllowed(origin, allowed) {
+  for (const a of allowed) {
+    if (a === origin) return true;
+    const m = /^(https?):\/\/\*\.([a-z0-9.-]+)$/i.exec(a);
+    if (!m) continue;
+    const o = /^(https?):\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)*)$/i.exec(origin);
+    if (o && o[1].toLowerCase() === m[1].toLowerCase() && o[2].toLowerCase().endsWith('.' + m[2].toLowerCase())) return true;
+  }
+  return false;
 }
 
 /**

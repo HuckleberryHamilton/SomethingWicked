@@ -12,6 +12,7 @@ import { Radial } from './ui/radial.js';
 import { LocalTransport } from './net/local.js';
 import { SocketTransport } from './net/socket.js';
 import { watchForUpdate, reloadForUpdate } from './net/update.js';
+import { landing } from './net/landing.js';
 import { cleanPlayer, slotName, SLOTS } from '../shared/player.js';
 import { buildWorld } from '../shared/world.js';
 import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
@@ -63,6 +64,8 @@ class App {
     const params = new URLSearchParams(location.search);
     let url = params.get('server');
     if (!url && !params.has('offline')) url = await probeServer();
+    // static hosting (GitHub Pages): offer the live valley if a PC is hosting one right now
+    if (!url && !params.has('offline')) await landing($('boot'), $('boot-msg')).catch(() => {});
     if (url) this.updates = watchForUpdate(serverBuild);
     this.wireButtons();
     registerSW();
