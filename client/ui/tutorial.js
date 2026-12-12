@@ -12,7 +12,7 @@ import { AFFINITIES, affinityKeys } from '../../shared/data/progression.js';
 
 /** @type {Step[]} */
 const STEPS = [
-  { id: 'move', text: 'Drag anywhere to walk, or tap the ground.',
+  { id: 'move', text: 'Drag anywhere to walk, or tap the ground. Flick and let go to dash.',
     show: () => true, done: (s, _i, t) => t.travelled(s) > 6 },
   { id: 'fight', text: 'Walk toward a monster. You fight on your own once it is in sight.',
     show: (s, _i, t) => t.travelled(s) > 6, done: (s, _i, t) => t.seen.has('target') || s.me.tgt != null },

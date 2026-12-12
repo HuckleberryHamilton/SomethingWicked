@@ -34,7 +34,7 @@ export const DELVE_KINDS = {
   crypt: {
     name: 'Crypt', names: ['Saint Ivo’s', 'Forgotten', 'Lantern', 'Weeping', 'Hushed', 'Old King’s', 'Candlemass'],
     bands: ['frontier', 'contested', 'hinterland'],
-    mobs: [['skeleton', 3], ['barrow_wight', 2], ['bog_wisp', 1]], keeper: 'barrow_king', guards: 'skeleton',
+    mobs: [['skeleton', 3], ['barrow_wight', 2], ['bog_wisp', 1], ['ghoul', 2]], keeper: 'barrow_king', guards: 'skeleton',
     chest: { dust: [3, 6], moonshard: [1, 3], stone: [2, 4] },
     look: { floor: '#5a5660', floor2: '#6a6570', wall: '#45424c', wall2: '#5a5662', light: [0.62, 0.8, 1], fog: '#08080c', wallH: 1.6 },
   },

@@ -22,6 +22,7 @@ import { deathRuling } from '../shared/zones.js';
 import { store, loadSettings } from './store.js';
 import { sfx, unlockAudio, setSound, setMusic, ambience } from './audio.js';
 import { hinterlandAt } from '../shared/shape.js';
+import { flickAction, flickChoices, DASH, OFF } from './flick.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
@@ -152,7 +153,7 @@ class App {
     document.body.classList.toggle('lefty', s.hand === 'left');
     setSound(s.sound);
     setMusic(s.music !== false);
-    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; }
+    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; this.scene.cutaway = s.seeThru !== false; this.scene.setVariety(s.scenery ?? 1); }
     if (s.res !== 'auto') this.dynRes = 1;
     if (this.hud) this.hud.settings = s;
     this.chat?.useKeyboard();
@@ -258,6 +259,8 @@ class App {
       this.scene.lite = this.settings.fx === 'lite';
       this.scene.shadowEvery = this.settings.fps >= 60 ? 2 : 1;
       this.scene.r.wind = this.settings.wind === false ? 0 : 1;
+      this.scene.cutaway = this.settings.seeThru !== false;
+      this.scene.setVariety(this.settings.scenery ?? 1);
       this.hud = new Hud(this.scene, this.settings);
       this.hud.quick = store.get('quick.' + this.player) || 'dodge';
       this.hud.wireCard({ calling: () => this.sheets.affinity(), house: () => this.sheets.open('house'), ledger: () => this.sheets.open('ledger') });
@@ -265,6 +268,8 @@ class App {
       this.input.onTap = (x, y) => this.onTap(x, y);
       this.input.onTouchWorld = () => { unlockAudio(); $('ctx').hidden = true; };
       this.input.onKey = (k) => this.onKey(k);
+      this.flickBind = store.get('flick.' + this.player) || DASH;
+      this.input.onFlick = (dir) => this.flick(dir);
       const t = world.towns[this.faction];
       this.scene.camT.x = t.x; this.scene.camT.z = t.z;
       this.scene.faction = this.faction;
@@ -639,6 +644,43 @@ class App {
       store.set('quick.' + this.player, k);
       this.hud.toast(`Quick button: ${k === 'dodge' ? 'Dash' : ABILITY_BY_KEY[k].name}`, 'good');
     });
+  }
+
+  /**
+   * A flick on the world: dash the way it was thrown, or do what the flick
+   * is set to (any ability, even one already on the bar).
+   * @param {number[]} dir screen direction, unit
+   */
+  flick(dir) {
+    const me = this.snap?.me;
+    if (!me || me.dead) return;
+    unlockAudio();
+    const k = flickAction(this.flickBind, me);
+    if (k === OFF) return;
+    if (k === DASH) {
+      const [wx, wz] = this.scene.stickToWorld(dir[0], dir[1]);
+      const m = Math.hypot(wx, wz) || 1;
+      this.send({ t: 'in', dodge: [Math.round((wx / m) * 100) / 100, Math.round((wz / m) * 100) / 100], act: 1 });
+    } else this.send({ t: 'in', key: k, act: 1 });
+  }
+
+  /** The name of a flick binding, for the menu and toasts. */
+  flickName(k) {
+    return k === DASH ? 'Dash' : k === OFF ? 'Off' : ABILITY_BY_KEY[k]?.name || k;
+  }
+
+  /** What the flick could be set to, with the one it does now marked. */
+  flickMenu() {
+    const me = this.snap?.me;
+    const cur = flickAction(this.flickBind, me);
+    return flickChoices(me).map((k) => ({ key: k, name: this.flickName(k), on: k === cur, bar: !!me?.ab?.includes(k) }));
+  }
+
+  setFlick(k) {
+    if (!flickChoices(this.snap?.me).includes(k)) return;
+    this.flickBind = k;
+    store.set('flick.' + this.player, k);
+    this.hud?.toast(k === OFF ? 'Flick off: a quick swipe just walks' : `Flick: ${this.flickName(k)}`, 'good');
   }
 
   /** The contextual button: rouse the lair you stand in, or travel from a waystone. */

@@ -175,6 +175,7 @@ function makeInstance(sim, d, slot) {
         let type = sim.rng.pick(pool);
         if (MONSTERS[type].hp > 150 && d.lvl < 10) type = K.guards; // no brutes for the young
         if (MONSTERS[type].ranged && MONSTERS[type].drain && d.lvl < 12) type = K.guards; // nor wights
+        if (MONSTERS[type].drain && !MONSTERS[type].ranged && d.lvl < 9) type = K.guards; // nor ghouls, yet
         spawn(sim, inst, type, x, z, Math.max(1, d.lvl + sim.rng.int(-1, 0)), 1.6);
       }
     }

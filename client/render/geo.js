@@ -246,20 +246,30 @@ export class Geo {
   /**
    * Copy a prefab's vertices in, scaled, turned about y and moved: a CPU
    * instance. Normals turn with it; colours and sway weights carry over.
-   * @param {Geo} pf
+   * tint multiplies the colours (per-prop variety); flag is added to every
+   * sway weight (the cutaway mark, see scenery.js).
+   * sy, when given, stretches it upward apart from s (tall slim giants).
+   * @param {Geo} pf @param {number[]|null} [tint] @param {number} [flag] @param {number} [sy]
    */
-  stamp(pf, x, y, z, s, ry) {
+  stamp(pf, x, y, z, s, ry, tint = null, flag = 0, sy = s) {
+    const tr = tint ? tint[0] : 1, tg = tint ? tint[1] : 1, tb = tint ? tint[2] : 1;
     const src = pf.v, n = pf.n;
     while (this.n + n > this.v.length) { const b = new Float32Array(this.v.length * 2); b.set(this.v); this.v = b; }
     const v = this.v, c = Math.cos(ry), sn = Math.sin(ry);
     let o = this.n;
     for (let i = 0; i < n; i += STRIDE, o += STRIDE) {
       const px = src[i] * s, pz = src[i + 2] * s, nx = src[i + 3], nz = src[i + 5];
-      v[o] = px * c + pz * sn + x; v[o + 1] = src[i + 1] * s + y; v[o + 2] = -px * sn + pz * c + z;
+      v[o] = px * c + pz * sn + x; v[o + 1] = src[i + 1] * sy + y; v[o + 2] = -px * sn + pz * c + z;
       v[o + 3] = nx * c + nz * sn; v[o + 4] = src[i + 4]; v[o + 5] = -nx * sn + nz * c;
-      v[o + 6] = src[i + 6]; v[o + 7] = src[i + 7]; v[o + 8] = src[i + 8]; v[o + 9] = src[i + 9];
+      v[o + 6] = Math.min(1, src[i + 6] * tr); v[o + 7] = Math.min(1, src[i + 7] * tg); v[o + 8] = Math.min(1, src[i + 8] * tb); v[o + 9] = src[i + 9] + flag;
     }
     this.n = o;
+    return this;
+  }
+
+  /** Add a flag to the sway weight of vertices [from, to) (the cutaway mark). */
+  flag(from, to, k) {
+    for (let o = from * STRIDE + 9; o < to * STRIDE; o += STRIDE) this.v[o] += k;
     return this;
   }
 

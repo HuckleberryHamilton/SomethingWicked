@@ -9,6 +9,7 @@ import { zoneAt, levelAt } from './zones.js';
 import { centerX, coreHalf, edges, outside, smooth, LOBES, HINTERLANDS, hinterlandAt, lobeAt } from './shape.js';
 import { LAIR_KINDS } from './data/lairs.js';
 import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, RIVERS, riverZ, bridgeOf } from './regions.js';
+import { giantSizes } from './scenery.js';
 
 /** Winding road from haven to haven, following the valley's spine. */
 export const roadX = (z) => {
@@ -292,6 +293,20 @@ const BIOME_MONSTERS = {
 };
 /** Weakest level each biome monster appears at. */
 const BIOME_MONSTER_MIN = { thornling: 4, bog_wisp: 7, skeleton: 14, ashwolf: 4 };
+/**
+ * Later arrivals, by biome: [type, weakest level, pack size]. Rolled from a
+ * hash of the spawn's spot, not the world's random stream, so adding them
+ * left every spawn point, lair and landmark of the valley where it was.
+ * @type {Record<string, [string, number, [number, number]]>}
+ */
+const BIOME_MONSTERS_2 = {
+  meadow: ['bristleback', 3, [1, 2]], farmland: ['bristleback', 3, [1, 2]],
+  tors: ['cairn_troll', 12, [1, 1]], crags: ['cairn_troll', 12, [1, 1]],
+  hollows: ['carrion_crow', 6, [2, 4]], reach: ['carrion_crow', 6, [2, 4]],
+  ashen: ['ghoul', 14, [1, 2]], ridge: ['ghoul', 14, [1, 2]],
+};
+/** Share of a biome's spawns the later arrivals take. */
+const BIOME_MONSTERS_2_SHARE = 0.3;
 
 /**
  * Points sampled uniformly over the valley's area, between |z| aMin and aMax
@@ -463,7 +478,7 @@ export function buildWorld(seed) {
   // ── landmarks: named places worth walking to ─────────────────────
   /** @type {{id:number,x:number,z:number,name:string,k:string}[]} */
   const landmarks = [];
-  /** @type {{k:string,x:number,z:number,s:number,r:number}[]} */
+  /** @type {{k:string,x:number,z:number,s:number,r:number,g?:number,hid?:number}[]} */
   const props = [];
   const used = new Map();
   for (let i = 0; i < 136; i++) {
@@ -635,6 +650,17 @@ export function buildWorld(seed) {
     { t: 'gorb_shaman', w: 0.2, n: [1, 2] },
   ], true);
 
+  // the later arrivals take a share of their biomes' spawns
+  for (const s of spawns) {
+    const fav = BIOME_MONSTERS_2[regionPair(s.x, s.z).a.biome];
+    if (!fav || s.lvl < fav[1] || s.type === 'barrow_wight') continue; // wights are few enough already
+    const roll = hash2(Math.round(s.x * 10), Math.round(s.z * 10), seed ^ 0x2ea5);
+    if (roll >= BIOME_MONSTERS_2_SHARE) continue;
+    const [lo, hi] = fav[2];
+    s.type = fav[0];
+    s.n = lo + Math.floor((roll / BIOME_MONSTERS_2_SHARE) * (hi - lo + 1));
+  }
+
   // the doorstep: lone gorblets just past each town, on the frontier side, so
   // a new heir meets a fight within a short walk. Own RNG stream, so adding
   // them leaves every other spawn where it was.
@@ -664,7 +690,7 @@ export function buildWorld(seed) {
     }),
   ];
 
-  return {
+  const world = {
     seed,
     heightAt,
     groundAt,
@@ -686,7 +712,31 @@ export function buildWorld(seed) {
     blockers,
     pushOut,
     delveSites,
+    /** solid giant trunks: [{x, z, r}] */
+    trunks: /** @type {{x:number,z:number,r:number}[]} */ ([]),
   };
+
+  // ── the giants of the wood: huge trees, toadstools and boulders ───
+  // Worked out last, so they fit around everything else; their trunks join
+  // the rocks in the collision grid, for players and monsters alike.
+  const giants = giantSizes(world, props, roadX);
+  props.forEach((p, i) => {
+    if (giants.m[i] > 1) p.g = Math.round(giants.m[i] * 1000) / 1000;
+    if (giants.hidden[i]) p.hid = 1;
+  });
+  for (const t of giants.trunks) {
+    const R = t.r + 1.5;
+    for (let cx = Math.floor((t.x - R) / BCELL); cx <= Math.floor((t.x + R) / BCELL); cx++) {
+      for (let cz = Math.floor((t.z - R) / BCELL); cz <= Math.floor((t.z + R) / BCELL); cz++) {
+        const k = (cx + 256) * 4096 + (cz + 2048);
+        let a = bgrid.get(k);
+        if (!a) bgrid.set(k, (a = []));
+        a.push(t);
+      }
+    }
+  }
+  world.trunks = giants.trunks;
+  return world;
 }
 
 void hash2;

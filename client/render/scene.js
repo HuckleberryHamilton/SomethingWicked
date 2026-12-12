@@ -7,11 +7,14 @@ import { Geo, hex, mix } from './geo.js';
 import * as M from './models.js';
 import { zoneAt } from '../../shared/zones.js';
 import { modelOf, scaleOf } from '../../shared/data/monsters.js';
-import { townOf, cachedHeight } from '../../shared/world.js';
+import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout } from '../../shared/delves.js';
 import { F } from '../../shared/protocol.js';
 import { decorLinks } from '../../shared/data/items.js';
+import { intake, presence } from './views.js';
+import { bodyOf, cullRadius, standY, monsterMeshes } from './bodies.js';
+import { sphereNearSight, scenerySizes, VARIETY_DEFAULT, VARIETY_MAX } from './scenery.js';
 
 const CHUNK = 24;
 const ENV = [
@@ -66,16 +69,25 @@ export class Scene {
     /** @type {string[]} */
     this.chunkQueue = [];
     this.chunkAt = { x: 1e9, z: 1e9 };
+    /** chunks waiting for a rebuild (the size slider moved) */
+    this.stale = new Set();
+    /** scenery size variety, 0..VARIETY_MAX */
+    this.variety = VARIETY_DEFAULT;
+    /** tall scenery between camera and player dissolves */
+    this.cutaway = true;
     /** props bucketed by chunk, so a chunk build only touches its own */
     this.propBins = new Map();
     // rock blockers are props too; their size is their collision radius
-    const blk = (world.blockers || []).map((b) => ({ k: b.k, x: b.x, z: b.z, s: b.r * b.s, r: b.rot }));
-    for (const p of [...world.props, ...blk]) {
+    const blk = (world.blockers || []).map((b) => ({ k: b.k, x: b.x, z: b.z, s: b.r * b.s, r: b.rot, m: 1 }));
+    /** every prop as drawn, with m: its size multiplier (see setVariety) */
+    this.allProps = [...world.props.map((p) => ({ k: p.k, x: p.x, z: p.z, s: p.s, r: p.r, m: 1 })), ...blk];
+    for (const p of this.allProps) {
       const k = Math.floor(p.x / CHUNK) + ',' + Math.floor(p.z / CHUNK);
       let a = this.propBins.get(k);
       if (!a) this.propBins.set(k, (a = []));
       a.push(p);
     }
+    this.sizeProps();
     /** waystones this House knows (set from inventory) */
     this.knownWays = new Set();
     this.extras = M.staticStructures(world);
@@ -148,7 +160,8 @@ export class Scene {
     }
     for (const f of /** @type {const} */ (['witch', 'hunter'])) m[f + 'Leg'] = up(M.limb(f, 'leg'));
     for (const k of ['wand', 'staff', 'sickle', 'crossbow', 'saber']) m['w_' + k] = up(M.weapon(k));
-    for (const k of ['gorblet', 'gorb', 'gorb_shaman', 'gorb_brute', 'ashwolf', 'barrow_wight', 'gorb_mother', 'thornling', 'bog_wisp', 'skeleton', 'bear']) m[k] = up(M.monster(k));
+    // every mesh the monster table names, so a new monster can't go undrawn
+    for (const k of monsterMeshes()) m[k] = up(M.monster(k));
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
     for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard']) m['n_' + k] = up(M.node(k));
     for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame']) m[k] = up(M.simple(k));
@@ -174,7 +187,7 @@ export class Scene {
         const d = Math.hypot(cx - x, cz - z);
         if (d > R) continue;
         const k = i + ',' + j;
-        if (this.chunks.has(k)) continue;
+        if (this.chunks.has(k) && !this.stale.has(k)) continue;
         if (!M.chunkVisible(i * CHUNK, j * CHUNK, (i + 1) * CHUNK, (j + 1) * CHUNK)) continue;
         want.push({ k, d });
       }
@@ -183,18 +196,42 @@ export class Scene {
     this.chunkQueue = want.map((w) => w.k);
     const drop = R + CHUNK * 2;
     for (const [k, c] of this.chunks) {
-      if (Math.hypot(c.cx - x, c.cz - z) > drop) { this.r.free(c.mesh); this.r.free(c.wmesh); this.chunks.delete(k); }
+      if (Math.hypot(c.cx - x, c.cz - z) > drop) { this.r.free(c.mesh); this.r.free(c.wmesh); this.chunks.delete(k); this.stale.delete(k); }
     }
+  }
+
+  /**
+  /** Work out every prop's drawn size for the current variety (the giants are the world's). */
+  sizeProps() {
+    const m = scenerySizes(this.world, this.allProps, this.variety, roadX);
+    this.allProps.forEach((p, i) => { p.m = m[i]; });
+  }
+
+  /**
+   * Scenery variety (the Options slider, 0..VARIETY_MAX). Chunks already
+   * built are rebuilt in place, nearest first, and stay drawn until then.
+   */
+  setVariety(v) {
+    const next = Math.max(0, Math.min(VARIETY_MAX, +v || 0));
+    if (next === this.variety) return;
+    this.variety = next;
+    this.sizeProps();
+    for (const k of this.chunks.keys()) this.stale.add(k);
+    this.ensureChunks(this.camT.x, this.camT.z);
   }
 
   buildSomeChunks(budgetMs = 6) {
     const t0 = performance.now();
     while (this.chunkQueue.length && performance.now() - t0 < budgetMs) {
       const k = /** @type {string} */ (this.chunkQueue.shift());
-      if (this.chunks.has(k)) continue;
+      const old = this.chunks.get(k);
+      if (old && !this.stale.has(k)) continue;
+      // a stale chunk stays on screen until its rebuild is ready
+      if (old) { this.r.free(old.mesh); this.r.free(old.wmesh); this.chunks.delete(k); }
+      this.stale.delete(k);
       const [i, j] = k.split(',').map(Number);
       const x0 = i * CHUNK, z0 = j * CHUNK;
-      const built = M.buildChunk(this.world, x0, z0, x0 + CHUNK, z0 + CHUNK, this.propBins.get(k) || [], this.extras);
+      const built = M.buildChunk(this.world, x0, z0, x0 + CHUNK, z0 + CHUNK, this.propBins.get(k) || [], this.extras, { variety: this.variety });
       const data = built.g.data();
       const wmesh = built.water ? this.r.mesh(built.water.data()) : null;
       // a bounding sphere for culling (props can overhang the chunk)
@@ -245,29 +282,7 @@ export class Scene {
 
   // ── snapshot intake ──
   applySnapshot(snap, interval, age = 0) {
-    const now = performance.now();
-    const live = new Set();
-    for (const e of snap.ents) {
-      const [id, kind, x, z, rot, hp, flags, level, extra, wk] = e;
-      live.add(id);
-      let v = this.views.get(id);
-      if (!v) {
-        v = { id, kind, x, z, rot, fx: x, fz: z, frot: rot, tx: x, tz: z, trot: rot, t0: now, dur: interval, hp, flags, level, extra, wk, hitT: -9, swingT: -9, born: now, seen: now, walk: Math.random() * 6 };
-        this.views.set(id, v);
-      }
-      // interpolate from the previous snapshot to this one; snap through teleports
-      const jump = Math.hypot(x - v.tx, z - v.tz) > 6;
-      v.fx = jump ? x : v.tx; v.fz = jump ? z : v.tz; v.frot = jump ? rot : v.trot;
-      v.tx = x; v.tz = z; v.trot = rot;
-      v.t0 = now - age; v.dur = interval;
-      v.hp = hp; v.flags = flags; v.level = level; v.extra = extra; v.wk = wk; v.seen = now;
-    }
-    for (const [id, v] of this.views) {
-      if (!live.has(id)) {
-        if (v.kind === 'm' && !v.gone) { v.gone = now; continue; }
-        if (!v.gone || now - v.gone > 600) this.views.delete(id);
-      }
-    }
+    intake(this.views, snap.ents, performance.now(), interval, age);
     this.nodesDown = new Set(snap.nodes || []);
     if (snap.dvs) this.delves = snap.dvs.map((d) => ({ id: d[0], x: d[1], z: d[2], kind: DELVE_KIND_LIST[d[3]], lvl: d[4], closes: d[5], name: d[6] }));
     this.setDelve(snap.me.dl);
@@ -490,8 +505,9 @@ export class Scene {
     for (const v of this.views.values()) {
       if (v.gone || v.kind === 'j' || v.kind === 't' || v.kind === 'z') continue;
       if (v.id === this.selfId) continue;
-      const h = v.kind === 'm' ? (0.8 + (v.extra === 'gorb_mother' ? 2 : modelOf(v.extra) === 'gorb_brute' ? 0.8 : 0)) * scaleOf(v.extra) : 0.9;
-      const p = this.project(v.x, this.world.heightAt(v.x, v.z) + h, v.z);
+      const B = bodyOf(v.kind, v.extra);
+      const h = v.kind === 'm' ? Math.max(0.8, B.tall * 0.55) : 0.9;
+      const p = this.project(v.x, standY(this.world, v.x, v.z, B.tall) + h, v.z);
       if (!p) continue;
       const d = Math.hypot(p[0] - sx, p[1] - sy) - (v.extra === 'gorb_mother' ? 40 : 0);
       if (d < bd) { bd = d; best = { type: v.kind === 'p' ? 'player' : v.kind === 'm' ? 'monster' : v.kind === 'c' ? 'cache' : 'ent', id: v.id, v }; }
@@ -619,20 +635,36 @@ export class Scene {
     // ── lights: the four that matter most near the camera ──
     this.pickLights(night);
 
+    // ── the cutaway: tall scenery between the camera and you dissolves ──
+    const self = this.selfId != null ? this.views.get(this.selfId) : null;
+    const foc = R.focus;
+    if (self && this.cutaway && !this.delve) {
+      foc[0] = self.x; foc[1] = H(self.x, self.z) + 1.1; foc[2] = self.z; foc[3] = 1;
+      R.cutCol.set(this.faction === 'hunter' ? [1, 0.62, 0.3] : [0.78, 0.55, 1]);
+    } else foc[3] = 0;
+    const cam = this.camPos;
+    const cutNear = (x, y, z, r) => foc[3] > 0 && sphereNearSight(cam, foc, x, y, z, r, R.cutR);
+
     R.time = this.time;
     R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, ground: this.env.ground, sunCol: this.env.sun, sun: SUN, fogR: this.delve ? [this.camDist * 0.7, this.camDist * 1.7] : [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc, expo: 1.0 - 0.08 * night });
     const waters = [];
+    // the texture pass: the world's own surfaces only (off on Lite effects)
+    R.setDetail(this.lite ? 0 : 1);
     if (this.delve) R.draw(this.delve.mesh, m);
     else for (const c of this.chunks.values()) {
       if (Math.hypot(c.cx - this.camT.x, c.cz - this.camT.z) > VR + CHUNK) continue;
       if (!this.inView(c.bx, c.by, c.bz, c.br)) continue;
+      R.useCut(cutNear(c.bx, c.by, c.bz, c.br));
       R.draw(c.mesh, m);
       if (c.wmesh) waters.push(c.wmesh);
     }
     for (const h of this.homes.values()) {
       if (this.delve || !this.near(h.x, h.z, 75) || !this.inView(h.x, H(h.x, h.z) + 2, h.z, 7)) continue;
+      R.useCut(cutNear(h.x, H(h.x, h.z) + 2, h.z, 7));
       R.draw(h.mesh, m);
     }
+    R.useCut(false);
+    R.setDetail(0);
     // resource nodes, each with a glint so it reads apart from scenery
     this.glints.length = 0;
     for (const n of this.delve ? [] : this.nearNodes()) {
@@ -813,11 +845,12 @@ export class Scene {
     const wm = mat4();
     for (const v of this.views.values()) {
       if (!this.near(v.x, v.z, 60)) continue;
-      const y = H(v.x, v.z);
+      const body = v.kind === 'p' || v.kind === 'm' ? bodyOf(v.kind, v.extra) : null;
+      const y = body ? standY(this.world, v.x, v.z, body.tall) : H(v.x, v.z);
       // off screen: skip (the shadow pass keeps anything whose shadow may show)
-      if (!shadowPass && v.kind !== 'j' && !this.inView(v.x, y + 1, v.z, v.kind === 'm' ? 2 * scaleOf(v.extra) + 1 : 2)) continue;
+      if (!shadowPass && v.kind !== 'j' && !this.inView(v.x, y + 1, v.z, v.kind === 'm' ? cullRadius('m', v.extra) : 2)) continue;
       const flash = now - v.hitT < 110 ? FLASH : null;
-      const goneA = v.gone ? Math.max(0, 1 - (now - v.gone) / 500) : 1;
+      const goneA = presence(v, now);
       if (v.kind === 'p') {
         const dead = v.flags & F.DEAD;
         const moving = v.flags & F.MOVING;
@@ -835,10 +868,11 @@ export class Scene {
         const breathe = moving || dead ? 1 : 1 + Math.sin(T * 2.2 + v.id) * 0.012;
         trs(m, v.x, y + bob, v.z, v.rot, 1, breathe, 1, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0), roll);
         const fac = v.extra === 'hunter' ? 'hunter' : 'witch';
+        // the House's look: its own skin, hair and band on the body and hands
         const lk = this.meta?.[v.id]?.lk ? '_' + this.meta[v.id].lk : '';
-        const body = this.meshes[fac + lk] || this.meshes[fac];
+        const look = this.meshes[fac + lk] || this.meshes[fac];
         const tint = flash || (v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
-        R.draw(body, m, tint);
+        R.draw(look, m, tint);
         if (!dead) {
           const lm = this.meshes[fac + 'Leg'], am = this.meshes[fac + 'Arm' + lk] || this.meshes[fac + 'Arm'];
           if (fac === 'hunter') {
@@ -907,8 +941,7 @@ export class Scene {
     // blob shadows
     for (const v of this.views.values()) {
       if (!this.near(v.x, v.z, 40) || v.kind === 'j' || v.kind === 'z') continue;
-      const base = modelOf(v.extra);
-      const s = v.kind === 'm' ? (base === 'gorb_mother' ? 3 : base === 'gorb_brute' ? 1.3 : base === 'gorblet' ? 0.5 : 0.8) * scaleOf(v.extra) : 0.5;
+      const s = v.kind === 'm' ? bodyOf('m', v.extra).foot : 0.5;
       trs(m, v.x, H(v.x, v.z) + 0.04, v.z, 0, s);
       R.draw(this.meshes.shadow, m, null, this.shadows ? 0.12 : 0.28, 0);
     }
@@ -917,7 +950,7 @@ export class Scene {
       if (v.kind !== 'p' && v.kind !== 'm') continue;
       const tg = v.flags & F.TARGETED, pt = v.flags & F.PARTY;
       if (!tg && !pt && v.id !== this.selfId) continue;
-      const s = (v.extra === 'gorb_mother' ? 3.2 : modelOf(v.extra) === 'gorb_brute' ? 1.5 : 0.8) * (v.kind === 'm' ? scaleOf(v.extra) : 1) * (tg ? 1 + Math.sin(T * 6) * 0.06 : 1);
+      const s = bodyOf(v.kind, v.extra).ring * (tg ? 1 + Math.sin(T * 6) * 0.06 : 1);
       trs(m, v.x, H(v.x, v.z) + 0.06, v.z, T, s);
       const col = tg ? [1, 0.3, 0.25, 1] : v.id === this.selfId ? [1, 1, 1, 1] : [0.4, 1, 0.6, 1];
       R.draw(this.meshes.ring, m, col, tg ? 0.9 : 0.35, 0);
@@ -925,8 +958,8 @@ export class Scene {
     // marked / cursed foes: a sigil ring that hovers over them
     for (const v of this.views.values()) {
       if (!(v.flags & F.MARKED) || v.gone || !this.near(v.x, v.z, 40)) continue;
-      const sc = v.kind === 'm' ? scaleOf(v.extra) : 1;
-      const top = v.kind === 'm' ? (modelOf(v.extra) === 'gorb_brute' ? 2.9 : 2.0) * sc : 2.6;
+      const B = bodyOf(v.kind, v.extra), sc = B.scale;
+      const top = v.kind === 'm' ? B.top + 0.3 * sc : 2.6;
       trs(m, v.x, H(v.x, v.z) + top, v.z, T * 2.2, 0.38 * sc);
       R.draw(this.meshes.ring, m, [1, 0.35, 0.25, 1], 0.85, 0);
       trs(m, v.x, H(v.x, v.z) + 0.08, v.z, -T * 1.4, 0.95 * sc);

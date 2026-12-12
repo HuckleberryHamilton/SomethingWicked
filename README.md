@@ -26,6 +26,7 @@ Requires Node 22.13+ (for built-in `node:sqlite` without a flag, and `WebSocket`
 | Move | Drag anywhere on the world: a stick appears under your thumb. Or tap the ground. |
 | Fight | Autobattle engages monsters within sight. Tap a monster or enemy to focus it. |
 | Abilities | One arc round the corner: three abilities down the edge, the big quick button (Dodge, a dash with brief invulnerability) at the bend, and potions along the bottom. Each shows its cooldown as a draining sweep with the seconds left. Hold one to swap it (Bag, Skills). |
+| Thumb flick | Swipe the world and let go: you dash the way you flicked. Menu, Options, Thumb flick sets it to any ability you have instead, even one already on your bar, or turns it off. |
 | Gear | Tap a piece in the Bag: a panel pins to the bottom with its stats against what you wear. Scroll and tap another to compare that one. ▲ marks upgrades. |
 | Menus | Bottom tabs open half-height sheets: Bag, Craft, House, Errands, Party, Ledger. |
 | Lairs, waystones | Walk into a lair or up to a waystone: a button appears in the hollow of the thumb arc (Rouse / Travel). |

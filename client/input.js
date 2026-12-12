@@ -1,7 +1,9 @@
 // @ts-check
 // One-thumb input: a floating stick that appears wherever you press on the
-// world, and taps that move, target, gather or open a context menu.
+// world, taps that move, target, gather or open a context menu, and a quick
+// flick that dashes (or does whatever the flick is set to).
 // Keyboard and mouse work too for desktop testing.
+import { flickOf } from './flick.js';
 
 const TAP_MS = 260;
 const DEAD = 12;
@@ -20,6 +22,7 @@ export class Input {
     /** @type {(x:number, y:number)=>void} */ this.onTap = () => {};
     /** @type {()=>void} */ this.onTouchWorld = () => {};
     /** @type {(k:string)=>void} */ this.onKey = () => {};
+    /** @type {(dir:number[], x:number, y:number)=>void} */ this.onFlick = () => {};
 
     surface.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e), { passive: false });
@@ -67,10 +70,27 @@ export class Input {
   up(e, cancel = false) {
     const a = this.active;
     if (!a || e.pointerId !== a.id) return;
-    const quick = performance.now() - a.t0 < TAP_MS;
+    const ms = performance.now() - a.t0;
+    const quick = ms < TAP_MS;
     if (!a.dragging && !cancel && quick) this.onTap(a.x0, a.y0);
     else if (!a.dragging && !cancel) this.onTap(a.x0, a.y0);
+    else if (a.dragging && !cancel) {
+      // thrown and let go at once: a flick, not a walk
+      const dir = flickOf(e.clientX - a.x0, e.clientY - a.y0, ms);
+      if (dir) { this.release(); this.streak(a.x0, a.y0, dir); this.onFlick(dir, a.x0, a.y0); return; }
+    }
     this.release();
+  }
+
+  /** A short streak where the thumb flicked, so you see it was read. */
+  streak(x, y, dir) {
+    const el = document.createElement('div');
+    el.className = 'flick';
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.transform = `rotate(${Math.atan2(dir[1], dir[0])}rad)`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 400);
   }
 
   release() {

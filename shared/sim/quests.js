@@ -25,6 +25,10 @@ const HUNTS = [
   { t: 'gorb_shaman', lo: 8, hi: 20, verb: 'Silence', noun: 'gorb shamans', n: [3, 6] },
   { t: 'gorb_brute', lo: 11, hi: 25, verb: 'Fell', noun: 'gorb brutes', n: [2, 4] },
   { t: 'barrow_wight', lo: 15, hi: 25, verb: 'Lay to rest', noun: 'barrow wights', n: [3, 5] },
+  { t: 'bristleback', lo: 3, hi: 10, verb: 'Drive off', noun: 'bristlebacks', n: [3, 5] },
+  { t: 'carrion_crow', lo: 8, hi: 18, verb: 'Scatter', noun: 'carrion crows', n: [6, 10] },
+  { t: 'cairn_troll', lo: 12, hi: 22, verb: 'Topple', noun: 'cairn trolls', n: [2, 3] },
+  { t: 'ghoul', lo: 15, hi: 25, verb: 'Put down', noun: 'barrow ghouls', n: [3, 5] },
 ];
 const GATHERS = [
   { k: 'timber', lo: 1, hi: 25, n: [6, 10], why: 'for the palisade' },

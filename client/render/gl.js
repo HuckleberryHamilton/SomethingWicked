@@ -1,6 +1,7 @@
 // @ts-check
-// Tiny WebGL2 renderer: one lit program for flat-shaded meshes and one
-// additive point-sprite program for particles. No dependencies.
+// Tiny WebGL2 renderer: one lit program for flat-shaded meshes (and a
+// variant of it with the see-through cutaway), one additive point-sprite
+// program for particles. No dependencies.
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos;
@@ -16,14 +17,21 @@ out vec3 vCol;
 out vec3 vN;
 out vec3 vW;
 out vec4 vL;
+out float vCut;
+out float vSw;
 void main(){
   vec4 w = uM * vec4(aPos, 1.0);
+  // sway carries the cutaway mark too: 8 and up means "may dissolve"
+  float cut = step(7.5, aSway);
+  float aSw = aSway - cut * 8.0;
+  vCut = cut;
+  vSw = aSw;
   // wind: two slow waves and a flutter, stronger the higher up a leaf is
-  if (aSway > 0.0) {
+  if (aSw > 0.0) {
     float ph = w.x * 0.21 + w.z * 0.17;
     float g = sin(uTime * 1.3 + ph) * 0.6 + sin(uTime * 2.7 + ph * 2.3) * 0.3 + sin(uTime * 7.1 + w.x * 1.7) * 0.1;
-    w.x += g * aSway * 0.085 * uWind;
-    w.z += (sin(uTime * 1.1 + ph * 1.3) * 0.5) * aSway * 0.05 * uWind;
+    w.x += g * aSw * 0.085 * uWind;
+    w.z += (sin(uTime * 1.1 + ph * 1.3) * 0.5) * aSw * 0.05 * uWind;
   }
   vN = mat3(uM) * aNor;
   vCol = aCol;
@@ -42,6 +50,9 @@ in vec3 vCol;
 in vec3 vN;
 in vec3 vW;
 in vec4 vL;
+in float vCut;
+in float vSw;
+uniform float uDetail;
 uniform vec3 uSun;
 uniform vec3 uSunCol;
 uniform vec3 uSky;
@@ -58,7 +69,81 @@ uniform float uTexel;
 uniform float uExpo;
 uniform vec4 uPL[4];
 uniform vec3 uPC[4];
+#ifdef CUT
+uniform float uTime;
+uniform vec4 uFocus;
+uniform float uCutR;
+uniform vec3 uCutCol;
+#endif
 out vec4 o;
+#ifdef CUT
+// Cutaway: marked scenery inside a cone from the camera to the player, and
+// nearer than the player, burns away in a drifting noise pattern with a soft
+// glowing edge. Discard keeps depth honest (no sorting), and only the draws
+// that touch the cone use this variant of the shader.
+float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x){
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float cutaway(){
+  if (vCut < 0.5 || uFocus.w <= 0.0) return 0.0;
+  vec3 toP = uFocus.xyz - uCam;
+  float dP = length(toP);
+  vec3 dir = toP / dP;
+  vec3 toF = vW - uCam;
+  float t = dot(toF, dir);
+  if (t <= 0.0 || t > dP - 0.5) return 0.0;
+  // distance from the line of sight, measured at the player's depth: a
+  // circle on screen around them
+  float perp = length(toF - dir * t) * dP / t;
+  float a = 1.0 - smoothstep(uCutR * 0.5, uCutR, perp);
+  // ease in just in front of the player, and leave the ground and anything
+  // below their knees alone (bridges, plots, stumps)
+  a *= 1.0 - smoothstep(dP - 2.5, dP - 0.5, t);
+  a *= smoothstep(uFocus.y - 0.75, uFocus.y - 0.4, vW.y);
+  return a * uFocus.w;
+}
+#endif
+// Surface detail: there are no textures, so the world's flat colours get a
+// light procedural pass in world space. Leaves clump, bark and stone run in
+// vertical grain, open ground is mottled in patches and speckled up close.
+// It fades out with distance (no shimmer far off), and uDetail is 0 on the
+// lite setting and for bodies.
+float hh(vec2 p){ p = fract(p * 0.3183099 + vec2(0.71, 0.113)); p *= 17.0; return fract(p.x * p.y * (p.x + p.y)); }
+float n2(vec2 x){
+  vec2 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec3 detail(vec3 col, vec3 n, float dist){
+  float fade = uDetail * (1.0 - smoothstep(28.0, 75.0, dist));
+  if (fade <= 0.0) return col;
+  vec3 a = abs(n);
+  // the plane the surface mostly faces
+  vec2 q = a.y > 0.62 ? vW.xz : (a.x > a.z ? vW.zy : vW.xy);
+  float k;
+  if (vSw > 0.02) {
+    // leaves: soft clumps with darker gaps between them
+    float c = n2(q * 3.4 + vW.y * 0.7) * 0.7 + n2(q * 8.1) * 0.3;
+    k = 0.8 + 0.34 * c;
+  } else if (a.y < 0.62) {
+    // bark and rock faces: grain that runs up and down, and a few cracks
+    float g = n2(vec2(q.x * 6.0, q.y * 0.8)) * 0.65 + n2(q * 4.3) * 0.35;
+    float crack = 1.0 - smoothstep(0.0, 0.05, abs(n2(q * 1.7) - 0.5));
+    k = 0.84 + 0.26 * g - 0.12 * crack;
+  } else {
+    // open ground and tops: speckle up close
+    float sp = n2(q * 2.3) * 0.6 + n2(q * 9.7) * 0.4;
+    k = 0.9 + 0.2 * sp;
+  }
+  // broad patches that lean warm or cool, so a meadow is not one green
+  float big = n2(vW.xz * 0.09 + 3.1);
+  vec3 lean = mix(vec3(1.045, 1.0, 0.92), vec3(0.95, 1.02, 1.05), big);
+  return mix(col, col * k * lean, fade);
+}
 float shade(){
   if (uShadowOn < 0.5) return 1.0;
   vec3 p = vL.xyz / vL.w * 0.5 + 0.5;
@@ -83,9 +168,20 @@ vec3 tone(vec3 c){
   return mix(vec3(l), c, 1.12);
 }
 void main(){
+#ifdef CUT
+  float cut = cutaway();
+  float edge = 0.0;
+  if (cut > 0.0) {
+    float nz = vn(vW * 2.1 + vec3(0.0, uTime * 0.35, 0.0)) * 0.65 + vn(vW * 5.3) * 0.35;
+    float th = cut * 1.1 - 0.05;
+    if (nz < th) discard;
+    edge = (1.0 - smoothstep(0.0, 0.06, nz - th)) * smoothstep(0.02, 0.2, cut);
+  }
+#endif
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
   vec3 V = normalize(uCam - vW);
+  vec3 alb = detail(vCol, n, distance(vW, uCam));
   float nl = dot(n, uSun);
   // wrapped diffuse: the terminator softens like painted light
   float d = clamp((nl + 0.25) / 1.25, 0.0, 1.0);
@@ -103,11 +199,15 @@ void main(){
     a *= a;
     light += uPC[i] * a * (0.45 + 0.55 * max(dot(n, L / max(dd, 0.001)), 0.0));
   }
-  vec3 lit = tone(vCol * light);
+  vec3 lit = tone(alb * light);
   vec3 c = mix(vCol, lit, uLit);
   c = mix(c, uTint.rgb, uTint.a);
   float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
   c = mix(c, uFog, f * f);
+#ifdef CUT
+  // the burning rim of the hole
+  c = mix(c, uCutCol, edge * 0.7) + uCutCol * edge * 0.15;
+#endif
   o = vec4(c, uAlpha);
 }`;
 
@@ -226,6 +326,12 @@ void main(){
   o = vec4(vC.rgb * a * vC.a, a * vC.a);
 }`;
 
+/** The cutaway variant of the lit fragment shader. */
+const FS_CUT = FS.replace('#version 300 es\n', '#version 300 es\n#define CUT\n');
+
+/** Shader sources, for tests and tools. */
+export const SHADERS = { VS, FS, FS_CUT, WVS, WFS, SVS, SFS, PVS, PFS };
+
 function compile(gl, type, src) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src);
@@ -257,6 +363,18 @@ export class Renderer {
     this.gl = gl;
     this.canvas = canvas;
     this.lit = program(gl, VS, FS);
+    // the same lit shader with the cutaway compiled in: kept apart because
+    // a shader that can discard costs early depth testing on many phone GPUs
+    this.cut = this.lit;
+    try { this.cut = program(gl, VS, FS_CUT); } catch (e) { console.warn('see-through shader unavailable', e); }
+    /** the lit program in use: plain, or the cutaway variant */
+    this.cur = this.lit;
+    /** cutaway focus: player x, y (chest), z, strength 0..1 */
+    this.focus = new Float32Array(4);
+    // the see-through circle around you (m at your depth): wide enough that
+    // one giant never hides you
+    this.cutR = 9.0;
+    this.cutCol = new Float32Array([1, 0.7, 0.35]);
     this.pts = program(gl, PVS, PFS);
     this.sdw = program(gl, SVS, SFS);
     this.water = program(gl, WVS, WFS);
@@ -383,7 +501,19 @@ export class Renderer {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
-    const { p, u } = this.lit;
+    if (this.cut !== this.lit) this.frameUniforms(this.cut, vp, cam, env);
+    this.frameUniforms(this.lit, vp, cam, env);
+    this.cur = this.lit;
+    this._alpha = 1; this._lit = 1; this._detail = 0;
+    this.vp = vp;
+    this.env = env;
+    this.cam = cam;
+  }
+
+  /** Lighting, fog and camera uniforms for one lit program (plain or cutaway). */
+  frameUniforms(prog, vp, cam, env) {
+    const gl = this.gl;
+    const { p, u } = prog;
     gl.useProgram(p);
     gl.uniformMatrix4fv(u.uVP, false, vp);
     gl.uniform3fv(u.uSun, env.sun);
@@ -399,6 +529,7 @@ export class Renderer {
     gl.uniform4f(u.uTint, 0, 0, 0, 0);
     gl.uniform1f(u.uLit, 1);
     gl.uniform1f(u.uAlpha, 1);
+    gl.uniform1f(u.uDetail, 0);
     gl.uniformMatrix4fv(u.uLVP, false, this.lvp);
     gl.uniform1f(u.uShadowOn, this.shadowOn && this.shadow ? (env.shadowK ?? 1) : 0);
     gl.uniform1f(u.uTexel, this.shadow ? 1 / this.shadow.size : 0);
@@ -407,9 +538,33 @@ export class Renderer {
     gl.uniform1i(u.uShadow, 0);
     gl.uniform4fv(u['uPL[0]'], env.pl || new Float32Array(16));
     gl.uniform3fv(u['uPC[0]'], env.pc || new Float32Array(12));
-    this.vp = vp;
-    this.env = env;
-    this.cam = cam;
+    if (u.uFocus) {
+      gl.uniform4fv(u.uFocus, this.focus);
+      gl.uniform1f(u.uCutR, this.cutR);
+      gl.uniform3fv(u.uCutCol, this.cutCol);
+    }
+  }
+
+  /** Surface detail strength for what follows (0 for bodies and effects). */
+  setDetail(k) {
+    if (k === this._detail) return;
+    this._detail = k;
+    const gl = this.gl;
+    for (const prog of this.cut === this.lit ? [this.lit] : [this.cut, this.lit]) { gl.useProgram(prog.p); gl.uniform1f(prog.u.uDetail, k); }
+    gl.useProgram(this.cur.p);
+  }
+
+  /**
+   * Draw what follows with the cutaway shader (on) or the plain one. Only the
+   * draws near the line of sight to the player need it.
+   */
+  useCut(on) {
+    const next = on && this.focus[3] > 0 ? this.cut : this.lit;
+    if (next === this.cur || this.inShadow) return;
+    this.cur = next;
+    this.gl.useProgram(next.p);
+    // alpha and lit are cached per program: set them fresh
+    this._alpha = -1; this._lit = -1;
   }
 
   /** Draw water sheets (alpha-blended, depth-tested, not depth-writing). */
@@ -437,13 +592,13 @@ export class Renderer {
     for (const m of meshes) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); this.drawCalls++; }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
-    gl.useProgram(this.lit.p);
+    gl.useProgram(this.cur.p);
   }
 
   /** Draw a mesh. tint = [r,g,b,amount]. */
   draw(mesh, m, tint = null, alpha = 1, lit = 1) {
     if (this.inShadow) { this.shadowDraw(mesh, m); return; }
-    const gl = this.gl, u = this.lit.u;
+    const gl = this.gl, u = this.cur.u;
     gl.uniformMatrix4fv(u.uM, false, m);
     if (tint) gl.uniform4fv(u.uTint, tint); else gl.uniform4f(u.uTint, 0, 0, 0, 0);
     if (alpha !== this._alpha) { gl.uniform1f(u.uAlpha, alpha); this._alpha = alpha; }
@@ -467,8 +622,8 @@ export class Renderer {
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     this._alpha = -1; this._lit = -1;
-    gl.uniform1f(this.lit.u.uAlpha, 1);
-    gl.uniform1f(this.lit.u.uLit, 1);
+    gl.uniform1f(this.cur.u.uAlpha, 1);
+    gl.uniform1f(this.cur.u.uLit, 1);
   }
 
   /** Particles: Float32Array of [x y z r g b a size] × n. */
@@ -487,7 +642,7 @@ export class Renderer {
     gl.depthMask(false);
     gl.drawArrays(gl.POINTS, 0, n);
     gl.bindVertexArray(null);
-    gl.useProgram(this.lit.p);
+    gl.useProgram(this.cur.p);
     this.drawCalls++;
   }
 }

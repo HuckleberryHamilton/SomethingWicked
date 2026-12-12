@@ -729,6 +729,7 @@ export class Sheets {
       }
       case 'set': this.app.setSetting(b.dataset.k, b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : isNaN(+(/** @type {string} */ (b.dataset.v))) ? b.dataset.v : +(/** @type {string} */ (b.dataset.v))); this.settings(); break;
       case 'ptab': this.settings(b.dataset.k); break;
+      case 'flick': this.app.setFlick(String(b.dataset.k)); this.settings(); break;
       case 'unmute': if (b.dataset.k) this.app.chat?.unmute(b.dataset.k); this.settings(); break;
       case 'slot': this.app.switchSlot(+(/** @type {string} */ (b.dataset.k))); break;
       case 'exit': this.app.switchPlayer(); break;
@@ -1018,13 +1019,18 @@ export class Sheets {
         <div class="sec">Characters</div><div class="slots">${slots}</div>
         <div class="row-btns"><button class="btn ghost" data-m="reset1">Start this slot over…</button></div>`;
     } else {
+      const flicks = this.app.flickMenu?.() || [];
       body = row('Thumb', 'Mirror controls for your hand', seg('hand', [['left', 'Left'], ['right', 'Right']]))
+        + row('Thumb flick', 'Swipe the world and let go. Any ability works, even one on your bar', '')
+        + `<div class="seg wrap">${flicks.map((f) => `<button class="${f.on ? 'on' : ''}" data-m="flick" data-k="${esc(f.key)}">${esc(f.name)}${f.bar ? ' <small>bar</small>' : ''}</button>`).join('')}</div>`
         + row('Keyboard', 'Game pad stays under chat', seg('kbd', [['game', 'Game'], ['system', 'System']]))
         + row('Autobattle', 'Engage monsters, answer attackers', onOff('auto'))
         + row('Frame rate', '30 saves battery', seg('fps', [[30, '30'], [60, '60']]))
         + row('Sharpness', 'Auto drops it when slow', seg('res', [['auto', 'Auto'], [0.75, 'Low'], [1, 'High']]))
         + row('Camera', '', seg('zoom', [[0.8, 'Near'], [1, 'Mid'], [1.25, 'Far']]))
         + row('Shadows', '', onOff('shadows'))
+        + row('Scenery variety', 'How much bushes, ferns, small toadstools and crystals vary in size. The giant trees are part of the world and always stand', `<span class="range"><input type="range" id="o-scenery" min="0" max="200" step="10" value="${Math.round((s.scenery ?? 1) * 100)}" aria-label="Scenery variety"><b id="o-scenery-v">${Math.round((s.scenery ?? 1) * 100)}%</b></span>`)
+        + row('See-through trees', 'Tall scenery in front of you fades away', onOff('seeThru'))
         + row('Effects', '', seg('fx', [['full', 'Full'], ['lite', 'Lite']]))
         + row('Wind', '', onOff('wind'))
         + row('Names', '', onOff('names'))
@@ -1039,6 +1045,12 @@ export class Sheets {
       <button class="btn resume" data-m="close">Resume</button>
       <div class="pane">${body}</div>
       <button class="btn ghost exit" data-m="exit">Exit</button>`, 'pause');
+    // the scenery slider shows its value as it moves and rebuilds the world when let go
+    const rg = /** @type {HTMLInputElement|null} */ (document.getElementById('o-scenery'));
+    if (rg) {
+      rg.addEventListener('input', () => { const v = $('o-scenery-v'); if (v) v.textContent = rg.value + '%'; });
+      rg.addEventListener('change', () => this.app.setSetting('scenery', +rg.value / 100));
+    }
   }
 
   installHelp() {

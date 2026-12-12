@@ -734,9 +734,10 @@ export function tickTraps(sim) {
   }
 }
 
-export function dodge(sim, p) {
+/** @param {any} sim @param {any} p @param {number[]|null} [dir] world direction (a flick); else the stick's */
+export function dodge(sim, p, dir = null) {
   if (p.dead || p.dodgeCd > 0 || p.rootT > 0) return;
-  let dx = p.input.mx, dz = p.input.mz;
+  let dx = dir ? dir[0] : p.input.mx, dz = dir ? dir[1] : p.input.mz;
   let m = Math.hypot(dx, dz);
   if (m < 0.15) {
     const tgt = p.target != null ? sim.getEnt(p.target) : null;
