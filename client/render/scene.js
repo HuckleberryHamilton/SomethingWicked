@@ -197,15 +197,16 @@ export class Scene {
   }
 
   /**
-   * Scenery size variety (the Options slider, 0..1.5). Chunks already built
-   * are rebuilt in place, nearest first, and stay drawn until then.
-   */
-  /** Work out every prop's drawn size for the current variety (giants make room). */
+  /** Work out every prop's drawn size for the current variety (the giants are the world's). */
   sizeProps() {
     const m = scenerySizes(this.world, this.allProps, this.variety, roadX);
     this.allProps.forEach((p, i) => { p.m = m[i]; });
   }
 
+  /**
+   * Scenery variety (the Options slider, 0..VARIETY_MAX). Chunks already
+   * built are rebuilt in place, nearest first, and stay drawn until then.
+   */
   setVariety(v) {
     const next = Math.max(0, Math.min(VARIETY_MAX, +v || 0));
     if (next === this.variety) return;

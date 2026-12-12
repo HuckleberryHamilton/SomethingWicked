@@ -371,7 +371,9 @@ export class Renderer {
     this.cur = this.lit;
     /** cutaway focus: player x, y (chest), z, strength 0..1 */
     this.focus = new Float32Array(4);
-    this.cutR = 3.0;
+    // the see-through circle around you (m at your depth): wide enough that
+    // one giant never hides you
+    this.cutR = 9.0;
     this.cutCol = new Float32Array([1, 0.7, 0.35]);
     this.pts = program(gl, PVS, PFS);
     this.sdw = program(gl, SVS, SFS);

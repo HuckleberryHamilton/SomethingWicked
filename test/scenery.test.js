@@ -1,71 +1,167 @@
-// Scenery size variety and the see-through cutaway (drawing only).
+// The giants of the wood (solid, the world's own), scenery variety and the see-through cutaway.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildWorld, roadX } from '../shared/world.js';
-import { sceneryScale, scenerySizes, clearZones, ROAD_CLEAR, sceneryTint, sphereNearSight, CUTAWAY, CUT_FLAG, SCALE_PROFILE, VARIETY_MAX } from '../client/render/scenery.js';
+import { sceneryScale, scenerySizes, ROAD_CLEAR, sceneryTint, sphereNearSight, CUTAWAY, CUT_FLAG, SCALE_PROFILE, VARIETY_MAX } from '../client/render/scenery.js';
+const BLOCKER_KINDS = new Set(['oak', 'bigpine', 'spire', 'outcrop']);
 import { buildChunk, staticStructures } from '../client/render/models.js';
 import { STRIDE } from '../client/render/geo.js';
 import { SHADERS } from '../client/render/gl.js';
+import { readFileSync } from 'node:fs';
+const gl = readFileSync(new URL('../client/render/gl.js', import.meta.url), 'utf8');
+
+import { GIANTS, GIANT_STEPS, SOLID_GAP, SOLID_CORE, giantStep, crownZones, trunkZones, coreOf, widthOf } from '../shared/scenery.js';
 
 const world = buildWorld(7);
-const trees = world.props.filter((p) => p.k === 'tree' || p.k === 'pine');
+const giants = world.props.filter((p) => p.g);
+const small = world.props.filter((p) => SCALE_PROFILE[p.k] && !BLOCKER_KINDS.has(p.k));
+
+test('giant sizes come in steps: 1 in 10 at the top, then 1 in 10 of the rest at 90%, and so on', () => {
+  const count = new Array(GIANT_STEPS).fill(0);
+  let none = 0;
+  const N = 40000;
+  for (let i = 0; i < N; i++) { const k = giantStep(i * 0.37 + 0.11, i * 0.73 - 5.3); if (k < 0) none++; else count[k]++; }
+  let left = 1;
+  for (let k = 0; k < GIANT_STEPS; k++) {
+    const want = left * 0.1;
+    assert.ok(Math.abs(count[k] / N - want) < 0.012, `step ${k}: ${count[k] / N} vs ${want}`);
+    left -= want;
+  }
+  assert.ok(Math.abs(none / N - left) < 0.02);
+});
+
+test('the tallest trees nearly reach the camera, and giants of every kind stand in the wood', () => {
+  const height = (p) => GIANTS[p.k].base * (p.s || 1) * p.g;
+  const trees = giants.filter((p) => p.k === 'tree' || p.k === 'pine').map(height).sort((a, b) => b - a);
+  assert.ok(trees[0] > 28 && trees[0] < 36, `tallest ${trees[0]}`);
+  assert.ok(trees.filter((h) => h > 25).length > 50, 'plenty of the very largest');
+  for (const k of Object.keys(GIANTS)) assert.ok(giants.some((p) => p.k === k && p.g > 2), `${k} has giants`);
+  // boulders top out at about half the tallest tree
+  const rocks = giants.filter((p) => p.k === 'rock').map(height).sort((a, b) => b - a);
+  assert.ok(rocks[0] > 12 && rocks[0] < 18, `tallest boulder ${rocks[0]}`);
+  assert.ok(rocks.filter((h) => h > 7).length > 40, 'plenty of great boulders');
+});
+
+test('the giants are the world\'s own: the same on every build, and solid', () => {
+  const again = buildWorld(7);
+  assert.deepEqual(again.trunks, world.trunks);
+  assert.deepEqual(again.props.filter((p) => p.g).map((p) => p.g), giants.map((p) => p.g));
+  assert.ok(world.trunks.length > 500);
+  for (const t of world.trunks.slice(0, 300)) {
+    assert.ok(t.r >= SOLID_CORE);
+    const out = world.pushOut(t.x + 0.1, t.z, 0.4);
+    assert.ok(out && Math.hypot(out[0] - t.x, out[1] - t.z) >= t.r + 0.4 - 1e-6, 'a body is pushed out of a trunk');
+  }
+});
+
+test('no giant crown reaches over the road or into a town, camp, bridge, waystone or lair', () => {
+  const zones = crownZones(world);
+  for (const p of giants) {
+    const reach = GIANTS[p.k].crown * (p.s || 1) * widthOf(p.k, p.g);
+    assert.ok(reach <= Math.abs(p.x - roadX(p.z)) - ROAD_CLEAR + 1e-3, `${p.k} at ${p.x},${p.z} over the road`);
+    for (const z of zones) assert.ok(reach <= Math.hypot(p.x - z[0], p.z - z[1]) - z[2] + 1e-3, `${p.k} into a place`);
+  }
+});
+
+test('giant trunks keep off nodes, spawn points and landmarks, and leave a walkable gap between solids', () => {
+  const zones = trunkZones(world);
+  for (const p of giants) {
+    const r = coreOf(p, p.g);
+    for (const z of zones) assert.ok(r <= Math.hypot(p.x - z[0], p.z - z[1]) - z[2] + 1e-3, `${p.k} trunk too close`);
+  }
+  const T = world.trunks;
+  for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
+    if (Math.abs(T[i].x - T[j].x) > 30 || Math.abs(T[i].z - T[j].z) > 30) continue;
+    assert.ok(Math.hypot(T[i].x - T[j].x, T[i].z - T[j].z) >= T[i].r + T[j].r + SOLID_GAP - 0.05, 'two trunks pinch a path shut');
+  }
+  // every monster spawn and every hearth is clear to stand on
+  for (const s of world.spawns) assert.equal(world.pushOut(s.x, s.z, 0.5), null);
+  for (const t of Object.values(world.towns)) assert.equal(world.pushOut(/** @type {any} */ (t).hearth.x, /** @type {any} */ (t).hearth.z, 0.5), null);
+});
+
+test('walking straight at a target behind a giant slides round it, for players and monsters alike', () => {
+  let tries = 0;
+  for (const t of world.trunks.slice(0, 400)) {
+    for (const a of [0, 2.1, 4.2]) {
+      const sx = t.x + Math.cos(a) * (t.r + 6), sz = t.z + Math.sin(a) * (t.r + 6);
+      const tx = t.x - Math.cos(a) * (t.r + 6), tz = t.z - Math.sin(a) * (t.r + 6);
+      if (world.pushOut(sx, sz, 0.4) || world.pushOut(tx, tz, 0.4)) continue;
+      tries++;
+      let x = sx, z = sz, n = 0;
+      for (; n < 200; n++) {
+        const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz);
+        if (d < 1) break;
+        const ox = x, oz = z;
+        x += (dx / d) * 0.35; z += (dz / d) * 0.35;
+        const o = world.pushOut(x, z, 0.4, x - ox, z - oz);
+        if (o) { x = o[0]; z = o[1]; }
+      }
+      assert.ok(n < 200, `stuck behind the trunk at ${t.x},${t.z}`);
+    }
+  }
+  assert.ok(tries > 500);
+});
+
+test('the slider only moves the smaller scenery: giants stand as the world has them', () => {
+  const props = world.props.map((p) => ({ ...p }));
+  const a = scenerySizes(world, props, 0, roadX), b = scenerySizes(world, props, VARIETY_MAX, roadX);
+  props.forEach((p, i) => {
+    if (p.g) { assert.equal(a[i], b[i]); assert.ok(Math.abs(a[i] - p.g) < 1e-5); }
+    if (p.hid) { assert.equal(a[i], 0); assert.equal(b[i], 0); }
+  });
+  const grown = props.filter((p, i) => SCALE_PROFILE[p.k] && b[i] > 1.4).length;
+  assert.ok(grown > 100, 'the slider grows some of the smaller scenery');
+  assert.deepEqual(scenerySizes(world, props, 1, roadX), scenerySizes(world, props, 1, roadX));
+});
 
 test('a prop keeps its size at 0% variety, and kinds without a profile never change', () => {
-  for (const p of trees.slice(0, 200)) assert.equal(sceneryScale(p.k, p.x, p.z, 0), 1);
-  for (const p of world.props.filter((q) => q.k === 'grass').slice(0, 200)) assert.equal(sceneryScale(p.k, p.x, p.z, 1), 1);
+  for (const p of small.slice(0, 200)) assert.equal(sceneryScale(p.k, p.x, p.z, 0), 1);
+  for (const p of world.props.filter((q) => q.k === 'grass' || q.k === 'tree').slice(0, 200)) assert.equal(sceneryScale(p.k, p.x, p.z, 1), 1);
 });
 
-test('sizes come from where a prop stands: the same every time', () => {
-  for (const p of trees.slice(0, 100)) assert.equal(sceneryScale(p.k, p.x, p.z, 1), sceneryScale(p.k, p.x, p.z, 1));
-});
-
-test('most trees stay near their size, and a few grow into giants', () => {
-  const s = trees.map((p) => sceneryScale(p.k, p.x, p.z, 1));
-  const giants = s.filter((m) => m > 1.4).length / s.length;
-  const near = s.filter((m) => m > 0.8 && m < 1.2).length / s.length;
-  // a mythic wood: plenty of giants, but most trees still near their size
-  assert.ok(giants > 0.12 && giants < 0.4, `giant share ${giants}`);
-  assert.ok(near > 0.55, `near share ${near}`);
-  assert.ok(Math.max(...s) > 3, 'the tallest are true giants');
-  assert.ok(Math.min(...s) >= 1 - SCALE_PROFILE.pine.jit - 1e-9);
-  assert.ok(Math.max(...s) <= (1 + SCALE_PROFILE.pine.jit) * SCALE_PROFILE.pine.big + 1e-9);
-});
-
-test('turning the slider up brings more giants, and bigger ones', () => {
-  const at = (v) => trees.map((p) => sceneryScale(p.k, p.x, p.z, v));
+test('turning the slider up grows more of the smaller scenery, and bigger', () => {
+  const at = (v) => small.map((p) => sceneryScale(p.k, p.x, p.z, v));
   const lo = at(0.4), hi = at(VARIETY_MAX);
   const count = (a) => a.filter((m) => m > 1.3).length;
   assert.ok(count(hi) > count(lo));
   assert.ok(Math.max(...hi) > Math.max(...lo));
-  // past the top the slider clamps
   assert.deepEqual(at(VARIETY_MAX * 3), hi);
 });
 
 test('tints stay gentle', () => {
-  for (const p of trees.slice(0, 300)) for (const c of sceneryTint(p.x, p.z)) assert.ok(c > 0.85 && c < 1.15, String(c));
+  for (const p of world.props.slice(0, 300)) for (const c of sceneryTint(p.x, p.z)) assert.ok(c > 0.85 && c < 1.15, String(c));
 });
 
-/** A chunk with a tree and some ground in it, built at a given variety. */
-function chunkWithTree(variety) {
-  const t = trees.find((p) => sceneryScale(p.k, p.x, p.z, 1) > 1.6);
-  assert.ok(t, 'some tree grows into a giant');
+/** A chunk with a giant tree in it, as the world has it, and the same chunk with every tree at true size. */
+function chunkWithGiant() {
+  const t = giants.find((p) => p.k === 'tree' && p.g > 4);
+  assert.ok(t, 'some tree is a giant');
   const x0 = Math.floor(t.x / 24) * 24, z0 = Math.floor(t.z / 24) * 24;
   const props = world.props.filter((p) => p.x >= x0 && p.x < x0 + 24 && p.z >= z0 && p.z < z0 + 24);
-  const { g } = buildChunk(world, x0, z0, x0 + 24, z0 + 24, props, staticStructures(world), { variety });
-  return { t, data: g.data() };
+  const plain = props.map((p) => ({ ...p, g: undefined, hid: undefined, m: 1 }));
+  const big = buildChunk(world, x0, z0, x0 + 24, z0 + 24, props, staticStructures(world), { variety: 1 }).g.data();
+  const flat = buildChunk(world, x0, z0, x0 + 24, z0 + 24, plain, staticStructures(world), { variety: 1 }).g.data();
+  return { t, big, flat };
 }
 
-test('a giant tree stands taller in the built chunk; the ground does not move', () => {
-  const a = chunkWithTree(0), b = chunkWithTree(1);
-  const top = (d, t) => { let y = -1e9; for (let i = 0; i < d.length; i += STRIDE) if (Math.hypot(d[i] - t.x, d[i + 2] - t.z) < 2.5) y = Math.max(y, d[i + 1]); return y; };
-  assert.ok(top(b.data, b.t) > top(a.data, a.t) + 1, 'the crown rises');
-  // terrain comes first in the chunk and is the same at any variety
+test('a giant tree stands tall in the built chunk; the ground does not move', () => {
+  const { t, big, flat } = chunkWithGiant();
+  const top = (d) => { let y = -1e9; for (let i = 0; i < d.length; i += STRIDE) if (Math.hypot(d[i] - t.x, d[i + 2] - t.z) < 3) y = Math.max(y, d[i + 1]); return y; };
+  assert.ok(top(big) > top(flat) + 8, 'the crown rises far above the wood');
   const ground = (d) => { const out = []; for (let i = 0; i < d.length; i += STRIDE) { if (d[i + 9] >= CUT_FLAG - 0.5) break; out.push(d[i], d[i + 1], d[i + 2]); } return out; };
-  assert.deepEqual(ground(a.data).slice(0, 3000), ground(b.data).slice(0, 3000));
+  assert.deepEqual(ground(big).slice(0, 3000), ground(flat).slice(0, 3000));
+});
+
+test('props the world left inside a giant trunk are not drawn', () => {
+  const hid = world.props.find((p) => p.hid);
+  assert.ok(hid);
+  const x0 = Math.floor(hid.x / 24) * 24, z0 = Math.floor(hid.z / 24) * 24;
+  const n = (props) => buildChunk(world, x0, z0, x0 + 24, z0 + 24, props, null, { variety: 0 }).g.count;
+  assert.ok(n([{ ...hid }]) < n([{ ...hid, hid: undefined }]));
 });
 
 test('tall scenery carries the cutaway mark, the ground never does, and wind weights survive it', () => {
-  const { data } = chunkWithTree(1);
+  const { big: data } = chunkWithGiant();
   let flagged = 0, plain = 0, swaying = 0;
   for (let i = 0; i < data.length; i += STRIDE) {
     const w = data[i + 9];
@@ -109,77 +205,11 @@ test('the cutaway lives only in its own shader variant', () => {
   // every uniform the cutaway reads is declared in the fragment shader
   for (const u of ['uTime', 'uFocus', 'uCutR', 'uCutCol', 'uCam']) assert.match(SHADERS.FS_CUT, new RegExp(`uniform \\w+ ${u};`));
   assert.match(SHADERS.VS, /out float vCut;/);
+  // the see-through circle is wide enough that one giant never hides you
+  assert.match(gl.toString(), /this\.cutR = 9\.0;/);
   assert.match(SHADERS.FS, /in float vCut;/);
 });
 
-test('the world itself is untouched: same props and blockers as before', () => {
-  const again = buildWorld(7);
-  assert.deepEqual(again.props.slice(0, 50), world.props.slice(0, 50));
-  assert.equal(again.blockers.length, world.blockers.length);
-});
-
-// ---- sizes in place: giants that keep clear of the road, places and each other
-
-const all = [...world.props, ...world.blockers.map((b) => ({ k: b.k, x: b.x, z: b.z, s: b.r * b.s }))];
-const sized = scenerySizes(world, all, 1, roadX);
-const wild = scenerySizes(world, all, VARIETY_MAX, roadX);
-const coreAt = (p, m) => { const P = SCALE_PROFILE[p.k]; return P.core * (p.s || 1) * (P.slim ? Math.pow(m, P.slim) : m); };
-
-test('sizes in place are the same every time, and fitting only ever trims giants', () => {
-  assert.deepEqual(scenerySizes(world, all, 1, roadX), sized);
-  all.forEach((p, i) => { if (SCALE_PROFILE[p.k]) assert.ok(sized[i] <= sceneryScale(p.k, p.x, p.z, 1) + 1e-6 && sized[i] >= Math.min(1, sceneryScale(p.k, p.x, p.z, 1)) - 1e-6); });
-  for (const m of scenerySizes(world, all, 0, roadX)) assert.equal(m, 1);
-});
-
-test('the wood still has giants of every kind once they are fitted in', () => {
-  for (const k of ['tree', 'pine', 'rock', 'mushroom', 'bigshroom']) {
-    const ms = all.map((p, i) => (p.k === k ? sized[i] : 0)).filter((m) => m > 0);
-    if (!ms.length) continue;
-    assert.ok(ms.filter((m) => m > 1.6).length > 0, `${k} has giants`);
-  }
-  assert.ok(Math.max(...wild) > Math.max(...sized), 'the slider at full runs wilder');
-});
-
-test('no grown crown reaches over the road', () => {
-  for (let i = 0; i < all.length; i++) {
-    const p = all[i], P = SCALE_PROFILE[p.k];
-    if (!P || !P.crown || wild[i] <= 1) continue;
-    const reach = P.crown * (P.core === 0 ? 1 : p.s || 1) * (P.slim ? Math.pow(wild[i], P.slim) : wild[i]);
-    const clear = Math.abs(p.x - roadX(p.z)) - ROAD_CLEAR;
-    assert.ok(reach <= clear + 1e-6, `${p.k} at ${p.x.toFixed(1)},${p.z.toFixed(1)} reaches ${reach.toFixed(2)} with ${clear.toFixed(2)} clear`);
-  }
-});
-
-test('no grown crown spreads into a town, camp, bridge, waystone or lair', () => {
-  const zones = clearZones(world);
-  for (let i = 0; i < all.length; i++) {
-    const p = all[i], P = SCALE_PROFILE[p.k];
-    if (!P || !P.crown || sized[i] <= 1) continue;
-    const reach = P.crown * (P.core === 0 ? 1 : p.s || 1) * (P.slim ? Math.pow(sized[i], P.slim) : sized[i]);
-    for (const z of zones) {
-      if (z[0] === p.x && z[1] === p.z) continue;
-      const clear = Math.hypot(p.x - z[0], p.z - z[1]) - z[2];
-      assert.ok(reach <= clear + 1e-4, `${p.k} reaches ${reach.toFixed(2)} into a zone ${clear.toFixed(2)} away`);
-    }
-  }
-});
-
-test('a grown trunk or stone never passes through its neighbour', () => {
-  for (let i = 0; i < all.length; i++) {
-    if (sized[i] <= 1) continue;
-    const p = all[i], P = SCALE_PROFILE[p.k];
-    if (!P || !P.core) continue;
-    for (let j = 0; j < all.length; j++) {
-      if (j === i) continue;
-      const q = all[j], Q = SCALE_PROFILE[q.k];
-      if (!Q || !Q.core || Math.abs(p.x - q.x) > 12 || Math.abs(p.z - q.z) > 12) continue;
-      const d = Math.hypot(p.x - q.x, p.z - q.z);
-      const before = coreAt(p, 1) + coreAt(q, 1) + 0.15 - d; // already touching at true size
-      if (before > 0) continue;
-      assert.ok(coreAt(p, sized[i]) + coreAt(q, sized[j]) + 0.15 - d <= 1e-4, `${p.k} into ${q.k} ${d.toFixed(2)} apart`);
-    }
-  }
-});
 
 test('the texture pass is cheap, faded by distance, and off for bodies', () => {
   assert.match(SHADERS.FS, /uniform float uDetail;/);

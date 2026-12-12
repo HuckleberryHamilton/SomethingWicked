@@ -7,7 +7,7 @@ import { roadX, WATER_Y, DECK_Y } from '../../shared/world.js';
 import { edges, outside, hinterlandAt, HINTERLANDS, wardX } from '../../shared/shape.js';
 import { fbm, hash2, vnoise } from '../../shared/rng.js';
 import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
-import { sceneryScale, sceneryTint, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT, SCALE_PROFILE } from './scenery.js';
+import { sceneryScale, sceneryTint, propWidth, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT } from './scenery.js';
 
 export const C = {
   witchRobe: hex('#4b3672'), witchRobe2: hex('#6a4c9c'), witchHat: hex('#221a2e'), witchBand: hex('#3fc0ad'),
@@ -786,11 +786,18 @@ export function buildChunk(world, x0, z0, x1, z1, props, extras, opts = {}) {
     const variant = (Math.floor(p.x * 7.3) ^ Math.floor(p.z * 5.1)) & 3;
     // the scene works sizes out for the whole valley (p.m); a lone chunk
     // (tests, tools) asks for the wish without the neighbour checks
-    const sc = p.m ?? sceneryScale(p.k, p.x, p.z, variety);
-    const slim = SCALE_PROFILE[p.k]?.slim;
-    const wide = slim ? Math.pow(sc, slim) : sc;
-    // a giant sits a touch deeper, so its roots meet sloping ground
-    const sink = sc > 1.3 ? 0.06 * wide * p.s : 0;
+    // (tests, tools) asks for the wish without the neighbour checks; the
+    // giants' sizes are the world's own (p.g), and p.hid marks a prop the
+    // world left out because a giant's trunk now stands there
+    const sc = p.m ?? (p.hid ? 0 : p.g ?? sceneryScale(p.k, p.x, p.z, variety));
+    if (sc <= 0) continue;
+    const wide = propWidth(p.k, sc);
+    // a giant sits deeper, so its roots meet sloping ground on every side
+    let sink = 0;
+    if (sc > 1.3) {
+      const rr = 0.25 * wide * p.s;
+      sink = 0.06 * wide * p.s + Math.max(0, y - Math.min(H(p.x + rr, p.z), H(p.x - rr, p.z), H(p.x, p.z + rr), H(p.x, p.z - rr)));
+    }
     g.stamp(prefab(p.k, zi(p.z), variant % 3), p.x, p.k === 'lily' ? WATER_Y + 0.03 : y - sink, p.z, p.s * wide, p.r, TINTED.has(p.k) ? sceneryTint(p.x, p.z) : null, CUTAWAY.has(p.k) ? CUT_FLAG : 0, p.s * sc);
   }
   const placed = g.count;

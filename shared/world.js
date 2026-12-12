@@ -9,6 +9,7 @@ import { zoneAt, levelAt } from './zones.js';
 import { centerX, coreHalf, edges, outside, smooth, LOBES, HINTERLANDS, hinterlandAt, lobeAt } from './shape.js';
 import { LAIR_KINDS } from './data/lairs.js';
 import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, RIVERS, riverZ, bridgeOf } from './regions.js';
+import { giantSizes } from './scenery.js';
 
 /** Winding road from haven to haven, following the valley's spine. */
 export const roadX = (z) => {
@@ -477,7 +478,7 @@ export function buildWorld(seed) {
   // ── landmarks: named places worth walking to ─────────────────────
   /** @type {{id:number,x:number,z:number,name:string,k:string}[]} */
   const landmarks = [];
-  /** @type {{k:string,x:number,z:number,s:number,r:number}[]} */
+  /** @type {{k:string,x:number,z:number,s:number,r:number,g?:number,hid?:number}[]} */
   const props = [];
   const used = new Map();
   for (let i = 0; i < 136; i++) {
@@ -689,7 +690,7 @@ export function buildWorld(seed) {
     }),
   ];
 
-  return {
+  const world = {
     seed,
     heightAt,
     groundAt,
@@ -711,7 +712,31 @@ export function buildWorld(seed) {
     blockers,
     pushOut,
     delveSites,
+    /** solid giant trunks: [{x, z, r}] */
+    trunks: /** @type {{x:number,z:number,r:number}[]} */ ([]),
   };
+
+  // ── the giants of the wood: huge trees, toadstools and boulders ───
+  // Worked out last, so they fit around everything else; their trunks join
+  // the rocks in the collision grid, for players and monsters alike.
+  const giants = giantSizes(world, props, roadX);
+  props.forEach((p, i) => {
+    if (giants.m[i] > 1) p.g = Math.round(giants.m[i] * 1000) / 1000;
+    if (giants.hidden[i]) p.hid = 1;
+  });
+  for (const t of giants.trunks) {
+    const R = t.r + 1.5;
+    for (let cx = Math.floor((t.x - R) / BCELL); cx <= Math.floor((t.x + R) / BCELL); cx++) {
+      for (let cz = Math.floor((t.z - R) / BCELL); cz <= Math.floor((t.z + R) / BCELL); cz++) {
+        const k = (cx + 256) * 4096 + (cz + 2048);
+        let a = bgrid.get(k);
+        if (!a) bgrid.set(k, (a = []));
+        a.push(t);
+      }
+    }
+  }
+  world.trunks = giants.trunks;
+  return world;
 }
 
 void hash2;
