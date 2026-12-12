@@ -62,7 +62,7 @@ client/        browser client (native ES modules, no build step needed)
   net/         local.js (in-page sim) and socket.js (shard server)
 server/        zero-dependency WebSocket + HTTP server, shard runner, SQLite/JSON store
 web/           index.html, styles, manifest, service worker, icons
-docs/          DESIGN.md, ARCHITECTURE.md, ROADMAP.md
+docs/          VISION.md (start here), DESIGN.md, ARCHITECTURE.md, ROADMAP.md
 ```
 
 ## Deploy
