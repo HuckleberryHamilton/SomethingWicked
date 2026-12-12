@@ -18,12 +18,14 @@ out vec3 vN;
 out vec3 vW;
 out vec4 vL;
 out float vCut;
+out float vSw;
 void main(){
   vec4 w = uM * vec4(aPos, 1.0);
   // sway carries the cutaway mark too: 8 and up means "may dissolve"
   float cut = step(7.5, aSway);
   float aSw = aSway - cut * 8.0;
   vCut = cut;
+  vSw = aSw;
   // wind: two slow waves and a flutter, stronger the higher up a leaf is
   if (aSw > 0.0) {
     float ph = w.x * 0.21 + w.z * 0.17;
@@ -49,6 +51,8 @@ in vec3 vN;
 in vec3 vW;
 in vec4 vL;
 in float vCut;
+in float vSw;
+uniform float uDetail;
 uniform vec3 uSun;
 uniform vec3 uSunCol;
 uniform vec3 uSky;
@@ -103,6 +107,43 @@ float cutaway(){
   return a * uFocus.w;
 }
 #endif
+// Surface detail: there are no textures, so the world's flat colours get a
+// light procedural pass in world space. Leaves clump, bark and stone run in
+// vertical grain, open ground is mottled in patches and speckled up close.
+// It fades out with distance (no shimmer far off), and uDetail is 0 on the
+// lite setting and for bodies.
+float hh(vec2 p){ p = fract(p * 0.3183099 + vec2(0.71, 0.113)); p *= 17.0; return fract(p.x * p.y * (p.x + p.y)); }
+float n2(vec2 x){
+  vec2 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec3 detail(vec3 col, vec3 n, float dist){
+  float fade = uDetail * (1.0 - smoothstep(28.0, 75.0, dist));
+  if (fade <= 0.0) return col;
+  vec3 a = abs(n);
+  // the plane the surface mostly faces
+  vec2 q = a.y > 0.62 ? vW.xz : (a.x > a.z ? vW.zy : vW.xy);
+  float k;
+  if (vSw > 0.02) {
+    // leaves: soft clumps with darker gaps between them
+    float c = n2(q * 3.4 + vW.y * 0.7) * 0.7 + n2(q * 8.1) * 0.3;
+    k = 0.8 + 0.34 * c;
+  } else if (a.y < 0.62) {
+    // bark and rock faces: grain that runs up and down, and a few cracks
+    float g = n2(vec2(q.x * 6.0, q.y * 0.8)) * 0.65 + n2(q * 4.3) * 0.35;
+    float crack = 1.0 - smoothstep(0.0, 0.05, abs(n2(q * 1.7) - 0.5));
+    k = 0.84 + 0.26 * g - 0.12 * crack;
+  } else {
+    // open ground and tops: speckle up close
+    float sp = n2(q * 2.3) * 0.6 + n2(q * 9.7) * 0.4;
+    k = 0.9 + 0.2 * sp;
+  }
+  // broad patches that lean warm or cool, so a meadow is not one green
+  float big = n2(vW.xz * 0.09 + 3.1);
+  vec3 lean = mix(vec3(1.045, 1.0, 0.92), vec3(0.95, 1.02, 1.05), big);
+  return mix(col, col * k * lean, fade);
+}
 float shade(){
   if (uShadowOn < 0.5) return 1.0;
   vec3 p = vL.xyz / vL.w * 0.5 + 0.5;
@@ -140,6 +181,7 @@ void main(){
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
   vec3 V = normalize(uCam - vW);
+  vec3 alb = detail(vCol, n, distance(vW, uCam));
   float nl = dot(n, uSun);
   // wrapped diffuse: the terminator softens like painted light
   float d = clamp((nl + 0.25) / 1.25, 0.0, 1.0);
@@ -157,7 +199,7 @@ void main(){
     a *= a;
     light += uPC[i] * a * (0.45 + 0.55 * max(dot(n, L / max(dd, 0.001)), 0.0));
   }
-  vec3 lit = tone(vCol * light);
+  vec3 lit = tone(alb * light);
   vec3 c = mix(vCol, lit, uLit);
   c = mix(c, uTint.rgb, uTint.a);
   float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
@@ -460,7 +502,7 @@ export class Renderer {
     if (this.cut !== this.lit) this.frameUniforms(this.cut, vp, cam, env);
     this.frameUniforms(this.lit, vp, cam, env);
     this.cur = this.lit;
-    this._alpha = 1; this._lit = 1;
+    this._alpha = 1; this._lit = 1; this._detail = 0;
     this.vp = vp;
     this.env = env;
     this.cam = cam;
@@ -485,6 +527,7 @@ export class Renderer {
     gl.uniform4f(u.uTint, 0, 0, 0, 0);
     gl.uniform1f(u.uLit, 1);
     gl.uniform1f(u.uAlpha, 1);
+    gl.uniform1f(u.uDetail, 0);
     gl.uniformMatrix4fv(u.uLVP, false, this.lvp);
     gl.uniform1f(u.uShadowOn, this.shadowOn && this.shadow ? (env.shadowK ?? 1) : 0);
     gl.uniform1f(u.uTexel, this.shadow ? 1 / this.shadow.size : 0);
@@ -498,6 +541,15 @@ export class Renderer {
       gl.uniform1f(u.uCutR, this.cutR);
       gl.uniform3fv(u.uCutCol, this.cutCol);
     }
+  }
+
+  /** Surface detail strength for what follows (0 for bodies and effects). */
+  setDetail(k) {
+    if (k === this._detail) return;
+    this._detail = k;
+    const gl = this.gl;
+    for (const prog of this.cut === this.lit ? [this.lit] : [this.cut, this.lit]) { gl.useProgram(prog.p); gl.uniform1f(prog.u.uDetail, k); }
+    gl.useProgram(this.cur.p);
   }
 
   /**

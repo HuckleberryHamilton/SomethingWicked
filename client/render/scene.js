@@ -7,14 +7,14 @@ import { Geo, hex, mix } from './geo.js';
 import * as M from './models.js';
 import { zoneAt } from '../../shared/zones.js';
 import { modelOf, scaleOf } from '../../shared/data/monsters.js';
-import { townOf, cachedHeight } from '../../shared/world.js';
+import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout } from '../../shared/delves.js';
 import { F } from '../../shared/protocol.js';
 import { decorLinks } from '../../shared/data/items.js';
 import { intake, presence } from './views.js';
 import { bodyOf, cullRadius, standY, monsterMeshes } from './bodies.js';
-import { sphereNearSight, VARIETY_DEFAULT, VARIETY_MAX } from './scenery.js';
+import { sphereNearSight, scenerySizes, VARIETY_DEFAULT, VARIETY_MAX } from './scenery.js';
 
 const CHUNK = 24;
 const ENV = [
@@ -78,13 +78,16 @@ export class Scene {
     /** props bucketed by chunk, so a chunk build only touches its own */
     this.propBins = new Map();
     // rock blockers are props too; their size is their collision radius
-    const blk = (world.blockers || []).map((b) => ({ k: b.k, x: b.x, z: b.z, s: b.r * b.s, r: b.rot }));
-    for (const p of [...world.props, ...blk]) {
+    const blk = (world.blockers || []).map((b) => ({ k: b.k, x: b.x, z: b.z, s: b.r * b.s, r: b.rot, m: 1 }));
+    /** every prop as drawn, with m: its size multiplier (see setVariety) */
+    this.allProps = [...world.props.map((p) => ({ k: p.k, x: p.x, z: p.z, s: p.s, r: p.r, m: 1 })), ...blk];
+    for (const p of this.allProps) {
       const k = Math.floor(p.x / CHUNK) + ',' + Math.floor(p.z / CHUNK);
       let a = this.propBins.get(k);
       if (!a) this.propBins.set(k, (a = []));
       a.push(p);
     }
+    this.sizeProps();
     /** waystones this House knows (set from inventory) */
     this.knownWays = new Set();
     this.extras = M.staticStructures(world);
@@ -197,10 +200,17 @@ export class Scene {
    * Scenery size variety (the Options slider, 0..1.5). Chunks already built
    * are rebuilt in place, nearest first, and stay drawn until then.
    */
+  /** Work out every prop's drawn size for the current variety (giants make room). */
+  sizeProps() {
+    const m = scenerySizes(this.world, this.allProps, this.variety, roadX);
+    this.allProps.forEach((p, i) => { p.m = m[i]; });
+  }
+
   setVariety(v) {
     const next = Math.max(0, Math.min(VARIETY_MAX, +v || 0));
     if (next === this.variety) return;
     this.variety = next;
+    this.sizeProps();
     for (const k of this.chunks.keys()) this.stale.add(k);
     this.ensureChunks(this.camT.x, this.camT.z);
   }
@@ -633,6 +643,8 @@ export class Scene {
     R.time = this.time;
     R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, ground: this.env.ground, sunCol: this.env.sun, sun: SUN, fogR: this.delve ? [this.camDist * 0.7, this.camDist * 1.7] : [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc, expo: 1.0 - 0.08 * night });
     const waters = [];
+    // the texture pass: the world's own surfaces only (off on Lite effects)
+    R.setDetail(this.lite ? 0 : 1);
     if (this.delve) R.draw(this.delve.mesh, m);
     else for (const c of this.chunks.values()) {
       if (Math.hypot(c.cx - this.camT.x, c.cz - this.camT.z) > VR + CHUNK) continue;
@@ -647,6 +659,7 @@ export class Scene {
       R.draw(h.mesh, m);
     }
     R.useCut(false);
+    R.setDetail(0);
     // resource nodes, each with a glint so it reads apart from scenery
     this.glints.length = 0;
     for (const n of this.delve ? [] : this.nearNodes()) {
