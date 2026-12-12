@@ -1055,8 +1055,10 @@ body.mapleft #locb { order: -1; }
 #leftcol #tracker { max-width: var(--rail, 200px); display: flex; flex-direction: column; gap: 3px; }
 #leftcol #tracker:empty { display: none; }
 
-/* what hangs under the banners follows however far they are unrolled */
-#target { top: calc(var(--sat) + var(--pad) + var(--bh, 44px) + 8px); width: min(240px, calc(100% - 2 * var(--cardw))); }
+/* what hangs under the banners follows however far they are unrolled. The target
+   frame hangs under the standing banner alone, in the gap between the card and the
+   map banner (hud.js placeTarget sets --tgx/--tgy/--tgw); the map banner never moves it */
+#target { left: var(--tgx, 50%); top: var(--tgy, calc(var(--sat) + var(--pad) + 52px)); width: var(--tgw, min(240px, calc(100% - 2 * var(--cardw)))); }
 #lairbar { top: calc(var(--sat) + var(--pad) + var(--bh, 44px) + 8px); }
 #target:not([hidden]) ~ #lairbar { top: calc(var(--sat) + var(--pad) + var(--bh, 44px) + 58px); }
 

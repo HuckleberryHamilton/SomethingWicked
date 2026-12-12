@@ -4,7 +4,7 @@
 // binary encoding only touches encode/decode.
 import { INTEREST_RADIUS, SIGHT_RANGE, GRUDGE_NEAR } from './constants.js';
 import { xpToNext, DODGE, apCost, AFFINITY_LVL } from './data/progression.js';
-import { loadoutOf, spareAbilities } from './sim/combat.js';
+import { loadoutOf, spareAbilities, facing } from './sim/combat.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
@@ -116,7 +116,7 @@ export function buildSnapshot(sim, p, session, events) {
       sp: spareAbilities(p).map((a) => [a.key, r1(p.spare[a.key] || 0), r1(a.cd / (1 + 0.12 * (p.boons.focus || 0))), apCost(a)]),
       ag: p.gatherOn,
       bg: r1(Math.max(0, p.beguileT || 0)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), wd: !!p.wading,
-      dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, gat: r2(p.gatherT), gtd: r2(p.gatherDur || 1.4), rec: r1(p.recallT),
+      dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, fc: facing(sim, p) ? 1 : 0, gat: r2(p.gatherT), gtd: r2(p.gatherDur || 1.4), rec: r1(p.recallT),
       rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,
       wnd: Math.round(Math.max(0, p.wounded)), idle: p.idle, dead: p.dead, inv: p.invite ? { n: p.invite.name } : null,
       party: !!p.partyId, lead: p.partyId ? sim.parties.get(p.partyId)?.leader === p.id : false,

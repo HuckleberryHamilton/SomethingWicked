@@ -11,6 +11,7 @@ import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout } from '../../shared/delves.js';
 import { F } from '../../shared/protocol.js';
+import { easeAngle, TURN_RATE } from './turn.js';
 import { decorLinks } from '../../shared/data/items.js';
 import { intake, presence } from './views.js';
 import { bodyOf, cullRadius, standY, monsterMeshes } from './bodies.js';
@@ -559,10 +560,9 @@ export class Scene {
       const a = Math.min(1, (now - v.t0) / Math.max(16, v.dur));
       v.x = v.fx + (v.tx - v.fx) * a;
       v.z = v.fz + (v.tz - v.fz) * a;
-      let dr = v.trot - v.frot;
-      while (dr > Math.PI) dr -= Math.PI * 2;
-      while (dr < -Math.PI) dr += Math.PI * 2;
-      v.rot = v.frot + dr * Math.min(1, a * 1.5);
+      // turn with a steady exponential ease toward the latest facing, so a
+      // turn flows across snapshots instead of snapping and holding
+      v.rot = easeAngle(v.rot, v.trot, TURN_RATE, dt);
       if (v.flags & F.MOVING) v.walk += dt * 10;
     }
     if (this.predict) this.predict(dt);

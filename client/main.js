@@ -3,6 +3,7 @@
 // reachable, else the in-browser valley), wires input to intent messages,
 // and turns snapshots into pixels.
 import { Scene } from './render/scene.js';
+import { easeAngle, selfFacing, SELF_TURN_RATE } from './render/turn.js';
 import { Hud } from './ui/hud.js';
 import { Tutorial } from './ui/tutorial.js';
 import { Sheets } from './ui/sheets.js';
@@ -45,6 +46,8 @@ class App {
     this.lastSend = 0;
     this.lastVec = [0, 0];
     this.pred = null;
+    /** @type {number|null} the facing predicted for our own heir */
+    this.face = null;
     this.lead = { x: 0, z: 0 };
     /** @type {number|null} */
     this.lastLevel = null;
@@ -343,6 +346,12 @@ class App {
         this.pred.x = vv.x + this.lead.x; this.pred.z = vv.z + this.lead.z;
       }
       vv.x = this.pred.x; vv.z = this.pred.z;
+      // facing is predicted too: toward the stick while you steer, toward the
+      // server's facing when it says you are squared up to a foe (or at rest),
+      // eased the short way round so a turn never steps with the snapshots
+      const want = selfFacing(vv.trot, this.lastVec, !!this.snap?.me?.fc);
+      this.face = easeAngle(this.face ?? vv.rot, want, SELF_TURN_RATE, dt);
+      vv.rot = this.face;
     };
   }
 
@@ -393,7 +402,7 @@ class App {
       }
       case 'discover': sfx('loot'); this.tut.note('discover'); break;
       case 'delve': {
-        sfx('raid'); this.pred = null;
+        sfx('raid'); this.pred = null; this.face = null;
         hud.splash({ title: ev.name, sub: 'You go below', icon: 'skull', color: ev.kind === 'glade' ? '#8fffc0' : '#c9a6ff', big: true, lines: [`Level ${ev.lvl} · it collapses in ${Math.ceil(ev.left / 60)} min`, 'Find the keeper. The portal takes you home.'] });
         break;
       }
@@ -404,7 +413,7 @@ class App {
       case 'feed': hud.feed(ev.msg, ev.kind); if (ev.kind === 'witch' || ev.kind === 'hunter') sfx('shrine'); if (ev.kind === 'delve') this.chat.system(ev.msg); break;
       case 'epitaph': this.sheets.death(ev.record, ev.next); break;
       case 'newheir': this.lastLevel = null;
-        hud.splash({ title: ev.name, sub: 'The line continues', icon: 'crown', color: this.faction === 'witch' ? '#b88cff' : '#ff9a52', big: true, lines: ['takes up the name'] }); this.pred = null; break;
+        hud.splash({ title: ev.name, sub: 'The line continues', icon: 'crown', color: this.faction === 'witch' ? '#b88cff' : '#ff9a52', big: true, lines: ['takes up the name'] }); this.pred = null; this.face = null; break;
       case 'season_end': this.sheets.seasonEnd(ev.summary, ev.record, ev.next); break;
       case 'well': this.onWell(ev); break;
       case 'raid': sfx('raid'); hud.toast(ev.on ? 'Raid Night falls. Hold two shrines to breach their bastion.' : 'Dawn. The bastions are rebuilt.', 'warn'); break;

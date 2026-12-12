@@ -17,6 +17,7 @@ import { AFFINITIES } from '../../shared/data/progression.js';
 import { regionAt, REGION_BY_ID } from '../../shared/regions.js';
 import { climbTips } from '../../shared/sim/standings.js';
 import { Vessel } from './vessel.js';
+import { targetSpot } from './hang.js';
 import { store } from '../store.js';
 import { portraitSVG } from './portrait.js';
 const icon = (n) => `<svg><use href="#i-${n}"/></svg>`;
@@ -138,13 +139,18 @@ export class Hud {
     // which banner comes first and which are unrolled, kept per device
     document.body.classList.toggle('mapleft', !!store.get('hud.mapleft'));
     for (const id of ['evb', 'locb']) this.setRoll(id, !!store.get('hud.open.' + id));
-    // what hangs under the banners (the target frame) follows how far they drop
-    // (only the two banners count: the button column and the well's bucket sit off to the side)
+    // what hangs under the banners follows how far they drop. The lair bar
+    // clears both banners; the target frame hangs under the standing banner
+    // alone, in the gap between the card and the map, and ignores the map.
     const scrolls = [$('evb'), $('locb')];
     if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--bh', Math.max(...scrolls.map((e) => e.offsetHeight)) + 'px'));
-      for (const e of scrolls) ro.observe(e);
+      const ro = new ResizeObserver(() => {
+        document.documentElement.style.setProperty('--bh', Math.max(...scrolls.map((e) => e.offsetHeight)) + 'px');
+        this.placeTarget();
+      });
+      for (const e of [...scrolls, $('card')]) if (e) ro.observe(e);
     }
+    window.addEventListener('resize', () => this.placeTarget());
     /** when the last fight was seen, and which banners it rolled up */
     /** @type {number|undefined} */
     this.fightAt = undefined;
@@ -393,7 +399,7 @@ export class Hud {
     const id = snap.me.tgt;
     const v = id != null ? this.scene.views.get(id) : null;
     if (!v || v.gone || snap.me.dead) { if (!el.hidden) el.hidden = true; return; }
-    if (el.hidden) el.hidden = false;
+    if (el.hidden) { el.hidden = false; this.placeTarget(); }
     const isP = v.kind === 'p';
     const name = isP ? (this.meta[v.id]?.n || 'Someone') : (MONSTERS[v.extra]?.name || v.extra);
     this.txt('tgt-name', name);
@@ -755,6 +761,25 @@ export class Hud {
     const left = !document.body.classList.contains('mapleft');
     document.body.classList.toggle('mapleft', left);
     store.set('hud.mapleft', left);
+    this.placeTarget();
+  }
+
+  /**
+   * Hang the target frame under the standing banner, rolled or unrolled, in
+   * the gap between the heir card and the map banner. The map banner's own
+   * drop never moves it.
+   */
+  placeTarget() {
+    const evb = $('evb'), tgt = $('target');
+    if (!evb || !tgt) return;
+    const host = (tgt.offsetParent || tgt.parentElement || document.body).getBoundingClientRect();
+    const rel = (/** @type {DOMRect} */ r) => ({ left: r.left - host.left, right: r.right - host.left, top: r.top - host.top, bottom: r.bottom - host.top });
+    const others = ['card', 'locb', 'mapbtns'].map((id) => $(id)).filter(Boolean).map((e) => rel(e.getBoundingClientRect()));
+    const spot = targetSpot(rel(evb.getBoundingClientRect()), others, host.width);
+    const st = tgt.style;
+    st.setProperty('--tgx', spot.x + 'px');
+    st.setProperty('--tgy', spot.top + 'px');
+    st.setProperty('--tgw', spot.w + 'px');
   }
 
   /** Roll a banner up, or let it down. */
