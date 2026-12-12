@@ -281,6 +281,9 @@ export class Sim {
       }
       house.heirloom = null;
     }
+    // a saved spot can sit inside a rock or giant trunk that a newer valley
+    // grew there: step the heir out to its edge before they wake
+    if (st) for (let i = 0; i < 3; i++) { const out = this.world.pushOut(p.x, p.z, p.r * 0.8); if (!out) break; p.x = out[0]; p.z = out[1]; }
     p.zone = zoneAt(p.z);
     p.rel = relZone(p.faction, p.z);
     combat.recalc(this, p);
