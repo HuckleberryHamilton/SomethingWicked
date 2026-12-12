@@ -1,5 +1,6 @@
 // HUD preview: the real markup, styles and HUD code, fed by a small offline
 // valley, so the top of the screen can be looked at without a server.
+export {}; // a module, so the top-level awaits below are allowed
 const err = (e) => { document.getElementById('previewerr').textContent += String(e?.stack || e) + '\n'; };
 window.addEventListener('error', (e) => err(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => err(e.reason));

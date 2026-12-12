@@ -133,8 +133,12 @@ export class Hud {
     document.body.classList.toggle('mapleft', !!store.get('hud.mapleft'));
     for (const id of ['evb', 'locb']) this.setRoll(id, !!store.get('hud.open.' + id));
     // what hangs under the banners (the target frame) follows how far they drop
-    const bn = $('banners');
-    if (typeof ResizeObserver === 'function') new ResizeObserver(() => document.documentElement.style.setProperty('--bh', bn.offsetHeight + 'px')).observe(bn);
+    // (only the two banners count: the button column and the well's bucket sit off to the side)
+    const scrolls = [$('evb'), $('locb')];
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--bh', Math.max(...scrolls.map((e) => e.offsetHeight)) + 'px'));
+      for (const e of scrolls) ro.observe(e);
+    }
     /** the region the camera was last in, for the area banner */
     this.regionId = null;
     this.regionAt = 0;
@@ -236,7 +240,10 @@ export class Hud {
     if (this.vals.get('zone:c') !== zoneCls) { this.vals.set('zone:c', zoneCls); const lb = this.el('locb'); lb.classList.remove('r0', 'r1', 'r2', 'r3'); lb.classList.add(zoneCls); }
     const hl = me.rel === 1 && hinterlandAt(me.x, me.z) === this.faction;
     const hlName = hl ? this.scene.world.regions.find((r) => r.faction === this.faction)?.name : null;
-    this.txt('zone-name', me.camp ? (this.scene.world.camps.find((c) => c.faction === this.faction)?.name || 'Camp') : hlName || ZONES[me.zone].name);
+    // the banner is narrow on a phone, so it names the place (Bramblewood), not the band (Witchwood Frontier): its colour already says how safe it is
+    const place = me.camp ? (this.scene.world.camps.find((c) => c.faction === this.faction)?.name || 'Camp') : hlName || (me.dl ? 'Below ground' : regionAt(me.x, me.z)?.name || ZONES[me.zone].name);
+    const short = place.replace(/^The /, '');
+    if (this.vals.get('zone:n') !== short) { this.vals.set('zone:n', short); const b = this.el('zone-name'); b.textContent = short; b.classList.toggle('sm', short.length > 10); this.el('zone').title = `${place} · ${ZONES[me.zone].name}`; }
     this.txt('zone-rule', (me.camp ? 'Camp: safe, banks your bag' : hl ? HINTER_RULE : REL_RULE[me.rel]) + (me.wnd ? ` · wounded ${me.wnd}s` : '') + (me.idle ? ' · idle' : ''));
     this.flag('locb', 'hl', !!(hl || me.camp));
 
@@ -769,8 +776,9 @@ export class Hud {
     this.txt('ev-place', place ? ordinal(place) : '—');
     const what = raid ? `Raid Night · ${fmtTime(se.rl)} left` : `Season ${se.n} · ends in ${fmtLong(se.left)}`;
     this.txt('ev-what', what);
-    this.html('ev-ahead', upN ? `<i>${ordinal(place - 1)}</i><span>${esc(upN)}</span><b>${upS - score}</b>` : place === 1 ? '<i>1st</i><span>No one ahead</span>' : '');
-    this.html('ev-behind', dnN ? `<i>${ordinal(place + 1)}</i><span>${esc(dnN)}</span><b>${score - dnS}</b>` : '');
+    // the narrow cloth has room for a name and a gap, so the arrow stands in for their place (yours is on the head)
+    this.html('ev-ahead', upN ? `<i>▲</i><span title="${ordinal(place - 1)}">${esc(upN)}</span><b>${upS - score}</b>` : place === 1 ? '<i>▲</i><span>No one ahead</span>' : '');
+    this.html('ev-behind', dnN ? `<i>▼</i><span title="${ordinal(place + 1)}">${esc(dnN)}</span><b>${score - dnS}</b>` : '');
     this.txt('ev-next', raid ? 'Hold two shrines to breach their bastion' : `Raid Night in ${fmtTime(se.rl)}`);
     const label = `${raid ? 'Raid Night' : 'Season ' + se.n}: ${raid ? 'renown this raid' : 'renown'} ${score}, ${place ? ordinal(place) + ' of ' + of : 'not placed'}. Tap to ${this.el('evb').classList.contains('open') ? 'roll up' : 'unroll'}`;
     if (this.vals.get('ev:lbl') !== label) { this.vals.set('ev:lbl', label); this.el('evb').setAttribute('aria-label', label); }

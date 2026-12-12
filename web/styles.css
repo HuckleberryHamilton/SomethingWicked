@@ -1003,22 +1003,22 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
 #evb.raid .ic { color: #ffd0c0; }
 #evb.raid .rod { animation: raidrod 1.6s ease-in-out infinite; }
 @keyframes raidrod { 50% { box-shadow: 0 2px 3px rgba(0,0,0,.6), 0 0 10px rgba(255, 70, 60, .8); } }
-#evb .what { margin-top: 5px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--tr) 30%, transparent); text-align: center; color: #e9d8b4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#evb .what { margin-top: 5px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--tr) 30%, transparent); text-align: center; color: #e9d8b4; text-wrap: balance; }
 #evb .nb { display: flex; align-items: baseline; gap: 4px; margin-top: 3px; white-space: nowrap; }
 #evb .nb:empty { display: none; }
-#evb .nb i { flex: none; font-style: normal; font: 800 11px var(--ui); color: var(--dim); width: 26px; }
+#evb .nb i { flex: none; font-style: normal; font: 800 9px var(--ui); color: var(--dim); width: 9px; }
 #evb .nb span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #fbf0dc; }
 #evb .nb b { flex: none; font: 800 12px var(--ui); color: var(--xp); }
 #evb .nb.up b::before { content: '+'; opacity: .6; }
 #evb .nb.dn b::before { content: '−'; opacity: .6; }
-#evb .next { margin-top: 4px; text-align: center; font-size: 11.5px; color: #ffd0c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#evb .next { margin-top: 4px; text-align: center; font-size: 11.5px; color: #ffd0c8; text-wrap: balance; }
 #evb .next:empty { display: none; }
 
 /* the House Well: a bucket on a rope under the first banner, only while full */
-#btn-well { position: absolute; z-index: 3; right: 8px; top: calc(100% + 10px); width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #dff6ff; background: radial-gradient(circle at 40% 30%, #3e6a80, #12222c 75%); box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #d9b46a, 0 0 0 4px #5a3e1c, 0 3px 8px rgba(0,0,0,.55); animation: wellglow 1.8s ease-in-out infinite; cursor: pointer; }
+#btn-well { position: relative; z-index: 3; flex: none; width: 32px; height: 32px; margin: 2px -2px 0; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #dff6ff; background: radial-gradient(circle at 40% 30%, #3e6a80, #12222c 75%); box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #d9b46a, 0 0 0 4px #5a3e1c, 0 3px 8px rgba(0,0,0,.55); animation: wellglow 1.8s ease-in-out infinite; cursor: pointer; }
 #btn-well[hidden] { display: none; }
 #btn-well svg { width: 18px; height: 18px; }
-#btn-well .rope { position: absolute; left: 50%; bottom: 100%; width: 2px; height: 12px; margin-left: -1px; background: repeating-linear-gradient(180deg, #c9a463 0 3px, #6a4a24 3px 5px); }
+#btn-well .rope { position: absolute; left: 50%; bottom: calc(100% + 3px); width: 2px; height: 6px; margin-left: -1px; background: repeating-linear-gradient(180deg, #c9a463 0 3px, #6a4a24 3px 5px); }
 @keyframes wellglow { 50% { box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #f3d48a, 0 0 0 4px #5a3e1c, 0 0 14px 3px rgba(130, 220, 255, .75); transform: translateY(2px); } }
 
 /* where you are: the cloth's colour is the place's danger */
@@ -1028,6 +1028,7 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
 #locb.hl { --c1: #1f4a4a; --c2: #0e2424; --tr: #8fe8d0; }
 #locb #zone { display: flex; background: none; border: 0; border-radius: 0; padding: 0; max-width: none; }
 #locb #zone b { display: block; font: 700 15px/1.1 var(--display); letter-spacing: .4px; }
+#locb #zone b.sm { font-size: 13px; letter-spacing: .1px; white-space: normal; line-height: 1; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 #locb #minimap { display: block; position: relative; margin: 6px auto 0; width: min(100%, var(--mapd)); height: auto; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; overflow: hidden; background: #17121c; box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px var(--trim), 0 0 0 4px #5a3e1c, 0 4px 10px rgba(0,0,0,.5); cursor: pointer; }
 #locb #minimap::after { border-radius: 50%; box-shadow: inset 0 0 10px 2px rgba(10, 7, 14, .6); }
 #locb #minimap canvas { width: 100%; height: 100%; display: block; }
@@ -1053,7 +1054,7 @@ body.mapleft #locb { order: -1; }
 #target:not([hidden]) ~ #lairbar { top: calc(var(--sat) + var(--pad) + var(--bh, 44px) + 58px); }
 
 /* narrow phones: the banners share what the card leaves */
-@media (max-width: 400px) { :root { --mapd: 82px; } .scroll .head { font-size: 14px; } #ev-score { font-size: 16px; } }
+@media (max-width: 400px) { :root { --mapd: 82px; } .scroll .head { font-size: 14px; } #ev-score { font-size: 16px; } #locb #zone b { font-size: 14px; } #locb #zone b.sm { font-size: 12.5px; } }
 /* wide windows: roomier banners; the standing hangs by the card, the map in the corner */
 @media (min-width: 760px) {
   :root { --bmax: 230px; --mapd: 140px; }
@@ -1061,6 +1062,7 @@ body.mapleft #locb { order: -1; }
   #evb { margin-right: auto; }
   body.mapleft #locb { margin-right: auto; } body.mapleft #evb { margin-right: 0; }
   .scroll .head { font-size: 17px; } #ev-score { font-size: 19px; }
+  #locb #zone b { font-size: 17px; } #locb #zone b.sm { font-size: 15px; display: block; white-space: nowrap; }
   .scroll .more { font-size: 13px; }
 }
 /* a phone on its side: the map unrolls a little smaller */

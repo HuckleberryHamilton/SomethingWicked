@@ -973,7 +973,7 @@ export class Sheets {
    */
   well(w) {
     if (!w) return;
-    const label = (b) => b.keep ? 'A keepsake' : b.renown ? `${b.renown} renown` : b.draughts ? `${b.draughts} draughts` : b.gold && b.res ? `${b.gold} gold +` : b.gold ? `${b.gold} gold` : Object.entries(b.res || {}).map(([k, n]) => `${n} ${RESOURCES[k]?.name.toLowerCase() || k}`).join(', ');
+    const label = (b) => b.keep ? 'A keepsake' : b.renown ? `${b.renown} renown` : b.draughts ? `${b.draughts} draughts` : [b.gold ? `${b.gold} gold` : '', ...Object.entries(b.res || {}).map(([k, n]) => `${n} ${RESOURCES[k]?.name.toLowerCase() || k}`)].filter(Boolean).join(', ');
     const icon = (b) => b.keep ? 'house' : b.renown ? 'crown' : b.draughts ? 'flask' : b.gold ? 'coin' : RESOURCES[Object.keys(b.res || {})[0]]?.icon || 'well';
     const cells = BUCKETS.map((b, i) => {
       const cls = i < w.s ? 'got' : i === w.s ? (w.r ? 'now' : 'next') : '';
