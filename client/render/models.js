@@ -775,6 +775,65 @@ export const WALL_DEPTH = 15;
 
 const jit = (px, pz) => [px + (hash2(px, pz, 3) - 0.5) * 0.5, pz + (hash2(pz, px, 4) - 0.5) * 0.5];
 
+/** The terrain mesh's grid spacing, in metres (buildChunk). */
+const GROUND_STEP = 2;
+
+/**
+ * The height of the ground as drawn, not as the world's height field says:
+ * buildChunk samples the field every GROUND_STEP metres at jittered points and
+ * draws flat triangles between them, so on a slope or a bump the drawn ground
+ * can sit a little above or below heightAt. Something laid flat on the ground
+ * (the home ring) follows this, so it neither sinks into the triangles nor floats.
+ * @param {any} world @param {number} x @param {number} z
+ */
+export function drawnGroundAt(world, x, z) {
+  const G = world.groundAt || world.heightAt;
+  const ci = Math.floor(x / GROUND_STEP), cj = Math.floor(z / GROUND_STEP);
+  /** @param {number} i @param {number} j @returns {number[]} */
+  const vert = (i, j) => { const [ax, az] = jit(i * GROUND_STEP, j * GROUND_STEP); return [ax, G(ax, az), az]; };
+  // the jitter can push a corner a quarter metre over, so look in the cells around too
+  for (let dj = 0; dj <= 2; dj++) {
+    for (let di = 0; di <= 2; di++) {
+      const i = ci + (di === 0 ? 0 : di === 1 ? -1 : 1), j = cj + (dj === 0 ? 0 : dj === 1 ? -1 : 1);
+      const a = vert(i, j), b = vert(i + 1, j), c = vert(i + 1, j + 1), d = vert(i, j + 1);
+      // the same two triangles buildChunk draws: a-c-b and a-d-c
+      for (const [p, q, r] of [[a, c, b], [a, d, c]]) {
+        const den = (q[2] - r[2]) * (p[0] - r[0]) + (r[0] - q[0]) * (p[2] - r[2]);
+        if (Math.abs(den) < 1e-9) continue;
+        const u = ((q[2] - r[2]) * (x - r[0]) + (r[0] - q[0]) * (z - r[2])) / den;
+        const v = ((r[2] - p[2]) * (x - r[0]) + (p[0] - r[0]) * (z - r[2])) / den;
+        const w = 1 - u - v;
+        if (u >= -1e-6 && v >= -1e-6 && w >= -1e-6) return u * p[1] + v * q[1] + w * r[1];
+      }
+    }
+  }
+  return G(x, z);
+}
+
+/**
+ * A flat ring laid on the ground as drawn, a little above it, in world space:
+ * each corner follows the terrain triangles under it (drawnGroundAt) plus lift,
+ * so on a slope it doesn't cut into the hill and flicker. Leaves g's transform
+ * at identity.
+ * @param {import('./geo.js').Geo} g @param {any} world
+ * @param {number} cx @param {number} cz @param {number} r0 @param {number} r1 @param {number} n
+ * @param {number[]} col @param {number} [lift]
+ */
+export function groundRing(g, world, cx, cz, r0, r1, n, col, lift = RING_LIFT) {
+  g.at();
+  const pt = (/** @type {number} */ a, /** @type {number} */ r) => {
+    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    return [x, drawnGroundAt(world, x, z) + lift, z];
+  };
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    g.quad(pt(a0, r0), pt(a0, r1), pt(a1, r1), pt(a1, r0), col);
+  }
+  return g;
+}
+/** How far the home ring sits above the drawn ground, in metres: enough to clear it, too little to see a gap. */
+export const RING_LIFT = 0.05;
+
 /**
  * Static chunk meshes in [x0, x1) × [z0, z1): terrain + props + structures,
  * and a separate water sheet. Terrain normals come from the height field
@@ -788,7 +847,7 @@ export function buildChunk(world, x0, z0, x1, z1, props, extras, opts = {}) {
   g.seed = Math.abs(z0 * 31 + x0 * 17 + 7) || 3;
   const G = world.groundAt || world.heightAt;
   const H = world.heightAt;
-  const step = 2;
+  const step = GROUND_STEP;
   const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step);
   const W = nx + 1;
   /** per-vertex position, normal, colour; shared by the six triangles around it */

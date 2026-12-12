@@ -273,8 +273,8 @@ export class Scene {
         M.decor(g, d.k, pl.x + lx * c + lz * s, y + 0.05, pl.z - lx * s + lz * c, pl.rot + (links ? 0 : d.rot), links);
       }
       if (h.id === myHouseId) {
-        g.at(pl.x, y + 0.06, pl.z, pl.rot).ring(3.0, 3.25, 24, FAC_COL[h.f]);
-        g.at();
+        // laid on the ground as drawn, so it doesn't tear against the slope as you walk past
+        M.groundRing(g, this.world, pl.x, pl.z, 3.0, 3.25, 48, FAC_COL[h.f]);
       }
       this.homes.set(key, { sig, mesh: this.r.mesh(g.data()), info: h, x: pl.x, z: pl.z });
     }

@@ -17,6 +17,7 @@ import { AFFINITIES } from '../../shared/data/progression.js';
 import { regionAt, REGION_BY_ID } from '../../shared/regions.js';
 import { climbTips } from '../../shared/sim/standings.js';
 import { Vessel } from './vessel.js';
+import { ChannelClock } from './channel.js';
 import { targetSpot } from './hang.js';
 import { store } from '../store.js';
 import { portraitSVG } from './portrait.js';
@@ -94,10 +95,11 @@ export function fmtLong(s) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m` : `${s}s`;
 }
 
+/** What the channel bar says for each kind of channel. */
+const CHANNEL_LABEL = /** @type {Record<string, string>} */ ({ gather: 'Gathering', travel: 'Travelling', recall: 'Recalling to the hearth' });
+
 /** How long each way to climb stays on the standing banner, in ms. */
 export const TIP_EVERY = 6000;
-/** How long after a fight the banners wait before unrolling again, in ms. */
-const TUCK_HOLD = 3000;
 
 export function fmtTime(s) {
   s = Math.max(0, Math.round(s));
@@ -151,11 +153,10 @@ export class Hud {
       for (const e of [...scrolls, $('card')]) if (e) ro.observe(e);
     }
     window.addEventListener('resize', () => this.placeTarget());
-    /** when the last fight was seen, and which banners it rolled up */
-    /** @type {number|undefined} */
-    this.fightAt = undefined;
-    /** @type {string[]|null} */
-    this.tucked = null;
+    /** what the server last said is being channelled, and the clock that draws its bar */
+    /** @type {{ kind: string, t: number, dur: number }|null} */
+    this.chan = null;
+    this.chanClock = new ChannelClock();
     /** the region the camera was last in, for the area banner */
     this.regionId = null;
     this.regionAt = 0;
@@ -251,7 +252,6 @@ export class Hud {
     if (this.vals.get('affbtn') !== !!me.affOffer) { this.vals.set('affbtn', !!me.affOffer); this.el('btn-aff').hidden = !me.affOffer; }
     this.buffs(me, inv);
     this.targetFrame(snap);
-    this.tuck(snap.me.tgt != null && !snap.me.dead);
     this.areaBanner(me);
 
     const zoneCls = 'r' + Math.min(3, me.rel);
@@ -285,9 +285,10 @@ export class Hud {
     this.context(snap);
     if (this.vals.get('boon') !== !!me.bo) { this.vals.set('boon', !!me.bo); this.el('btn-boon').hidden = !me.bo; }
 
-    if (me.gat > 0) { this.flag('channel', 'on', true); this.txt('channel-label', 'Gathering'); this.width('channel-fill', me.gat / (me.gtd || 1.4)); }
-    else if (me.rec > 0) { this.flag('channel', 'on', true); this.txt('channel-label', me.tr ? 'Travelling' : 'Recalling to the hearth'); this.width('channel-fill', 1 - me.rec / (me.tr ? 2.5 : 4)); }
-    else this.flag('channel', 'on', false);
+    // the channel bar is drawn each frame from these (see channelBar)
+    if (me.gat > 0) { const d = me.gtd || 1.4; this.chan = { kind: 'gather', t: me.gat, dur: d }; }
+    else if (me.rec > 0) { const d = me.tr ? 2.5 : 4; this.chan = { kind: me.tr ? 'travel' : 'recall', t: d - me.rec, dur: d }; }
+    else this.chan = null;
 
     this.standing(snap.obj.se);
     this.well(inv);
@@ -521,6 +522,7 @@ export class Hud {
     const vdt = Math.min(0.1, (now0 - this.vialAt) / 1000);
     this.vialAt = now0;
     this.vessel.frame(vdt);
+    this.channelBar(now0);
     const sc = this.scene;
     const H = sc.world.heightAt;
     const seen = new Set();
@@ -782,30 +784,22 @@ export class Hud {
     st.setProperty('--tgw', spot.w + 'px');
   }
 
+  /** The gather / recall bar, filled smoothly from empty to full on the client's clock. */
+  channelBar(now) {
+    const c = this.chan;
+    const r = this.chanClock.step(c ? c.kind : null, c ? c.t : 0, c ? c.dur : 0, now);
+    this.flag('channel', 'on', r.on);
+    if (!r.on) return;
+    this.txt('channel-label', CHANNEL_LABEL[r.kind || 'gather']);
+    this.width('channel-fill', r.frac);
+  }
+
   /** Roll a banner up, or let it down. */
   setRoll(id, open) {
     const b = $(id);
     b.classList.toggle('open', open);
     b.setAttribute('aria-expanded', String(open));
     if (id === 'locb' && open) this.mmAt = 0;
-  }
-
-  /**
-   * In a fight the open banners roll themselves up, so they don't cover what you're hitting,
-   * and unroll again a few seconds after it ends. A banner you tap mid-fight stays as you left it.
-   * @param {boolean} fighting
-   */
-  tuck(fighting) {
-    const now = performance.now();
-    if (fighting) this.fightAt = now;
-    const inFight = now - (this.fightAt ?? -1e9) < TUCK_HOLD;
-    if (inFight && !this.tucked) {
-      this.tucked = ['evb', 'locb'].filter((id) => $(id).classList.contains('open'));
-      for (const id of this.tucked) this.setRoll(id, false);
-    } else if (!inFight && this.tucked) {
-      for (const id of this.tucked) if (store.get('hud.open.' + id)) this.setRoll(id, true);
-      this.tucked = null;
-    }
   }
 
   /** A tap on a banner: unroll it, or roll it back up. Kept per device. */
