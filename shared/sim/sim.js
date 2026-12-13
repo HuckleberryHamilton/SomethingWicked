@@ -1050,9 +1050,11 @@ export class Sim {
     house.renown += renown;
     L.renown = renown;
     const rec = structuredClone(L);
+    // the calling the heir walked, so roster cards can show it (older records have none)
+    rec.affinity = p.affinity || null;
     this.memorial.push(rec);
     if (this.memorial.length > 300) this.memorial.shift();
-    house.heirs.push({ heir: rec.heir, gen: rec.gen, season: rec.season, level: rec.peak, status: rec.status, epitaph: rec.epitaph, pk: rec.pk, renown });
+    house.heirs.push({ heir: rec.heir, gen: rec.gen, season: rec.season, level: rec.peak, status: rec.status, epitaph: rec.epitaph, pk: rec.pk, renown, aff: rec.affinity });
     if (house.heirs.length > 60) house.heirs.shift();
     this.emit({ e: 'memorial', all: true, record: rec });
   }

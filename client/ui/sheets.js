@@ -14,6 +14,7 @@ import { BUCKETS } from '../../shared/sim/well.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
 import { LOOKS } from '../../shared/data/looks.js';
 import { portraitSVG } from './portrait.js';
+import { heirCard } from './roster.js';
 import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '../../shared/player.js';
 import { LocalTransport } from '../net/local.js';
 import { esc, fmtTime, fmtLong, gearScore, DECOR_ICON } from './hud.js';
@@ -418,9 +419,10 @@ export class Sheets {
     }
     if (sub === 'lineage') {
       const L = inv.ledger;
-      const cur = `<div class="epi ${h.faction}"><h4>${esc(inv.name)}<small>living · level ${me.l}</small></h4><p>${esc(epitaph({ ...L, status: 'alive' }, this.snap.time))}</p></div>`;
-      const past = [...h.heirs].reverse().map((r) => `<div class="epi ${h.faction} ${r.status}"><h4>${esc(r.heir)}<small>season ${r.season} · level ${r.level} · ${r.status === 'slain' ? 'slain' : 'retired'} · +${r.renown} renown</small></h4><p>${esc(r.epitaph)}</p></div>`).join('');
-      return `<p class="note">The line of ${esc(h.given)}, House ${esc(h.name)}. Every heir is a chapter.</p>${cur}${past || '<p class="note">No heir has fallen yet. Long may it last.</p>'}`;
+      const cur = heirCard({ name: inv.name, faction: h.faction, look: h.look, level: me.l, calling: me.aff, tags: ['Living now', `Generation ${h.gen}`], note: epitaph({ ...L, status: 'alive' }, this.snap.time) });
+      const past = [...h.heirs].reverse().map((r) => heirCard({ name: r.heir, faction: h.faction, look: h.look, level: r.level, calling: r.aff,
+        state: r.status === 'slain' ? 'slain' : 'retired', tags: [`Season ${r.season}`, `+${r.renown} renown`], note: r.epitaph })).join('');
+      return `<p class="note">The line of ${esc(h.given)}, House ${esc(h.name)}. Every heir is a chapter.</p><div class="list">${cur}${past}</div>${past ? '' : '<p class="note">No heir has fallen yet. Long may it last.</p>'}`;
     }
     // home
     const tier = h.home.tier;
@@ -544,10 +546,12 @@ export class Sheets {
       this.cache.nearbyAt = performance.now();
       this.app.query('nearby').then((r) => { this.cache.nearby = r.list; this.render(false); });
     }
-    const members = snap.party.map((m) => `<div class="item">${icon('party')}<div><h4>${esc(m.n)}</h4><p>Level ${m.l} · ${m.dead ? 'fallen' : `${m.hp}/${m.mh} health`}</p></div><span></span></div>`).join('');
+    const members = snap.party.map((m) => heirCard({ name: m.n, faction: m.f || this.app.faction, look: m.lk, level: m.l, house: m.h, calling: m.a, lead: m.lead,
+      state: m.dead ? 'fallen' : 'alive', hp: m.hp, mh: m.mh, tags: [m.dead ? '' : `${m.hp} / ${m.mh} health`] })).join('');
     const inv = me.inv ? `<div class="item">${icon('party')}<div><h4>${esc(me.inv.n)} invites you</h4><p>Join their party?</p></div><div class="row-btns"><button class="btn" data-act="accept">Join</button><button class="btn ghost" data-act="decline">No</button></div></div>` : '';
-    const list = (nearby || []).map((o) => `<div class="item">${icon('party')}<div><h4>${esc(o.n)}</h4><p>House ${esc(o.h)} · level ${o.l} · ${o.d}m away${o.same ? ' · in your party' : o.party ? ' · in a party' : ''}</p></div>
-      <button class="btn" data-act="invite" data-id="${o.id}" ${o.same || o.party ? 'disabled' : ''}>Invite</button></div>`).join('');
+    const list = (nearby || []).map((o) => heirCard({ name: o.n, faction: o.f || this.app.faction, look: o.lk, level: o.l, house: o.h, calling: o.a, lead: o.lead,
+      hp: o.hp, mh: o.mh, tags: [`${o.d} m away`, o.same ? 'In your party' : o.party ? 'In a party' : ''],
+      action: `<button class="btn" data-act="invite" data-id="${o.id}" ${o.same || o.party ? 'disabled' : ''}>${o.same ? 'With you' : o.party ? 'Busy' : 'Invite'}</button>` })).join('');
     return `<p class="note">Parties share XP from kills nearby, and your shields and tonics reach them. Up to four.</p>
       ${inv}
       ${snap.party.length ? `<div class="sec">Your party</div><div class="list">${members}</div><div class="row-btns" style="margin-top:8px"><button class="btn ghost" data-act="leave">Leave party</button></div>` : ''}
@@ -589,7 +593,8 @@ export class Sheets {
       const f = this.memFilter;
       const recs = data.records.filter((r) => f === 'all' || (f === 'mine' ? r.houseId === inv.house.id : r.faction === f));
       return `<div class="chips">${[['all', 'All'], ['mine', 'My House'], ['witch', 'Witches'], ['hunter', 'Hunters']].map(([k, n]) => `<button class="chip${f === k ? ' on' : ''}" data-act="memf" data-k="${k}">${n}</button>`).join('')}</div>
-        <div style="margin-top:10px">${recs.length ? recs.map((r) => `<div class="epi ${r.faction} ${r.status}"><h4>${esc(r.heir)}<small>House ${esc(r.house)} · lvl ${r.peak} · S${r.season}</small></h4><p>${esc(r.epitaph)}</p></div>`).join('') : '<p class="note">No names carved yet.</p>'}</div>`;
+        <div style="margin-top:10px">${recs.length ? `<div class="list">${recs.map((r) => heirCard({ name: r.heir, faction: r.faction, look: r.lk, level: r.peak, house: r.house, calling: r.affinity,
+          state: r.status === 'slain' ? 'slain' : 'retired', tags: [`Season ${r.season}`], note: r.epitaph })).join('')}</div>` : '<p class="note">No names carved yet.</p>'}</div>`;
     }
     if (sub === 'honors') {
       if (!data) return '<p class="note">Reading the memorial…</p>';

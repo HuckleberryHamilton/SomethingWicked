@@ -102,7 +102,7 @@ export function buildSnapshot(sim, p, session, events) {
   const ab = loadoutOf(p);
   const party = sim.partyMembers(p)
     .filter((m) => m !== p)
-    .map((m) => ({ id: m.id, n: m.name, hp: Math.round(m.hp), mh: m.maxHp, l: m.level, x: r1(m.x), z: r1(m.z), dead: m.dead }));
+    .map((m) => ({ id: m.id, n: m.name, hp: Math.round(m.hp), mh: m.maxHp, l: m.level, x: r1(m.x), z: r1(m.z), dead: m.dead, h: m.house?.name, ...rosterOf(sim, m) }));
 
   const snap = {
     t: S.SNAP,
@@ -178,17 +178,28 @@ export function townData(sim) {
   return { t: S.TOWN, homes };
 }
 
+/**
+ * What a roster card needs to draw another heir: side, the House's look (for
+ * the portrait), calling, and whether they lead their party.
+ * @returns {{ f: string, lk: number, a: string|null, lead: boolean }}
+ */
+export function rosterOf(sim, o) {
+  return { f: o.faction, lk: o.house?.look ?? 0, a: o.affinity || null, lead: !!o.partyId && sim.parties.get(o.partyId)?.leader === o.id };
+}
+
 /** Answers for the Ledger, Party and Map sheets. */
 export function answerQuery(sim, p, q) {
   switch (q) {
     case 'memorial':
-      return { q, records: sim.memorial.slice(-80).reverse(), honors: sim.honors(), last: sim.lastSeason || null, feed: sim.feed.slice(-20) };
+      // each record wears its House's look for the roster portrait; the stored
+      // record itself is left as it is
+      return { q, records: sim.memorial.slice(-80).reverse().map((r) => ({ ...r, lk: sim.houses.get(r.houseId)?.look ?? 0 })), honors: sim.honors(), last: sim.lastSeason || null, feed: sim.feed.slice(-20) };
     case 'nearby': {
       const out = [];
       for (const o of sim.players) {
         if (o === p || o.dead || o.faction !== p.faction) continue;
         const d = Math.hypot(o.x - p.x, o.z - p.z);
-        if (d < 40) out.push({ id: o.id, n: o.name, h: o.house.name, l: o.level, d: Math.round(d), party: !!o.partyId, same: o.partyId && o.partyId === p.partyId, bot: o.bot });
+        if (d < 40) out.push({ id: o.id, n: o.name, h: o.house.name, l: o.level, d: Math.round(d), party: !!o.partyId, same: o.partyId && o.partyId === p.partyId, bot: o.bot, hp: Math.round(o.hp), mh: o.maxHp, ...rosterOf(sim, o) });
       }
       out.sort((a, b) => a.d - b.d);
       return { q, list: out.slice(0, 12) };
