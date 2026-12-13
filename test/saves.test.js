@@ -268,12 +268,12 @@ test('the nightly backup restores: a House comes back whole from the copy', asyn
 });
 
 test('no content key a save can hold has gone missing (rename it in shared/save.js RENAMED instead)', () => {
-  for (const kind of ['items', 'decor', 'resources', 'monsters', 'delves']) {
+  for (const kind of /** @type {const} */ (['items', 'decor', 'resources', 'monsters', 'delves'])) {
     for (const k of KEYS[kind]) assert.ok(currentKey(kind, k), `${kind} "${k}" is in old saves but this version has no such key and no RENAMED line for it`);
   }
   const now = saveKeys();
   for (const k of KEYS.boons) assert.ok(now.boons.includes(k), `boon "${k}" is in old saves: keep it (a removed boon becomes a fresh choice, but warn first)`);
   // every rename lands on something real
-  for (const [kind, map] of Object.entries(RENAMED)) for (const [from] of Object.entries(map)) assert.ok(currentKey(kind, from), `RENAMED.${kind}.${from} leads nowhere`);
+  for (const [kind, map] of Object.entries(RENAMED)) for (const [from] of Object.entries(map)) assert.ok(currentKey(/** @type {'decor' | 'items' | 'resources' | 'monsters' | 'delves'} */ (kind), from), `RENAMED.${kind}.${from} leads nowhere`);
   assert.ok(Object.keys(ITEMS).length >= KEYS.items.length);
 });
