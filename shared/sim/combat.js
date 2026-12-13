@@ -51,10 +51,13 @@ export function recalc(sim, p) {
   const base = baseStats(p.level);
   let hp = base.hp, power = base.power, armor = base.armor, crit = 0.05;
   let kind = 'ranged', interval = 1.1, range = RANGED_RANGE;
+  // gear's quieter gifts: a little life back from each blow, thorns, a lighter step
+  let leech = 0, thorns = 0, swift = 0;
   const w = p.equip.weapon;
   if (w) {
     const s = gearStats(w);
     power += s.pow;
+    crit += s.crit; leech += s.leech; thorns += s.thorns; swift += s.swift;
     kind = ITEMS[w.k].kind;
     if (kind === 'melee') { interval = 0.85; range = MELEE_RANGE; }
   }
@@ -63,6 +66,7 @@ export function recalc(sim, p) {
     if (!it) continue;
     const s = gearStats(it);
     armor += s.arm; hp += s.hp; crit += s.crit;
+    leech += s.leech; thorns += s.thorns; swift += s.swift;
   }
   hp *= 1 + 0.12 * (b.vigor || 0);
   hp *= 1 + 0.06 * (perks.hardy || 0);
@@ -80,7 +84,9 @@ export function recalc(sim, p) {
   p.kind = kind;
   p.range = range;
   p.atkInterval = interval / (1 + 0.12 * (b.haste || 0));
-  p.speed = MOVE_SPEED * (1 + 0.07 * (b.swift || 0));
+  p.speed = MOVE_SPEED * (1 + 0.07 * (b.swift || 0) + Math.min(0.15, swift));
+  p.gearLeech = Math.min(0.12, leech);
+  p.gearThorns = Math.min(0.35, thorns);
   p.maxAp = AP_MAX + 20 * (b.wellspring || 0);
   p.ap = Math.min(p.maxAp, p.ap ?? p.maxAp);
   p.invDirty = true;
@@ -393,11 +399,13 @@ export function damage(sim, src, tgt, amt, o = {}) {
     // siren: whoever strikes her may forget to strike again
     if (tgt.t === 'p' && tgt.affinity === 'siren' && !o.dot && !o.thorns && sim.rng.chance(0.12)) beguile(sim, src, 1.2);
     if (src.t === 'p') {
-      if (src.boons.leech) heal(sim, src, (amt + absorbed) * 0.04 * src.boons.leech);
+      const lch = 0.04 * (src.boons.leech || 0) + (o.thorns ? 0 : src.gearLeech || 0);
+      if (lch > 0) heal(sim, src, (amt + absorbed) * lch);
       if (src.boons.blight && !o.dot) addDot(tgt, (amt + absorbed) * 0.25 * src.boons.blight, 3, src);
     }
-    if (o.melee && tgt.t === 'p' && tgt.boons.thorns && !o.thorns) {
-      damage(sim, tgt, src, (amt + absorbed) * 0.15 * tgt.boons.thorns, { thorns: true, raw: true });
+    const thr = tgt.t === 'p' ? 0.15 * (tgt.boons.thorns || 0) + (tgt.gearThorns || 0) : 0;
+    if (o.melee && thr > 0 && !o.thorns) {
+      damage(sim, tgt, src, (amt + absorbed) * thr, { thorns: true, raw: true });
     }
     if (o.drain && src.t === 'm') src.hp = Math.min(src.maxHp, src.hp + amt * o.drain);
   }

@@ -307,6 +307,18 @@ const BIOME_MONSTERS_2 = {
 };
 /** Share of a biome's spawns the later arrivals take. */
 const BIOME_MONSTERS_2_SHARE = 0.3;
+/**
+ * The content pass's arrivals (v0.4), for the country that still had none of
+ * its own: [type, weakest level, pack size]. Rolled from a second hash, so
+ * again no spawn point moves and the v0.3 arrivals keep their spots.
+ * @type {Record<string, [string, number, [number, number]]>}
+ */
+const BIOME_MONSTERS_3 = {
+  marsh: ['greenteeth', 7, [1, 2]],
+  heath: ['black_shuck', 9, [1, 1]],
+  forest: ['spriggan', 5, [2, 3]], pinewood: ['spriggan', 5, [2, 3]],
+};
+const BIOME_MONSTERS_3_SHARE = 0.28;
 
 /**
  * Points sampled uniformly over the valley's area, between |z| aMin and aMax
@@ -659,6 +671,15 @@ export function buildWorld(seed) {
     const [lo, hi] = fav[2];
     s.type = fav[0];
     s.n = lo + Math.floor((roll / BIOME_MONSTERS_2_SHARE) * (hi - lo + 1));
+  }
+  for (const s of spawns) {
+    const fav = BIOME_MONSTERS_3[regionPair(s.x, s.z).a.biome];
+    if (!fav || s.lvl < fav[1] || s.type === 'barrow_wight') continue;
+    const roll = hash2(Math.round(s.x * 10), Math.round(s.z * 10), seed ^ 0x4c07);
+    if (roll >= BIOME_MONSTERS_3_SHARE) continue;
+    const [lo, hi] = fav[2];
+    s.type = fav[0];
+    s.n = lo + Math.floor((roll / BIOME_MONSTERS_3_SHARE) * (hi - lo + 1));
   }
 
   // the doorstep: lone gorblets just past each town, on the frontier side, so

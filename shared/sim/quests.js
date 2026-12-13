@@ -10,7 +10,7 @@ import { xpToNext } from '../data/progression.js';
 import { levelAt, wardAt, relZone } from '../zones.js';
 import { DELVE_KINDS } from '../delves.js';
 import { regionAt, REGION_BY_ID } from '../regions.js';
-import { ITEMS } from '../data/items.js';
+import { ITEMS, lootable } from '../data/items.js';
 import * as eco from './economy.js';
 
 export const MAX_ACTIVE = 3;
@@ -29,6 +29,9 @@ const HUNTS = [
   { t: 'carrion_crow', lo: 8, hi: 18, verb: 'Scatter', noun: 'carrion crows', n: [6, 10] },
   { t: 'cairn_troll', lo: 12, hi: 22, verb: 'Topple', noun: 'cairn trolls', n: [2, 3] },
   { t: 'ghoul', lo: 15, hi: 25, verb: 'Put down', noun: 'barrow ghouls', n: [3, 5] },
+  { t: 'greenteeth', lo: 7, hi: 16, verb: 'Drag out', noun: 'greenteeth', n: [3, 5] },
+  { t: 'black_shuck', lo: 9, hi: 18, verb: 'Run down', noun: 'black shucks', n: [2, 3] },
+  { t: 'spriggan', lo: 5, hi: 14, verb: 'Chase off', noun: 'spriggans', n: [5, 8] },
 ];
 const GATHERS = [
   { k: 'timber', lo: 1, hi: 25, n: [6, 10], why: 'for the palisade' },
@@ -100,7 +103,9 @@ function makeOffer(sim, p, taken, want = null) {
       const h = rng.pick(opts);
       const n = rng.int(h.n[0], h.n[1]);
       const sp = sim.world.spawns.filter((s) => s.type === h.t && reachable(p, s.x, s.z, 2)).sort((a, b) => dist(a, p) - dist(b, p))[0];
-      q = { k, key: 'hunt:' + h.t, type: h.t, need: n, title: `${h.verb} the ${h.noun}`, desc: `Slay ${n} ${MONSTERS[h.t].name.toLowerCase()}${n === 1 ? '' : 's'} near your level.`, x: sp?.x, z: sp?.z };
+      // some creatures keep to one side's country: don't send an heir after one they can't reach
+      if (!sp) continue;
+      q = { k, key: 'hunt:' + h.t, type: h.t, need: n, title: `${h.verb} the ${h.noun}`, desc: `Slay ${n} ${n === 1 ? MONSTERS[h.t].name.toLowerCase() : h.noun} near your level.`, x: sp.x, z: sp.z };
     } else if (k === 'gather') {
       const opts = GATHERS.filter((g) => L >= g.lo && !taken.has('gather:' + g.k));
       if (!opts.length) continue;
@@ -323,7 +328,7 @@ function chainNext(sim, p, q) {
 }
 
 function chainPrize(sim, p, c) {
-  const want = Object.entries(ITEMS).filter(([, d]) => d.slot === c.prize.slot && (!d.fac || d.fac === p.faction));
+  const want = Object.entries(ITEMS).filter(([, d]) => lootable(d) && d.slot === c.prize.slot && (!d.fac || d.fac === p.faction));
   const tier = p.level <= 8 ? 1 : p.level <= 16 ? 2 : 3;
   const pool = want.filter(([, d]) => d.tier === tier);
   const [k] = sim.rng.pick(pool.length ? pool : want);

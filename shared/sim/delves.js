@@ -16,6 +16,7 @@ import { xpToNext } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import * as eco from './economy.js';
 import * as quests from './quests.js';
+import * as talk from './talk.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Delves open at once, by band of the valley. */
@@ -102,6 +103,7 @@ export function tick(sim) {
     inst.here = here;
     inst.emptyFor = here ? 0 : (inst.emptyFor || 0) + 1;
     if (inst.emptyFor > EMPTY_CLOSE) closeInstance(sim, inst, 'empty');
+    else if (here) talk.tickKnocks(sim, inst);
   }
   fill(sim, false);
 }
@@ -140,7 +142,7 @@ export function enter(sim, p, id) {
   p.x = inst.ox + inst.layout.start.x + sim.rng.range(-1, 1);
   p.z = inst.oz + inst.layout.start.z + sim.rng.range(-1, 1);
   sim.emit({ e: 'fx', k: 'arrive', id: p.id, x: p.x, z: p.z });
-  sim.emit({ e: 'delve', to: p.id, name: d.name, kind: d.kind, lvl: d.lvl, left: Math.round(d.closes - sim.time) });
+  sim.emit({ e: 'delve', to: p.id, name: d.name, kind: d.kind, lvl: d.lvl, left: Math.round(d.closes - sim.time), say: talk.delveLine(sim, d.kind) });
   p.ledger.delvesEntered = (p.ledger.delvesEntered || 0) + 1;
   p.invDirty = true;
   return { ok: true, msg: `You enter the ${d.name}` };
@@ -321,6 +323,7 @@ function reward(sim, p, inst) {
     if (n > 0) { res[k] = n; p.bag.res[k] = (p.bag.res[k] || 0) + n; }
   }
   const it = eco.rewardGear(sim, p, lvl, sim.rng.chance(0.35) ? 2 : 1);
+  eco.keeperTrophy(sim, p, K.keeper, lvl, 0.12);
   sim.grantXp(p, xpToNext(Math.min(p.level, 24)) * 0.5);
   p.ledger.delves = (p.ledger.delves || 0) + 1;
   p.house.renown += 2;

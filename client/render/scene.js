@@ -9,7 +9,7 @@ import { zoneAt } from '../../shared/zones.js';
 import { modelOf, scaleOf } from '../../shared/data/monsters.js';
 import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
-import { DELVE_KINDS, DELVE_KIND_LIST, genLayout } from '../../shared/delves.js';
+import { DELVE_KINDS, DELVE_KIND_LIST, genLayout, reveal, DTILE } from '../../shared/delves.js';
 import { F } from '../../shared/protocol.js';
 import { easeAngle, TURN_RATE } from './turn.js';
 import { decorLinks } from '../../shared/data/items.js';
@@ -295,7 +295,7 @@ export class Scene {
   /** Build (or drop) the inside of the delve we are in. */
   setDelve(dl) {
     if (dl && this.delve && this.delve.id === dl.id) { this.delve.info = dl; return; }
-    if (this.delve) { this.r.free(this.delve.mesh); this.delve = null; }
+    if (this.delve) { this.r.free(this.delve.mesh); if (this.delve.shroud) this.r.free(this.delve.shroud); this.delve = null; }
     if (!dl) return;
     const K = DELVE_KINDS[dl.kind];
     const layout = genLayout(dl.seed, dl.kind);
@@ -305,6 +305,8 @@ export class Scene {
       torches: layout.torches.map((t) => ({ x: dl.ox + t.x, z: dl.oz + t.z })),
       portals: [{ x: dl.ox + layout.start.x, z: dl.oz + layout.start.z, hall: false }, { x: dl.ox + layout.hall.x, z: dl.oz + layout.hall.z, hall: true }],
       fog: hex(K.look.fog), light: K.look.light,
+      // fog of war: what this heir has seen of the place, and the dark over the rest
+      seen: new Uint8Array(layout.N * layout.N), shroud: null, shroudDirty: true, shroudAt: 0,
     };
     this.shadowDirty = true;
   }
@@ -598,6 +600,7 @@ export class Scene {
 
     const R = this.r;
     R.drawCalls = 0;
+    this.updateFog();
     const m = mat4();
     trs(m, 0, 0, 0, 0);
     const VR = this.viewRadius();
@@ -730,7 +733,7 @@ export class Scene {
     if (this.delve) {
       // below: every torch, your own lantern, and the portals
       const D = this.delve;
-      for (const t of D.torches) add(t.x, t.z, 1.6, 9, D.light, 1.25 * (0.85 + 0.15 * Math.sin(T * 11 + t.x)));
+      for (const t of D.torches) if (!this.hiddenByFog(t.x, t.z)) add(t.x, t.z, 1.6, 9, D.light, 1.25 * (0.85 + 0.15 * Math.sin(T * 11 + t.x)));
       const self = this.selfId != null ? this.views.get(this.selfId) : null;
       if (self) add(self.x, self.z, 2.2, 10, [1, 0.85, 0.6], 0.9);
       for (const p of D.portals) if (!p.hall || D.info.cleared) add(p.x, p.z, 1.2, 8, [0.6, 0.75, 1], 1.1);
@@ -759,18 +762,44 @@ export class Scene {
     }
   }
 
+  /** Is this world point below ground in a part of the delve nobody in your party has seen? */
+  hiddenByFog(x, z) {
+    const D = this.delve;
+    if (!D) return false;
+    const L = D.layout, tx = Math.floor((x - D.info.ox) / DTILE), tz = Math.floor((z - D.info.oz) / DTILE);
+    if (tx < 0 || tz < 0 || tx >= L.N || tz >= L.N) return true;
+    return !D.seen[tz * L.N + tx];
+  }
+
+  /** Below ground: you and your party light the way, and the dark lifts where you've been. */
+  updateFog() {
+    const D = this.delve;
+    if (!D) return;
+    const ox = D.info.ox, oz = D.info.oz;
+    for (const v of this.views.values()) {
+      if (v.kind !== 'p' || (v.id !== this.selfId && !(v.flags & F.PARTY))) continue;
+      if (reveal(D.layout, D.seen, v.x - ox, v.z - oz)) D.shroudDirty = true;
+    }
+    if (!D.shroudDirty || this.time - D.shroudAt < 0.25) return;
+    D.shroudDirty = false;
+    D.shroudAt = this.time;
+    if (D.shroud) this.r.free(D.shroud);
+    D.shroud = this.r.mesh(M.shroudMesh(D.layout, D.seen, D.K, ox, oz).data());
+  }
+
   /** Below ground: torch flames, portal swirls, dust in the lamplight. */
   drawDelve(m, dt) {
     const D = this.delve, R = this.r, T = this.time;
+    if (D.shroud) R.draw(D.shroud, m);
     for (const t of D.torches) {
-      if (!this.near(t.x, t.z, 40)) continue;
+      if (!this.near(t.x, t.z, 40) || this.hiddenByFog(t.x, t.z)) continue;
       trs(m, t.x, 1.55, t.z, T * 2, 0.32, 0.32 + Math.sin(T * 13 + t.x) * 0.05, 0.32);
       R.draw(this.meshes.flame, m, null, 1, 0.25);
       if (Math.random() < 0.25) this.burst(t.x, 1.8, t.z, 1, D.light, 0.8, 0.8, 0.1, -1.5);
     }
     for (const p of D.portals) {
       const on = !p.hall || D.info.cleared;
-      if (!on || !this.near(p.x, p.z, 40)) continue;
+      if (!on || !this.near(p.x, p.z, 40) || this.hiddenByFog(p.x, p.z)) continue;
       trs(m, p.x, 1.0 + Math.sin(T * 2) * 0.1, p.z, T * 1.5, 0.7, 1.3, 0.7);
       R.draw(this.meshes.shrineCrystal, m, [0.55, 0.75, 1, 0.6], 1, 0.3);
       if (Math.random() < dt * 30) {
@@ -844,8 +873,11 @@ export class Scene {
   drawEntities(m, now, shadowPass = false) {
     const R = this.r, H = this.world.heightAt, T = this.time;
     const wm = mat4();
+    const fogged = !!this.delve;
     for (const v of this.views.values()) {
       if (!this.near(v.x, v.z, 60)) continue;
+      // below ground, what's in the unexplored dark stays there
+      if (fogged && v.id !== this.selfId && this.hiddenByFog(v.x, v.z)) continue;
       const body = v.kind === 'p' || v.kind === 'm' ? bodyOf(v.kind, v.extra) : null;
       const y = body ? standY(this.world, v.x, v.z, body.tall) : H(v.x, v.z);
       // off screen: skip (the shadow pass keeps anything whose shadow may show)
@@ -908,7 +940,7 @@ export class Scene {
         trs(m, v.x, y - (1 - goneA) * 0.6, v.z, v.rot, s, s * (2 - squash), s, wind ? -0.15 : 0, moving && !wind ? Math.sin(v.walk * 0.7) * 0.09 : 0);
         const elite = scaleOf(v.extra) > 1;
         const ally = v.flags & F.ALLY;
-        const spirit = v.extra === 'spirit_wolf' || v.extra === 'illusion_w' || v.extra === 'illusion_h';
+        const spirit = v.extra === 'spirit_wolf' || v.extra === 'illusion_w' || v.extra === 'illusion_h' || v.extra === 'revenant_w' || v.extra === 'revenant_h';
         const tint = flash || (spirit ? [0.55, 0.85, 1, 0.42 + 0.08 * Math.sin(T * 6 + v.id)] : ally ? [0.4, 1, 0.75, 0.22] : v.flags & F.BEGUILED ? [1, 0.6, 1, 0.3] : v.flags & F.ENRAGED ? [1, 0.2, 0.15, 0.25] : v.flags & F.ROOTED ? [0.3, 0.8, 0.3, 0.3] : elite && !ally ? [0.9, 0.55, 0.15, 0.16] : null);
         R.draw(this.meshes[modelOf(v.extra)] || this.meshes.gorb, m, tint);
         if (!shadowPass && spirit && Math.random() < 0.2) this.burst(v.x, y + 0.6, v.z, 1, [0.6, 0.85, 1], 0.6, 0.7, 0.4, -1, true);

@@ -39,6 +39,13 @@ export const ITEMS = {
   heavy_crossbow: { name: 'Heavy Crossbow', slot: 'weapon', fac: 'hunter', kind: 'ranged', pow: 7, tier: 2, icon: 'bow' },
   wolfsbane_blade: { name: 'Wolfsbane Blade', slot: 'weapon', fac: 'hunter', kind: 'melee', pow: 7.6, tier: 2, icon: 'sword' },
   moonsilver_repeater: { name: 'Moonsilver Repeater', slot: 'weapon', fac: 'hunter', kind: 'ranged', pow: 11, tier: 3, icon: 'bow' },
+  // v0.4 weapons: lighter or stranger takes on each tier, and a melee top tier for both sides
+  rowan_rod: { name: 'Rowan Rod', slot: 'weapon', fac: 'witch', kind: 'ranged', pow: 3.7, swift: 0.05, tier: 1, icon: 'wand' },
+  crowfeather_staff: { name: 'Crowfeather Staff', slot: 'weapon', fac: 'witch', kind: 'ranged', pow: 6.5, leech: 0.03, tier: 2, icon: 'crow' },
+  hagbone_reaper: { name: 'Hagbone Reaper', slot: 'weapon', fac: 'witch', kind: 'melee', pow: 11.8, leech: 0.02, tier: 3, icon: 'sickle' },
+  boar_spear: { name: 'Boar Spear', slot: 'weapon', fac: 'hunter', kind: 'melee', pow: 4.1, crit: 0.03, tier: 1, icon: 'sword' },
+  twinshot_crossbow: { name: 'Twinshot Crossbow', slot: 'weapon', fac: 'hunter', kind: 'ranged', pow: 6.5, swift: 0.04, tier: 2, icon: 'bow' },
+  saints_greatsword: { name: "Saint's Greatsword", slot: 'weapon', fac: 'hunter', kind: 'melee', pow: 11.8, crit: 0.04, tier: 3, icon: 'sword' },
   // Armor
   patched_robe: { name: 'Patched Robe', slot: 'armor', fac: 'witch', arm: 3, hp: 10, tier: 1, icon: 'robe' },
   hexweave_robe: { name: 'Hexweave Robe', slot: 'armor', fac: 'witch', arm: 6, hp: 26, tier: 2, icon: 'robe' },
@@ -46,10 +53,24 @@ export const ITEMS = {
   oilskin_coat: { name: 'Oilskin Coat', slot: 'armor', fac: 'hunter', arm: 3.4, hp: 8, tier: 1, icon: 'coat' },
   brigandine: { name: 'Brigandine', slot: 'armor', fac: 'hunter', arm: 6.6, hp: 22, tier: 2, icon: 'coat' },
   moonsilver_mail: { name: 'Moonsilver Mail', slot: 'armor', fac: 'hunter', arm: 11, hp: 42, tier: 3, icon: 'coat' },
+  mothwing_shawl: { name: 'Mothwing Shawl', slot: 'armor', fac: 'witch', arm: 2.4, hp: 8, swift: 0.06, tier: 1, icon: 'robe' },
+  briar_cloak: { name: 'Briar Cloak', slot: 'armor', fac: 'witch', arm: 5.4, hp: 20, thorns: 0.12, tier: 2, icon: 'robe' },
+  rangers_leathers: { name: "Ranger's Leathers", slot: 'armor', fac: 'hunter', arm: 2.8, hp: 6, swift: 0.06, tier: 1, icon: 'coat' },
+  studded_jerkin: { name: 'Studded Jerkin', slot: 'armor', fac: 'hunter', arm: 6, hp: 18, thorns: 0.12, tier: 2, icon: 'coat' },
   // Trinkets (shared)
   hag_stone: { name: 'Hag Stone', slot: 'trinket', crit: 0.04, hp: 0, tier: 1, icon: 'ring' },
   wolf_fang: { name: 'Wolf Fang Cord', slot: 'trinket', crit: 0.01, hp: 18, tier: 1, icon: 'fang' },
   moon_locket: { name: 'Moon Locket', slot: 'trinket', crit: 0.05, hp: 30, tier: 3, icon: 'ring' },
+  rowan_charm: { name: 'Rowan Charm', slot: 'trinket', hp: 12, thorns: 0.08, tier: 1, icon: 'star' },
+  hare_foot: { name: "Hare's Foot", slot: 'trinket', crit: 0.02, swift: 0.05, tier: 1, icon: 'fang' },
+  witch_bottle: { name: 'Witch Bottle', slot: 'trinket', hp: 20, leech: 0.03, tier: 2, icon: 'flask' },
+  saints_finger: { name: "Saint's Finger", slot: 'trinket', crit: 0.03, hp: 26, leech: 0.03, tier: 3, icon: 'skull' },
+  // keepers' trophies: only ever taken off a keeper, never crafted or found lying about
+  matriarch_tooth: { name: "Matriarch's Tooth", slot: 'trinket', crit: 0.04, hp: 14, leech: 0.02, tier: 1, icon: 'fang', trophy: 'ash_matriarch' },
+  broodstone: { name: 'Broodstone', slot: 'trinket', hp: 32, thorns: 0.1, tier: 2, icon: 'eye', trophy: 'broodkeeper' },
+  hexed_fetish: { name: 'Hexed Fetish', slot: 'trinket', crit: 0.05, leech: 0.03, tier: 2, icon: 'curse', trophy: 'hexed_shaman' },
+  thorn_heart: { name: "Thorn Mother's Heart", slot: 'trinket', hp: 24, thorns: 0.14, tier: 2, icon: 'heart', trophy: 'thorn_mother' },
+  barrow_circlet: { name: 'Barrow Circlet', slot: 'trinket', crit: 0.05, hp: 34, swift: 0.04, tier: 3, icon: 'crown', trophy: 'barrow_king' },
 };
 
 /** Display name: heirlooms carry their own. @param {{k:string,hn?:string}} it */
@@ -65,8 +86,17 @@ export function gearStats(it) {
     arm: (d.arm || 0) * lv * m,
     hp: Math.round((d.hp || 0) * lv * m),
     crit: (d.crit || 0) * m,
+    leech: (d.leech || 0) * m,
+    thorns: (d.thorns || 0) * m,
+    swift: (d.swift || 0) * m,
   };
 }
+
+/** The trophy a keeper may leave behind, if it has one. */
+export const trophyOf = (keeper) => Object.keys(ITEMS).find((k) => ITEMS[k].trophy === keeper) || null;
+
+/** May this item turn up as ordinary loot or a prize? Trophies only come off their keeper. */
+export const lootable = (d) => !d.trophy;
 
 /** Gold you get for salvaging an item. */
 export const salvageValue = (it) => Math.round(4 + it.il * 3 * (QUALITY[it.q]?.mult ?? 1) * (ITEMS[it.k]?.tier ?? 1));
@@ -156,6 +186,12 @@ export const RECIPES = [
   { id: 'oilskin_coat', cat: 'gear', out: { item: 'oilskin_coat' }, cost: { hide: 4, gold: 15 } },
   { id: 'hag_stone', cat: 'gear', out: { item: 'hag_stone' }, cost: { stone: 6, herb: 2, gold: 25 } },
   { id: 'wolf_fang', cat: 'gear', out: { item: 'wolf_fang' }, cost: { hide: 4, gold: 25 } },
+  { id: 'rowan_rod', cat: 'gear', out: { item: 'rowan_rod' }, cost: { timber: 6, herb: 1, gold: 18 } },
+  { id: 'boar_spear', cat: 'gear', out: { item: 'boar_spear' }, cost: { timber: 4, ore: 1, hide: 1, gold: 18 } },
+  { id: 'mothwing_shawl', cat: 'gear', out: { item: 'mothwing_shawl' }, cost: { herb: 5, gel: 1, gold: 18 } },
+  { id: 'rangers_leathers', cat: 'gear', out: { item: 'rangers_leathers' }, cost: { hide: 5, timber: 1, gold: 18 } },
+  { id: 'rowan_charm', cat: 'gear', out: { item: 'rowan_charm' }, cost: { timber: 4, herb: 3, gold: 25 } },
+  { id: 'hare_foot', cat: 'gear', out: { item: 'hare_foot' }, cost: { hide: 3, herb: 2, gold: 25 } },
   // tier 2
   { id: 'blackthorn_staff', cat: 'gear', out: { item: 'blackthorn_staff' }, cost: { timber: 8, ore: 5, gel: 3, gold: 90 } },
   { id: 'hexed_sickle', cat: 'gear', out: { item: 'hexed_sickle' }, cost: { ore: 7, gel: 4, gold: 90 } },
@@ -163,12 +199,20 @@ export const RECIPES = [
   { id: 'wolfsbane_blade', cat: 'gear', out: { item: 'wolfsbane_blade' }, cost: { ore: 8, herb: 4, gold: 90 } },
   { id: 'hexweave_robe', cat: 'gear', out: { item: 'hexweave_robe' }, cost: { herb: 8, gel: 4, hide: 3, gold: 90 } },
   { id: 'brigandine', cat: 'gear', out: { item: 'brigandine' }, cost: { hide: 6, ore: 6, gold: 90 } },
+  { id: 'crowfeather_staff', cat: 'gear', out: { item: 'crowfeather_staff' }, cost: { timber: 7, dust: 2, hide: 2, gold: 95 } },
+  { id: 'twinshot_crossbow', cat: 'gear', out: { item: 'twinshot_crossbow' }, cost: { timber: 9, ore: 5, gold: 95 } },
+  { id: 'briar_cloak', cat: 'gear', out: { item: 'briar_cloak' }, cost: { herb: 6, timber: 4, hide: 3, gold: 95 } },
+  { id: 'studded_jerkin', cat: 'gear', out: { item: 'studded_jerkin' }, cost: { hide: 7, ore: 4, stone: 2, gold: 95 } },
+  { id: 'witch_bottle', cat: 'gear', out: { item: 'witch_bottle' }, cost: { stone: 4, herb: 5, dust: 2, gold: 80 } },
   // tier 3
   { id: 'moonshard_scepter', cat: 'gear', out: { item: 'moonshard_scepter' }, cost: { moonshard: 6, dust: 4, timber: 6, gold: 300 } },
   { id: 'moonsilver_repeater', cat: 'gear', out: { item: 'moonsilver_repeater' }, cost: { moonshard: 6, ore: 8, dust: 3, gold: 300 } },
   { id: 'starlit_vestments', cat: 'gear', out: { item: 'starlit_vestments' }, cost: { moonshard: 5, dust: 5, herb: 8, gold: 300 } },
   { id: 'moonsilver_mail', cat: 'gear', out: { item: 'moonsilver_mail' }, cost: { moonshard: 5, ore: 10, hide: 4, gold: 300 } },
   { id: 'moon_locket', cat: 'gear', out: { item: 'moon_locket' }, cost: { moonshard: 4, dust: 2, gold: 220 } },
+  { id: 'hagbone_reaper', cat: 'gear', out: { item: 'hagbone_reaper' }, cost: { moonshard: 5, dust: 6, timber: 4, gold: 300 } },
+  { id: 'saints_greatsword', cat: 'gear', out: { item: 'saints_greatsword' }, cost: { moonshard: 5, ore: 10, gold: 300 } },
+  { id: 'saints_finger', cat: 'gear', out: { item: 'saints_finger' }, cost: { moonshard: 3, dust: 5, gold: 220 } },
   // decor
   ...Object.entries(DECOR)
     .filter(([, d]) => d.cost)

@@ -384,7 +384,8 @@ class App {
         if (ev.item) this.tut.note('loot');
         const q = QUALITY[ev.item.q];
         const up = this.upgradeHint(ev.item);
-        if (ev.item.q >= 2) this.hud.splash({ title: `${q.name} ${itemName(ev.item)}`, sub: 'Found', icon: ITEMS[ev.item.k]?.icon, color: q.color, lines: [`Item level ${ev.item.il}${up ? ' · ' + up : ''}`] });
+        if (ev.trophy) this.hud.splash({ title: itemName(ev.item), sub: 'A keeper\'s trophy', icon: ITEMS[ev.item.k]?.icon, color: '#ffb46a', big: true, lines: ['Only ever taken off its keeper', `Item level ${ev.item.il}${up ? ' · ' + up : ''}`] });
+        else if (ev.item.q >= 2) this.hud.splash({ title: `${q.name} ${itemName(ev.item)}`, sub: 'Found', icon: ITEMS[ev.item.k]?.icon, color: q.color, lines: [`Item level ${ev.item.il}${up ? ' · ' + up : ''}`] });
         else hud.toast(`Found ${q.name} ${itemName(ev.item)} · item level ${ev.item.il}${up ? ' · ' + up : ''}`, up ? 'good' : 'info', ITEMS[ev.item.k]?.icon);
         break;
       }
@@ -403,11 +404,12 @@ class App {
       case 'discover': sfx('loot'); this.tut.note('discover'); break;
       case 'delve': {
         sfx('raid'); this.pred = null; this.face = null;
-        hud.splash({ title: ev.name, sub: 'You go below', icon: 'skull', color: ev.kind === 'glade' ? '#8fffc0' : '#c9a6ff', big: true, lines: [`Level ${ev.lvl} · it collapses in ${Math.ceil(ev.left / 60)} min`, 'Find the keeper. The portal takes you home.'] });
+        hud.splash({ title: ev.name, sub: 'You go below', icon: 'skull', color: ev.kind === 'glade' ? '#8fffc0' : '#c9a6ff', big: true, lines: [`Level ${ev.lvl} · it collapses in ${Math.ceil(ev.left / 60)} min`, ev.say ? `<em>${esc(ev.say)}</em>` : 'Find the keeper. The portal takes you home.'] });
         break;
       }
       case 'lair': hud.toast(ev.keeper ? `${ev.keeper} rises!` : `Wave ${ev.wave} of ${ev.of}`, 'warn'); sc.onEvent({ e: 'fx', k: 'rouse', x: ev.x, z: ev.z, r: 4 }); sfx('raid'); break;
       case 'toast': hud.toast(ev.msg, ev.kind); break;
+      case 'say': if (ev.id != null) hud.speak(ev.id, ev.text, !!ev.big); else hud.say(ev.who, ev.text); break;
       case 'chat': this.chat.onChat(ev); break;
       case 'affinity': sfx('level'); hud.toast('You may choose a calling: tap the gold button', 'good', 'star'); break;
       case 'feed': hud.feed(ev.msg, ev.kind); if (ev.kind === 'witch' || ev.kind === 'hunter') sfx('shrine'); if (ev.kind === 'delve') this.chat.system(ev.msg); break;
@@ -482,7 +484,8 @@ class App {
     if (ev.kind === 'gear') {
       const it = ev.item, d = ITEMS[it.k], q = QUALITY[it.q];
       const s = gearStats(it);
-      const stat = s.pow ? `${s.pow.toFixed(1)} power` : s.arm ? `${s.arm.toFixed(1)} armor${s.hp ? `, ${s.hp} health` : ''}` : `${Math.round(s.crit * 100)}% crit${s.hp ? `, ${s.hp} health` : ''}`;
+      const extra = s.leech ? ', lifedrink' : s.thorns ? ', thorns' : s.swift ? ', fleet' : '';
+      const stat = (s.pow ? `${s.pow.toFixed(1)} power` : s.arm ? `${s.arm.toFixed(1)} armor${s.hp ? `, ${s.hp} health` : ''}` : s.crit ? `${Math.round(s.crit * 100)}% crit${s.hp ? `, ${s.hp} health` : ''}` : `${s.hp} health`) + extra;
       const up = this.upgradeHint(it);
       hud.splash({ title: `${q.name} ${d.name}`, sub: 'Crafted', icon: d.icon, color: q.color, lines: [`Item level ${it.il} · ${stat}`, up ? `<em class="up">${esc(up)}</em>` : 'Waiting in your stash'] });
     } else if (ev.kind === 'brew') {

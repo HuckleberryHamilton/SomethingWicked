@@ -7,6 +7,7 @@
 //   TRUST_PROXY=1   (believe X-Forwarded-For; only behind your own proxy)
 //   STATIC=dist   (serve the built bundle instead of the source tree)
 //   STOP_FILE=path   (creating this file makes the server save and exit; used on Windows)
+//   REVENANTS=1   (slain heirs may rise as named revenants; off unless set)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,6 +36,7 @@ const cfg = {
   },
   origins: env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : null,
   trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
+  revenants: env.REVENANTS === '1' || env.REVENANTS === 'true',
   static: env.STATIC === 'dist' || process.argv.includes('--dist') ? 'dist' : 'src',
 };
 
@@ -88,7 +90,7 @@ if (saveProblem) {
   store.close();
   process.exit(3);
 }
-const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers });
+const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers, revenants: cfg.revenants });
 
 const server = http.createServer((req, res) => {
   const url = req.url || '/';
@@ -128,7 +130,7 @@ const server = http.createServer((req, res) => {
 attachWs(server, '/ws', (conn) => shard.onConn(conn), { origins: cfg.origins, trustProxy: cfg.trustProxy });
 
 server.listen(cfg.port, cfg.host, () => {
-  log('info', 'listening', { url: `http://localhost:${cfg.port}`, store: store.kind, bots: cfg.bots, static: cfg.static, seasonMinutes: cfg.season.length / 60 });
+  log('info', 'listening', { url: `http://localhost:${cfg.port}`, store: store.kind, bots: cfg.bots, revenants: cfg.revenants, static: cfg.static, seasonMinutes: cfg.season.length / 60 });
   shard.start();
 });
 

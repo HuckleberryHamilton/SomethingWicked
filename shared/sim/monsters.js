@@ -9,6 +9,8 @@ import * as eco from './economy.js';
 import * as lairs from './lairs.js';
 import * as quests from './quests.js';
 import * as delves from './delves.js';
+import * as revenants from './revenants.js';
+import * as talk from './talk.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -176,7 +178,7 @@ export function think(sim, m) {
       const dd = dist(m, e);
       if (dd <= aggroRadius(d, m, e) && dd < bd) { bd = dd; best = e; }
     }
-    if (best) { m.target = best.id; tgt = best; }
+    if (best) { m.target = best.id; tgt = best; talk.onSpot(sim, m, best); }
   }
 
   if (!tgt) {
@@ -241,8 +243,8 @@ export function think(sim, m) {
     sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
     // ghouls mend on every bite they land
     const done = damage(sim, m, tgt, m.dmg, { melee: true, drain: d.drain });
-    // thornlings snag your legs
-    if (d.root && done > 0 && !tgt.dead && sim.rng.chance(0.3)) tgt.rootT = Math.max(tgt.rootT || 0, d.root);
+    // thornlings snag your legs; greenteeth and gloomweavers hold on harder
+    if (d.root && done > 0 && !tgt.dead && sim.rng.chance(d.rootChance ?? 0.3)) tgt.rootT = Math.max(tgt.rootT || 0, d.root);
   }
 }
 
@@ -354,7 +356,7 @@ export function onDeath(sim, m, killer) {
   // a player's creature falling earns nobody anything (an illusion shatters)
   if (d.pet) { if (d.decoy) shatter(sim, m); sim.emit({ e: 'fx', k: 'fade', id: m.id, x: m.x, z: m.z }); return; }
   sim.emit({ e: 'fx', k: 'mdeath', id: m.id, x: m.x, z: m.z, type: m.type });
-  if (!m.summoned && m.lairId == null && m.inst == null) sim.respawns.push({ at: sim.time + (m.boss ? BOSS_RESPAWN : MONSTER_RESPAWN * sim.rng.range(0.8, 1.3)), sp: m.spawn });
+  if (!m.summoned && !m.spawn?.once && m.lairId == null && m.inst == null) sim.respawns.push({ at: sim.time + (m.boss ? BOSS_RESPAWN : MONSTER_RESPAWN * sim.rng.range(0.8, 1.3)), sp: m.spawn });
   // adds die with whoever called them
   if (m.boss || m.elite) for (const x of [...sim.monsters]) if (x.summoner === m.id) despawn(sim, x);
 
@@ -367,6 +369,7 @@ export function onDeath(sim, m, killer) {
   }
   if (m.lairId != null) lairs.onMobDeath(sim, m);
   if (m.inst != null) delves.onMobDeath(sim, m);
+  if (m.rname) revenants.onDeath(sim, m, p);
   if (!p) return;
 
   const xpBase = 10 * d.xp * m.level * (m.summoned ? 0.5 : 1);

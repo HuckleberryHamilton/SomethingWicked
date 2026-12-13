@@ -134,6 +134,7 @@ function reward(sim, p, L) {
   for (const k of pool) { const n = sim.rng.int(1, 3) + Math.floor(lvl / 6); res[k] = n; p.bag.res[k] = (p.bag.res[k] || 0) + n; }
   if (sim.rng.chance(lvl >= 11 ? 0.25 : 0.1)) p.bag.res.moonshard = (p.bag.res.moonshard || 0) + 1;
   const it = eco.rewardGear(sim, p, lvl, sim.rng.chance(0.22) ? 2 : 1);
+  eco.keeperTrophy(sim, p, LAIR_KINDS[L.kind]?.keeper, lvl, 0.08);
   sim.grantXp(p, xpToNext(Math.min(p.level, 24)) * 0.3);
   p.ledger.lairs = (p.ledger.lairs || 0) + 1;
   const names = (p.ledger.lairNames ||= []);

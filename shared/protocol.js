@@ -86,6 +86,11 @@ export function buildSnapshot(sim, p, session, events) {
       }
     } else if (e.t === 'm') {
       ents.push([e.id, 'm', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.type, e.ally ? e.ally.faction : '']);
+      // a revenant carries the name of the heir it was (older clients just ignore it)
+      if (e.rname && !session.known.has(e.id)) {
+        session.known.add(e.id);
+        meta[e.id] = { n: e.rname, h: e.rhouse };
+      }
     } else if (e.t === 'proj') {
       ents.push([e.id, 'j', r2(e.x), r2(e.z), 0, 0, 0, 0, e.kind]);
     } else if (e.t === 'trap') {

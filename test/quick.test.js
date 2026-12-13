@@ -48,6 +48,9 @@ test('auto-gather walks to nodes and keeps working while idle; off, it stays put
   const node = sim.nodes.filter((n) => n.z < -200 && n.z > -500)[7];
   const held = () => Object.values(p.bag.res).reduce((a, n) => a + n, 0);
   const stand = () => { p.x = node.x + 5; p.z = node.z; p.hp = p.maxHp = 1e9; };
+  // this is about gathering, not fighting: clear the wood of anything that
+  // would interrupt it (spriggans live among the timber since v0.4)
+  for (const m of [...sim.monsters]) if (Math.hypot(m.x - node.x, m.z - node.z) < 40) sim.despawnMonster(m);
   const run = (s) => { for (let i = 0; i < s * 20; i++) sim.step(); };
   stand();
   const x = p.x;

@@ -97,6 +97,11 @@ svg { width: 22px; height: 22px; display: block; }
 #toasts div svg { width: 18px; height: 18px; flex: none; color: var(--acc); }
 #toasts .good { border-color: rgba(134, 214, 143, .55); } #toasts .good svg { color: var(--good); }
 #toasts .warn { border-color: rgba(255, 179, 92, .6); color: #ffe0b8; } #toasts .warn svg { color: var(--warn); }
+#toasts div.say { flex-direction: column; align-items: flex-start; gap: 1px; border-color: rgba(214, 180, 120, .55); animation: toastin .25s cubic-bezier(.2,1.4,.4,1), fadeout 6.5s forwards; }
+#toasts div.say b { font: 700 12px/1.1 var(--display); color: #f0cf8a; letter-spacing: .02em; }
+#toasts div.say.narr { font-style: italic; color: #d9d2ea; border-color: rgba(170, 150, 210, .45); }
+.lbl.say span { max-width: 200px; white-space: normal; text-align: center; font: italic 600 12px/1.25 var(--ui); color: #fff4dc; background: rgba(24, 18, 30, .78); border: 1px solid rgba(240, 210, 150, .35); border-radius: 10px; padding: 3px 8px; text-shadow: 0 1px 2px #000; }
+.lbl.say.big span { font: 700 13px/1.25 var(--display); color: #ffd9a0; border-color: rgba(255, 170, 90, .55); max-width: 240px; }
 @keyframes toastin { from { transform: translateY(8px) scale(.92); opacity: 0; } }
 
 /* splash: a little celebration card for crafting, levels, chests, errands */
@@ -470,6 +475,7 @@ body.hunter { --ap: #ffb052; --ap2: #b85f12; } body.witch { --ap: #9c7bff; --ap2
 /* toasts sit on the left, out of the middle of the fight */
 #toasts { left: calc(var(--sal) + 8px); transform: none; bottom: calc(var(--tabh) + var(--sab) + 262px); width: var(--rail); align-items: flex-start; }
 #toasts div { animation: railin .25s cubic-bezier(.2,1.4,.4,1), fadeout 3.6s forwards; font-size: 13.5px; }
+#toasts div.say { animation: railin .25s cubic-bezier(.2,1.4,.4,1), fadeout 6.5s forwards; }
 /* the kill feed on the right, under the season */
 #feed { left: auto; right: calc(var(--sar) + 8px); transform: none; top: calc(var(--sat) + 330px); width: min(58vw, 260px); align-items: flex-end; }
 #feed div { text-align: right; font-size: 12px; }
@@ -1092,3 +1098,6 @@ body.mapleft #locb { order: -1; }
 .bk.now i { background: #3e6a80; color: #fff; }
 .bk.next { border-style: dashed; border-color: rgba(159, 224, 255, .5); }
 .bk.big svg { color: var(--xp); }
+
+/* a revenant heir: the name of who they were, in a cold grave-light */
+.lbl.risen b { color: #b9e6ff; text-shadow: 0 0 6px rgba(120, 200, 255, .7), 0 1px 2px #000; }

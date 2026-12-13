@@ -26,7 +26,7 @@ export const DELVE_KINDS = {
   cave: {
     name: 'Cave', names: ['Dripping', 'Gloomwater', 'Hollow Tooth', 'Batwing', 'Echoing', 'Mossmouth', 'Gnawbone'],
     bands: ['haven', 'frontier', 'hinterland'],
-    mobs: [['ashwolf', 3], ['gorb', 2], ['gorblet', 2], ['thornling', 1]], keeper: 'ash_matriarch', guards: 'ashwolf',
+    mobs: [['ashwolf', 3], ['gorb', 2], ['gorblet', 2], ['thornling', 1], ['gloomweaver', 3]], keeper: 'ash_matriarch', guards: 'ashwolf',
     chest: { hide: [3, 6], ore: [2, 4], stone: [2, 4] },
     look: { floor: '#4e463e', floor2: '#5d5348', wall: '#3a3430', wall2: '#504840', light: [1, 0.68, 0.38], fog: '#0c0a0a', wallH: 1.8 },
     round: true,
@@ -41,7 +41,7 @@ export const DELVE_KINDS = {
   glade: {
     name: 'Hidden Glade', names: ['Moonlit', 'Fey', 'Thornmother’s', 'Whispering', 'Dewdrop', 'Starlit', 'Bramble'],
     bands: ['haven', 'frontier', 'hinterland'],
-    mobs: [['thornling', 3], ['ashwolf', 2], ['bog_wisp', 1]], keeper: 'thorn_mother', guards: 'thornling',
+    mobs: [['thornling', 3], ['ashwolf', 2], ['bog_wisp', 1], ['spriggan', 2]], keeper: 'thorn_mother', guards: 'thornling',
     chest: { herb: [4, 8], timber: [3, 5], moonshard: [0, 2] },
     look: { floor: '#3f6a3a', floor2: '#4f7d45', wall: '#2c4a2c', wall2: '#3a5a34', light: [0.6, 1, 0.75], fog: '#0a140e', wallH: 1.4 },
     round: true,
@@ -49,7 +49,7 @@ export const DELVE_KINDS = {
   mine: {
     name: 'Old Mine', names: ['Rusty', 'Collapsed', 'Deepvein', 'Gorbdug', 'Blackdamp', 'Saint Agnes’'],
     bands: ['frontier', 'contested'],
-    mobs: [['gorb', 3], ['gorb_shaman', 2], ['gorb_brute', 1], ['gorblet', 2]], keeper: 'broodkeeper', guards: 'gorb',
+    mobs: [['gorb', 3], ['gorb_shaman', 2], ['gorb_brute', 1], ['gorblet', 2], ['knocker', 3]], keeper: 'broodkeeper', guards: 'gorb',
     chest: { ore: [4, 8], stone: [3, 6], moonshard: [0, 2] },
     look: { floor: '#5a4a3a', floor2: '#6b5844', wall: '#43382e', wall2: '#5a4b3c', light: [1, 0.8, 0.45], fog: '#0b0907', wallH: 1.8 },
   },
@@ -180,3 +180,57 @@ export const delveName = (kind, n) => `${DELVE_KINDS[kind].names[n % DELVE_KINDS
 
 /** Is a world x inside the delve band (east of the valley)? */
 export const inDelveSpace = (x) => x > DELVE_ORIGIN_X - 100;
+
+/** How far you can see down a passage below ground, in metres. */
+export const SIGHT = 10;
+
+/**
+ * Fog of war below ground: mark what you can see from local point (lx, lz).
+ * You see floor tiles within `r` metres that nothing blocks, the walls that
+ * edge them, and the whole of any room you are standing in. `seen` is one
+ * byte per tile and only ever gains marks: once explored, always explored.
+ * @param {{N:number, tiles:Uint8Array, rooms:{x:number,z:number,w:number,h:number}[]}} layout
+ * @param {Uint8Array} seen @param {number} lx @param {number} lz
+ * @returns {number} how many tiles were newly seen
+ */
+export function reveal(layout, seen, lx, lz, r = SIGHT) {
+  const N = layout.N, T = layout.tiles;
+  const ox = lx / DTILE, oz = lz / DTILE;
+  const tx = Math.floor(ox), tz = Math.floor(oz);
+  if (tx < 0 || tz < 0 || tx >= N || tz >= N) return 0;
+  let added = 0;
+  const mark = (x, z) => {
+    if (x < 0 || z < 0 || x >= N || z >= N) return;
+    const i = z * N + x;
+    if (!seen[i]) { seen[i] = 1; added++; }
+  };
+  // a floor tile seen shows the rock around it too
+  const markFloor = (x, z) => { for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) mark(x + dx, z + dz); };
+  // standing in a room: the whole room, rim and all
+  for (const rm of layout.rooms) {
+    if (tx >= rm.x && tx < rm.x + rm.w && tz >= rm.z && tz < rm.z + rm.h) {
+      for (let z = rm.z - 1; z <= rm.z + rm.h; z++) for (let x = rm.x - 1; x <= rm.x + rm.w; x++) mark(x, z);
+    }
+  }
+  markFloor(tx, tz);
+  // down passages: a ray to every tile in reach, stopped by rock
+  const R = Math.ceil(r / DTILE);
+  for (let z = tz - R; z <= tz + R; z++) {
+    for (let x = tx - R; x <= tx + R; x++) {
+      if (x < 0 || z < 0 || x >= N || z >= N) continue;
+      const cx = x + 0.5, cz = z + 0.5;
+      const d = Math.hypot(cx - ox, cz - oz);
+      if (d * DTILE > r) continue;
+      const steps = Math.ceil(d * 3);
+      let clear = true;
+      for (let s = 1; s < steps; s++) {
+        const k = s / steps;
+        const sx = Math.floor(ox + (cx - ox) * k), sz = Math.floor(oz + (cz - oz) * k);
+        if ((sx !== x || sz !== z) && T[sz * N + sx] !== 1) { clear = false; break; }
+      }
+      if (!clear) continue;
+      if (T[z * N + x] === 1) markFloor(x, z); else mark(x, z);
+    }
+  }
+  return added;
+}

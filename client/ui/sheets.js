@@ -46,12 +46,15 @@ function matsHtml(cost, have) {
 
 /** Stat rows for the compare panel: [label, this, equipped, higher is better]. */
 function statRows(it, cur) {
-  const a = gearStats(it), b = cur ? gearStats(cur) : { pow: 0, arm: 0, hp: 0, crit: 0 };
+  const a = gearStats(it), b = cur ? gearStats(cur) : { pow: 0, arm: 0, hp: 0, crit: 0, leech: 0, thorns: 0, swift: 0 };
   const rows = [];
   if (a.pow || b.pow) rows.push(['Power', a.pow, b.pow, 1]);
   if (a.arm || b.arm) rows.push(['Armor', a.arm, b.arm, 1]);
   if (a.hp || b.hp) rows.push(['Health', a.hp, b.hp, 0]);
   if (a.crit || b.crit) rows.push(['Crit', a.crit * 100, b.crit * 100, 0, '%']);
+  if (a.leech || b.leech) rows.push(['Lifedrink', a.leech * 100, b.leech * 100, 1, '%']);
+  if (a.thorns || b.thorns) rows.push(['Thorns', a.thorns * 100, b.thorns * 100, 0, '%']);
+  if (a.swift || b.swift) rows.push(['Fleetness', a.swift * 100, b.swift * 100, 0, '%']);
   rows.push(['Item level', it.il, cur ? cur.il : 0, 0]);
   return rows;
 }
@@ -65,6 +68,10 @@ function itemLine(it) {
   if (s.arm) parts.push(`+${s.arm.toFixed(1)} armor`);
   if (s.hp) parts.push(`+${s.hp} health`);
   if (s.crit) parts.push(`+${Math.round(s.crit * 100)}% crit`);
+  if (s.leech) parts.push(`${(s.leech * 100).toFixed(1)}% lifedrink`);
+  if (s.thorns) parts.push(`${Math.round(s.thorns * 100)}% thorns`);
+  if (s.swift) parts.push(`+${Math.round(s.swift * 100)}% speed`);
+  if (d.trophy) parts.push('trophy');
   if (d.kind) parts.push(d.kind === 'melee' ? 'melee' : 'ranged');
   return parts.join(' · ');
 }

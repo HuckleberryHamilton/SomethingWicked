@@ -12,6 +12,8 @@ import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { upgradeHouse, upgradeHeir, sortBoons } from '../save.js';
 import { xpToNext, MOVE_SPEED, cleanLoadout, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor, boonsFor } from '../data/progression.js';
+import * as talk from './talk.js';
+import * as revenants from './revenants.js';
 import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors, markKill } from './lineage.js';
 import * as combat from './combat.js';
 import * as mon from './monsters.js';
@@ -78,7 +80,7 @@ const realItems = (list) => (Array.isArray(list) ? list.filter(isItem) : []);
 
 export class Sim {
   /**
-   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number}} opts
+   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number, revenants?:boolean}} opts
    */
   constructor(opts = {}) {
     this.opts = { seed: 20261204, bots: 24, ...opts };
@@ -385,6 +387,7 @@ export class Sim {
     np.autoOn = p.autoOn;
     np.gatherOn = p.gatherOn;
     if (p.human) this.emit({ e: 'newheir', to: p.id, id: np.id, name: np.name });
+    talk.onNewHeir(this, p, np);
     return np;
   }
 
@@ -659,6 +662,7 @@ export class Sim {
     eco.tickCaches(this);
     eco.tickNodes(this);
     mon.tickRespawns(this);
+    revenants.tick(this);
     obj.tick(this);
   }
 
@@ -876,7 +880,8 @@ export class Sim {
       this.emit({ e: 'zone', to: p.id, zone: p.zone, ruling });
       void z;
     }
-    if (to === 0) { eco.bank(this, p); quests.refreshOffers(this, p); }
+    if (to === 0) { eco.bank(this, p); quests.refreshOffers(this, p); talk.onComeHome(this, p); }
+    else if (from === 0) talk.onLeaveHome(this, p);
     void from;
   }
 
@@ -971,7 +976,7 @@ export class Sim {
     const killerInfo = killerP
       ? { kind: 'player', name: killerP.name, level: killerP.level, house: killerP.house.name, houseId: killerP.houseId }
       : killer?.t === 'm'
-        ? { kind: 'monster', name: MONSTERS[killer.type].name, level: killer.level, type: killer.type }
+        ? { kind: 'monster', name: killer.rname || MONSTERS[killer.type].name, level: killer.level, type: killer.type }
         : killer?.t === 'b'
           ? { kind: 'ward', name: killer.name, level: killer.level }
           : null;
@@ -1056,6 +1061,7 @@ export class Sim {
     const by = killerP ? `was slain by ${killerP.name} (lvl ${killerP.level})` : killerInfo ? `fell to ${killerInfo.kind === 'ward' ? 'the ' + killerInfo.name : killerInfo.name.startsWith('The ') ? killerInfo.name : 'a ' + killerInfo.name}` : 'was lost to the valley';
     this.feedLine(`${victim.name} (lvl ${victim.level}) ${by}`, killerP ? 'pvp' : 'death');
     this.emit({ e: 'fx', k: 'death', id: victim.id, x: victim.x, z: victim.z });
+    revenants.onSlain(this, victim);
     this.emit({ e: 'epitaph', to: victim.id, record: L, next: heirName(house.given, house.gen) });
   }
 

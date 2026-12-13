@@ -351,6 +351,77 @@ export function monster(type) {
       g.box(0, 2.0, -0.72, 0.35, 1.1, 0.25, st2, 0.1);
       break;
     }
+    case 'greenteeth': {
+      // a fen hag risen to the waist: weed hair over a long grey-green face, reaching arms
+      const skin = hex('#6f8f6a'), weed = hex('#3e5a2e'), dark = hex('#2b3a26');
+      g.cyl(0, 0, 0, 0.5, 0.34, 0.9, 8, weed, { top: false });
+      g.ball(0, 1.05, 0, 0.42, skin, { sy: 1.15, jitter: 0.12 });
+      g.ball(0, 1.6, 0.12, 0.28, skin, { sy: 1.2, detail: 1 });
+      for (let i = 0; i < 9; i++) { const a = -2.2 + i * 0.55; g.cyl(Math.sin(a) * 0.26, 1.85, Math.cos(a) * 0.2 - 0.05, 0.07, 0.02, 1.05, 3, i % 2 ? weed : dark, { tipX: Math.sin(a) * 0.22, tipZ: -0.18 }); }
+      g.box(-0.09, 1.66, 0.36, 0.07, 0.05, 0.03, C.glowcap); g.box(0.09, 1.66, 0.36, 0.07, 0.05, 0.03, C.glowcap);
+      for (const x of [-0.08, -0.03, 0.03, 0.08]) g.cyl(x, 1.43, 0.36, 0.025, 0, 0.1, 3, hex('#d9e8b0'));
+      g.box(-0.46, 1.15, 0.3, 0.1, 0.1, 0.7, skin, 0.25); g.box(0.46, 1.15, 0.3, 0.1, 0.1, 0.7, skin, -0.25);
+      for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) g.cyl(sd * (0.5 + i * 0.04), 1.12, 0.66, 0.025, 0, 0.18, 3, dark, { tipZ: 0.12 });
+      break;
+    }
+    case 'black_shuck': {
+      // the black dog: shaggy, shoulders high, one great head and two coals for eyes
+      const fur = hex('#1d1b20'), fur2 = hex('#2c2830');
+      g.box(0, 0.85, -0.1, 0.7, 0.62, 1.4, fur);
+      g.ball(0, 1.12, 0.3, 0.5, fur2, { sy: 0.9, jitter: 0.25 });
+      g.box(0, 1.1, 0.95, 0.52, 0.5, 0.52, fur);
+      g.box(0, 0.95, 1.3, 0.3, 0.24, 0.36, fur2);
+      g.box(-0.13, 1.18, 1.22, 0.1, 0.07, 0.03, C.fire); g.box(0.13, 1.18, 1.22, 0.1, 0.07, 0.03, C.fire);
+      g.cyl(-0.18, 1.32, 0.9, 0.1, 0, 0.26, 4, fur2); g.cyl(0.18, 1.32, 0.9, 0.1, 0, 0.26, 4, fur2);
+      for (let i = 0; i < 5; i++) g.cyl(0, 1.35 - i * 0.05, 0.5 - i * 0.22, 0.09, 0, 0.28, 3, fur2, { tipZ: -0.2 });
+      for (const [x, z] of [[-0.24, 0.45], [0.24, 0.45], [-0.24, -0.6], [0.24, -0.6]]) g.box(x, 0.28, z, 0.18, 0.58, 0.18, fur2);
+      g.cyl(0, 0.95, -0.78, 0.12, 0.04, 0.7, 5, fur, { tipZ: -0.45 });
+      break;
+    }
+    case 'spriggan': {
+      // a knee-high woodling: bark body, twig arms, an acorn-cap hat and a handful of acorns
+      const bark = shade(C.bark, 1.15), cap = hex('#8a5a30');
+      g.cyl(0, 0, 0, 0.26, 0.2, 0.6, 6, bark, { bottom: true });
+      g.ball(0, 0.82, 0, 0.26, shade(C.bark, 1.3), { detail: 1, jitter: 0.12 });
+      g.cyl(0, 0.94, 0, 0.32, 0.12, 0.2, 8, cap);
+      g.cyl(0, 1.12, 0, 0.04, 0, 0.12, 3, cap);
+      g.box(-0.08, 0.84, 0.22, 0.06, 0.05, 0.03, C.flowerY); g.box(0.08, 0.84, 0.22, 0.06, 0.05, 0.03, C.flowerY);
+      g.cyl(0, 0.72, 0.22, 0.04, 0, 0.12, 3, bark, { tipZ: 0.1 });
+      g.box(-0.3, 0.5, 0.06, 0.06, 0.4, 0.06, bark, 0.6); g.box(0.3, 0.5, 0.06, 0.06, 0.4, 0.06, bark, -0.6);
+      g.ball(0.4, 0.34, 0.12, 0.09, C.autumn, { detail: 0 });
+      g.ball(-0.12, 0.6, 0, 0.12, shade(C.leaf, 0.9), { detail: 0, jitter: 0.3 });
+      break;
+    }
+    case 'knocker': {
+      // a mine sprite: squat, long-nosed, beard of soot, pick on one shoulder and a lantern
+      const skin = hex('#8a7a66'), soot = hex('#2e2722'), cloth = hex('#5a4030');
+      g.cyl(0, 0, 0, 0.36, 0.3, 0.55, 7, cloth, { bottom: true });
+      g.ball(0, 0.78, 0, 0.32, skin, { detail: 1, jitter: 0.1 });
+      g.cyl(0, 0.75, 0.26, 0.07, 0.02, 0.22, 4, skin, { tipZ: 0.14 });
+      g.ball(0, 0.58, 0.18, 0.22, soot, { sy: 1.2, detail: 0, jitter: 0.2 });
+      g.box(-0.1, 0.86, 0.26, 0.06, 0.05, 0.03, C.fire); g.box(0.1, 0.86, 0.26, 0.06, 0.05, 0.03, C.fire);
+      g.cyl(0, 1.0, 0, 0.3, 0.05, 0.36, 6, hex('#6a3a2a'), { tipZ: -0.15 });
+      g.box(0.36, 0.7, 0, 0.06, 0.9, 0.06, C.wood, -0.5);
+      g.box(0.62, 1.12, 0, 0.5, 0.07, 0.07, C.ore, -0.5);
+      g.box(-0.34, 0.42, 0.14, 0.14, 0.18, 0.14, C.ore);
+      g.ball(-0.34, 0.42, 0.14, 0.08, C.fire, { detail: 0 });
+      break;
+    }
+    case 'gloomweaver': {
+      // a cave spider the size of a dog: round abdomen, eight bent legs, a cluster of pale eyes
+      const body = hex('#2f2a36'), band = hex('#6a5a7a');
+      g.ball(0, 0.62, -0.42, 0.5, body, { sy: 0.85, jitter: 0.08 });
+      g.box(0, 0.68, -0.42, 0.12, 0.08, 0.8, band);
+      g.ball(0, 0.52, 0.18, 0.3, body, { detail: 1 });
+      for (let i = 0; i < 6; i++) g.ball(-0.12 + (i % 3) * 0.12, 0.6 + Math.floor(i / 3) * 0.08, 0.44, 0.045, C.glowcap, { detail: 0 });
+      g.cyl(-0.08, 0.42, 0.44, 0.04, 0, 0.18, 3, C.bone, { tipZ: 0.06 }); g.cyl(0.08, 0.42, 0.44, 0.04, 0, 0.18, 3, C.bone, { tipZ: 0.06 });
+      for (const sd of [-1, 1]) for (let i = 0; i < 4; i++) {
+        const z = 0.32 - i * 0.2;
+        g.box(sd * 0.42, 0.72, z, 0.5, 0.06, 0.06, body, sd * (0.2 - i * 0.12));
+        g.box(sd * 0.72, 0.36, z + (i - 1.5) * 0.06, 0.06, 0.72, 0.06, body);
+      }
+      break;
+    }
     case 'gorb_mother':
       g.ball(0, 2.6, 0, 2.6, shade(C.gorb, 0.65), { sy: 0.9, jitter: 0.16, flatBottom: true });
       g.ball(0, 2.1, 1.3, 1.5, C.gorbBelly, { sy: 0.8, jitter: 0.1 });
@@ -1231,6 +1302,31 @@ export function simple(kind) {
  * torch sconces and the portal stones.
  * @param {any} layout from shared/delves.js genLayout @param {any} K delve kind
  */
+/**
+ * The dark over the parts of a delve nobody has seen yet: a flat-topped block
+ * over each unseen run of floor and wall, tall enough to hide what is under it.
+ */
+export function shroudMesh(layout, seen, K, ox, oz) {
+  const g = new Geo();
+  const N = layout.N, T = 2;
+  const H = K.look.wallH * 1.5 + 1.6;
+  const col = mix(hex(K.look.fog), [0, 0, 0], 0.35);
+  for (let z = 0; z < N; z++) {
+    let run = -1;
+    for (let x = 0; x <= N; x++) {
+      // every unseen tile, deep rock too, so the dark doesn't give away the plan
+      const dark = x < N && !seen[z * N + x];
+      if (dark && run < 0) run = x;
+      if (!dark && run >= 0) {
+        const w = (x - run) * T;
+        g.box(ox + run * T + w / 2, H / 2 - 0.2, oz + z * T + T / 2, w + 0.02, H, T + 0.02, col, 0, 0);
+        run = -1;
+      }
+    }
+  }
+  return g;
+}
+
 export function delveMesh(layout, kind, K, ox, oz) {
   const g = new Geo();
   g.seed = 17;

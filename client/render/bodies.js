@@ -26,6 +26,11 @@ export const BODIES = {
   carrion_crow: { top: 2.0, foot: 0.45, ring: 0.7, tall: 1.6 },
   ghoul: { top: 2.0, foot: 0.7, ring: 0.8, tall: 1.6 },
   cairn_troll: { top: 3.0, foot: 1.4, ring: 1.6, tall: 2.7 },
+  greenteeth: { top: 2.3, foot: 0.7, ring: 0.8, tall: 2.0 },
+  black_shuck: { top: 1.9, foot: 1.0, ring: 1.0, tall: 1.5 },
+  spriggan: { top: 1.5, foot: 0.45, ring: 0.7, tall: 1.15 },
+  knocker: { top: 1.6, foot: 0.55, ring: 0.7, tall: 1.2 },
+  gloomweaver: { top: 1.4, foot: 1.0, ring: 1.0, tall: 1.05 },
   gorb_mother: { top: 6.2, foot: 3, ring: 3.2, tall: 5.2 },
   // players (and the illusions that copy them)
   witch: { top: 2.25, foot: 0.5, ring: 0.8, tall: 1.9 },

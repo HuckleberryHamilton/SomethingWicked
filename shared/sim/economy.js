@@ -1,7 +1,7 @@
 // @ts-check
 // Items, loot, gathering, banking, crafting, home building, boons and perks.
 import { DT, BAG_SLOTS } from '../constants.js';
-import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, HOME_TIERS, decorRot, warmthBonus, salvageValue } from '../data/items.js';
+import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, HOME_TIERS, decorRot, warmthBonus, salvageValue, lootable, trophyOf } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { BOONS, PERKS, AFFINITIES, gatherTime, gatherBoon } from '../data/progression.js';
 import { PLOT_W, PLOT_D } from '../world.js';
@@ -30,7 +30,7 @@ const tierFor = (lvl) => (lvl <= TIER_CAP[1] ? 1 : lvl <= TIER_CAP[2] ? 2 : 3);
 
 function randomGear(sim, faction, level, qFloor = 0) {
   const tier = tierFor(level);
-  const pool = Object.entries(ITEMS).filter(([, d]) => (!d.fac || d.fac === faction) && d.tier <= tier && d.tier >= tier - 1);
+  const pool = Object.entries(ITEMS).filter(([, d]) => lootable(d) && (!d.fac || d.fac === faction) && d.tier <= tier && d.tier >= tier - 1);
   const [k] = sim.rng.pick(pool);
   return makeItem(sim, k, level, rollQuality(sim, qFloor));
 }
@@ -88,6 +88,18 @@ export function giveItem(sim, p, it) {
 export function rewardGear(sim, p, level, qFloor = 0) {
   const it = randomGear(sim, p.faction, Math.max(1, Math.min(25, level)), qFloor);
   if (addToBag(sim, p, it)) sim.emit({ e: 'loot', to: p.id, item: it });
+  return it;
+}
+
+/**
+ * Now and then a keeper leaves something of itself behind: its trophy, a
+ * trinket you can't craft or find anywhere else. Rare by design.
+ */
+export function keeperTrophy(sim, p, keeper, level, chance) {
+  const k = trophyOf(keeper);
+  if (!k || !sim.rng.chance(chance)) return null;
+  const it = makeItem(sim, k, Math.max(1, Math.min(25, level)), Math.max(1, rollQuality(sim, 1)));
+  if (addToBag(sim, p, it)) sim.emit({ e: 'loot', to: p.id, item: it, trophy: true });
   return it;
 }
 

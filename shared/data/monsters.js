@@ -22,6 +22,21 @@ export const MONSTERS = {
   ghoul: { name: 'Barrow Ghoul', family: 'undead', hp: 92, dmg: 10, speed: 4.2, range: 1.7, atk: 1.25, xp: 1.9, r: 0.6, aggro: 8.5, drain: 0.35, drops: { dust: [1, 2], ore: [0, 1] }, gold: [4, 10] },
   // a heap of standing stones that got up: slow, and its fist comes down hard
   cairn_troll: { name: 'Cairn Troll', family: 'beast', hp: 250, dmg: 18, speed: 2.6, range: 2.4, atk: 2.8, xp: 3.3, r: 1.15, aggro: 7, slam: { r: 3.0, wind: 1.0 }, drops: { stone: [2, 4], ore: [1, 2] }, gold: [7, 15] },
+  // v0.4 content pass: the rest of the country gets its own folk terrors
+  // Jenny Greenteeth of the fens: waits in the black water and takes your ankles
+  greenteeth: { name: 'Greenteeth', family: 'beast', hp: 84, dmg: 9, speed: 3.4, range: 1.7, atk: 1.45, xp: 1.6, r: 0.6, aggro: 6, root: 0.9, rootChance: 0.45, drops: { herb: [1, 2], gel: [0, 1] }, gold: [2, 7] },
+  // the black dog of the moors: one of it, eyes like coals, and it leaps
+  black_shuck: { name: 'Black Shuck', family: 'beast', hp: 120, dmg: 11, speed: 5.9, range: 1.8, atk: 1.15, xp: 2.1, r: 0.85, aggro: 9.5, slam: { r: 1.8, wind: 0.5 }, drops: { hide: [2, 3] }, gold: [4, 10] },
+  // spriggans of the woods: small, spiteful, and they throw things
+  spriggan: { name: 'Spriggan', family: 'beast', hp: 38, dmg: 6, speed: 3.6, range: 6, atk: 1.7, xp: 1.1, r: 0.4, aggro: 8, ranged: true, drops: { timber: [0, 1], herb: [0, 1] }, gold: [1, 4] },
+  // knockers of the old mines: you hear them in the rock before you see them
+  knocker: { name: 'Knocker', family: 'gorb', hp: 70, dmg: 9, speed: 3.8, range: 1.6, atk: 1.2, xp: 1.5, r: 0.5, aggro: 7.5, drops: { ore: [1, 2], stone: [0, 1] }, gold: [3, 8] },
+  // gloomweavers of the deep caves: web first, bite after
+  gloomweaver: { name: 'Gloomweaver', family: 'beast', hp: 66, dmg: 8, speed: 4.6, range: 1.6, atk: 1.25, xp: 1.4, r: 0.7, aggro: 8, root: 1.0, rootChance: 0.35, drops: { hide: [1, 2] }, gold: [2, 6] },
+  // risen heirs (behind the REVENANTS switch): a fallen heir walks the middle
+  // again under their own name, for anyone brave enough to lay them down
+  revenant_w: { name: 'Revenant', family: 'undead', hp: 150, dmg: 11, speed: 3.6, range: 5.5, atk: 1.6, xp: 4, r: 0.55, aggro: 9, ranged: true, drain: 0.3, elite: true, model: 'witch', scale: 1.15, drops: { dust: [2, 4] }, gold: [10, 24] },
+  revenant_h: { name: 'Revenant', family: 'undead', hp: 150, dmg: 11, speed: 3.6, range: 5.5, atk: 1.6, xp: 4, r: 0.55, aggro: 9, ranged: true, drain: 0.3, elite: true, model: 'hunter', scale: 1.15, drops: { dust: [2, 4] }, gold: [10, 24] },
   // creatures that fight for players (druid and tracker summons, siren illusions)
   spirit_wolf: { name: 'Spirit Wolf', family: 'beast', hp: 60, dmg: 6, speed: 6.6, range: 1.5, atk: 1.0, xp: 0, r: 0.55, aggro: 9, model: 'ashwolf', scale: 0.9, pet: true, drops: {}, gold: [0, 0] },
   bear: { name: 'Wild Bear', family: 'beast', hp: 220, dmg: 12, speed: 5.6, range: 2.0, atk: 1.5, xp: 0, r: 1.0, aggro: 9, model: 'bear', pet: true, drops: {}, gold: [0, 0] },

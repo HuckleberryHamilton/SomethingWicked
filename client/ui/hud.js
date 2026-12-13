@@ -76,7 +76,7 @@ const TOAST_ICON = { good: 'star', warn: 'skull', info: '' };
 /** Rough worth of a piece of gear, for "is this better?" hints. */
 export function gearScore(it) {
   const s = gearStats(it);
-  return s.pow * 3 + s.arm * 2.2 + s.hp * 0.25 + s.crit * 160;
+  return s.pow * 3 + s.arm * 2.2 + s.hp * 0.25 + s.crit * 160 + s.leech * 260 + s.thorns * 70 + s.swift * 120;
 }
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -119,6 +119,8 @@ export class Hud {
     this.lastHp = null;
     this.mm = /** @type {HTMLCanvasElement} */ ($('minimap').querySelector('canvas'));
     this.dmgPool = [];
+    /** @type {Map<number, {text:string, until:number, big:boolean}>} what creatures are saying, by entity id */
+    this.speech = new Map();
     /** @type {HTMLCanvasElement|null} the whole valley, painted once */
     this.valley = null;
     /** @type {any[]} active errands, for map markers */
@@ -402,7 +404,7 @@ export class Hud {
     if (!v || v.gone || snap.me.dead) { if (!el.hidden) el.hidden = true; return; }
     if (el.hidden) { el.hidden = false; this.placeTarget(); }
     const isP = v.kind === 'p';
-    const name = isP ? (this.meta[v.id]?.n || 'Someone') : (MONSTERS[v.extra]?.name || v.extra);
+    const name = isP ? (this.meta[v.id]?.n || 'Someone') : (this.meta[v.id]?.n || MONSTERS[v.extra]?.name || v.extra);
     this.txt('tgt-name', name);
     this.txt('tgt-lvl', 'lvl ' + v.level);
     this.width('tgt-fill', v.hp / 100);
@@ -536,7 +538,8 @@ export class Hud {
       const boss = v.extra === 'gorb_mother';
       const tgt = v.flags & F.TARGETED;
       const hurt = v.hp < 100;
-      if (!isP && !hurt && !tgt && !boss && !showNames) continue;
+      if (!isP && !hurt && !tgt && !boss && !showNames && !this.meta[v.id]?.n) continue;
+      if (sc.hiddenByFog(v.x, v.z)) continue;
       const B = bodyOf(v.kind, v.extra);
       const y = standY(sc.world, v.x, v.z, B.tall) + B.top;
       const p = sc.project(v.x, y, v.z);
@@ -563,8 +566,9 @@ export class Hud {
           cls += v.flags & F.MINE ? 'mine-pet' : 'ally-pet';
           text = esc(d?.name || v.extra);
         } else {
-          cls += boss ? 'mon boss' : scaleOf(v.extra) > 1 ? 'mon elite' : 'mon' + (gap >= 4 ? ' hi' : gap <= -6 ? ' lo' : '');
-          text = `${esc(d?.name || v.extra)}<em>${v.level}</em>`;
+          const risen = this.meta[v.id]?.n;
+          cls += risen ? 'mon elite risen' : boss ? 'mon boss' : scaleOf(v.extra) > 1 ? 'mon elite' : 'mon' + (gap >= 4 ? ' hi' : gap <= -6 ? ' lo' : '');
+          text = `${esc(risen || d?.name || v.extra)}<em>${v.level}</em>`;
         }
       }
       if (el.className !== cls) el.className = cls;
@@ -614,6 +618,28 @@ export class Hud {
       if (sm.textContent !== t) sm.textContent = t;
       el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`;
     }
+    // what creatures are saying: a speech line over their heads for a few seconds
+    for (const [id, sp] of this.speech) {
+      const v = sc.views.get(id);
+      if (now0 > sp.until || !v || v.gone || sc.hiddenByFog(v.x, v.z)) { if (now0 > sp.until || !v) this.speech.delete(id); continue; }
+      const B = bodyOf(v.kind, v.extra);
+      const p = sc.project(v.x, standY(sc.world, v.x, v.z, B.tall) + B.top + 0.9, v.z);
+      if (!p) continue;
+      const key = 's' + id;
+      seen.add(key);
+      let el = this.labels.get(key);
+      if (!el) {
+        el = document.createElement('div');
+        el.innerHTML = '<span></span>';
+        this.labelRoot.appendChild(el);
+        this.labels.set(key, el);
+      }
+      const cls = 'lbl say' + (sp.big ? ' big' : '');
+      if (el.className !== cls) el.className = cls;
+      const sEl = /** @type {HTMLElement} */ (el.firstChild);
+      if (sEl.textContent !== sp.text) sEl.textContent = sp.text;
+      el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -100%)`;
+    }
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
 
     const now = performance.now();
@@ -652,7 +678,7 @@ export class Hud {
       const L = D.layout, ox = D.info.ox, oz = D.info.oz;
       g.fillStyle = 'rgba(150,130,110,.85)';
       for (let tz = 0; tz < L.N; tz++) for (let tx = 0; tx < L.N; tx++) {
-        if (!L.tiles[tz * L.N + tx]) continue;
+        if (!L.tiles[tz * L.N + tx] || !D.seen[tz * L.N + tx]) continue;
         const x = ox + tx * 2 + 1, z = oz + tz * 2 + 1;
         if (Math.abs(x - me.x) > span || Math.abs(z - me.z) > span) continue;
         g.beginPath();
@@ -660,8 +686,8 @@ export class Hud {
         g.moveTo(c[0][0], c[0][1]); for (let i = 1; i < 4; i++) g.lineTo(c[i][0], c[i][1]); g.fill();
       }
       g.fillStyle = '#ffcf7a';
-      for (const t of D.torches) g.fillRect(toX(t.x, t.z) - u, toY(t.x, t.z) - u, 2 * u, 2 * u);
-      for (const p of D.portals) { if (p.hall && !D.info.cleared) continue; g.fillStyle = '#9fd0ff'; g.beginPath(); g.arc(toX(p.x, p.z), toY(p.x, p.z), 3.5 * u, 0, 7); g.fill(); }
+      for (const t of D.torches) if (!this.scene.hiddenByFog(t.x, t.z)) g.fillRect(toX(t.x, t.z) - u, toY(t.x, t.z) - u, 2 * u, 2 * u);
+      for (const p of D.portals) { if ((p.hall && !D.info.cleared) || this.scene.hiddenByFog(p.x, p.z)) continue; g.fillStyle = '#9fd0ff'; g.beginPath(); g.arc(toX(p.x, p.z), toY(p.x, p.z), 3.5 * u, 0, 7); g.fill(); }
     } else {
       g.setTransform(k * rx, -k * fx, -k * rz, k * fz, cx, cy);
       g.translate(-(me.x + VALLEY.maxX), -(VALLEY.half - me.z));
@@ -870,6 +896,26 @@ export class Hud {
     f.appendChild(d);
     while (f.children.length > 4) f.firstChild?.remove();
     setTimeout(() => d.remove(), 7000);
+  }
+
+  /** A creature says something: it floats over its head for a few seconds. */
+  speak(id, text, big = false) {
+    this.speech.set(id, { text, until: performance.now() + (big ? 6000 : 3800), big });
+  }
+
+  /**
+   * Someone at the hearth (or the valley itself) says something to you. Lasts
+   * longer than a toast, with the speaker's name in front.
+   * @param {string|null|undefined} who @param {string} text
+   */
+  say(who, text) {
+    const t = $('toasts');
+    const d = document.createElement('div');
+    d.className = 'say' + (who ? '' : ' narr');
+    d.innerHTML = (who ? `<b>${esc(who)}</b>` : '') + `<span>${esc(text)}</span>`;
+    t.appendChild(d);
+    while (t.children.length > 3) t.firstChild?.remove();
+    setTimeout(() => d.remove(), 6500);
   }
 
   toast(msg, kind = 'info', ic = '') {
