@@ -6,45 +6,83 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
+ * Save-format upgrades. MIGRATIONS[n] turns format n-1 saves into format n,
+ * given the open store (see eachHouse). Most content changes never need one:
+ * shared/save.js upgrades each House as it loads. Add one only with a
+ * SAVE_FORMAT bump, and a test that loads a real older save through it.
+ * @type {Record<number, (store: any) => void>}
+ */
+export const MIGRATIONS = {};
+
+/** Is there a migration for every step from `have` up to `want`? */
+const canMigrate = (have, want, migrations) => {
+  for (let n = have + 1; n <= want; n++) if (typeof migrations[n] !== 'function') return false;
+  return true;
+};
+
+/**
  * Can a server that writes format `want` use saves stamped `have`? Saves from
  * before the format was tracked (no stamp) are format 1; an empty store can
- * take any format.
+ * take any format; older saves are fine when migrations cover every step.
  * @param {number|null} have @param {boolean} empty @param {number} want
  * @returns {string|null} why not, or null when all is well
  */
-export function saveFormatProblem(have, empty, want) {
+export function saveFormatProblem(have, empty, want, migrations = MIGRATIONS) {
   const h = have ?? (empty ? want : 1);
   if (h === want) return null;
   if (h > want) return `these saves are format ${h}, from a newer version of the game than this one (format ${want})`;
+  if (canMigrate(h, want, migrations)) return null;
   return `these saves are format ${h} and this version needs format ${want}: run a full reset (LINUXSERV/reset-valley.sh, or "wicked reset" on Windows) or add a migration`;
 }
 
 /**
- * Check an open store before the server uses it, and stamp the format on
- * saves that do not carry one yet.
+ * Check an open store before the server uses it, upgrade older saves through
+ * MIGRATIONS (after copying them aside), and stamp the format on saves that
+ * do not carry one yet.
  * @returns {string|null} why the server must not start, or null
  */
-export function checkSaveFormat(store, want) {
+export function checkSaveFormat(store, want, migrations = MIGRATIONS) {
   const have = store.getMeta('saveFormat');
-  const problem = saveFormatProblem(have, store.isEmpty(), want);
-  if (!problem && have !== want) store.setMeta('saveFormat', want);
-  return problem;
+  const problem = saveFormatProblem(have, store.isEmpty(), want, migrations);
+  if (problem) return problem;
+  const h = have ?? (store.isEmpty() ? want : 1);
+  if (h < want) {
+    store.copyAside?.(`before-format-${want}`);
+    for (let n = h + 1; n <= want; n++) {
+      migrations[n](store);
+      store.setMeta('saveFormat', n);
+    }
+  }
+  if (store.getMeta('saveFormat') !== want) store.setMeta('saveFormat', want);
+  return null;
 }
 
+/**
+ * Open the saves in `dir`. Uses Node's built-in SQLite (valley.db); a folder
+ * whose saves are JSON files (from a Node without SQLite) stays on them.
+ * Never quietly starts an empty store beside saves it cannot open: that would
+ * look like a wiped valley, and new progress would land in the wrong place.
+ */
 export async function openStore(dir) {
   fs.mkdirSync(dir, { recursive: true });
-  try {
-    const { DatabaseSync } = await import('node:sqlite');
-    return new SqliteStore(new DatabaseSync(path.join(dir, 'valley.db')));
-  } catch {
+  const dbFile = path.join(dir, 'valley.db');
+  const hasDb = fs.existsSync(dbFile);
+  const hasJson = fs.existsSync(path.join(dir, 'houses.json')) || fs.existsSync(path.join(dir, 'meta.json'));
+  if (hasJson && !hasDb) return new JsonStore(dir);
+  let DatabaseSync = null;
+  try { ({ DatabaseSync } = await import('node:sqlite')); } catch { /* a Node without SQLite */ }
+  if (!DatabaseSync) {
+    if (hasDb) throw new Error(`the saves are in ${dbFile}, but this Node (${process.version}) has no SQLite: install Node 22.13 or newer`);
     return new JsonStore(dir);
   }
+  return new SqliteStore(new DatabaseSync(dbFile), dbFile);
 }
 
 class SqliteStore {
-  constructor(db) {
+  constructor(db, file) {
     this.kind = 'sqlite';
     this.db = db;
+    this.file = file;
     db.exec(`PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS houses (id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, data TEXT NOT NULL, heir TEXT, updated INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS memorial (n INTEGER PRIMARY KEY AUTOINCREMENT, season INTEGER, house_id TEXT, faction TEXT, data TEXT NOT NULL, at INTEGER NOT NULL);
@@ -70,6 +108,29 @@ class SqliteStore {
   isEmpty() { return !this.db.prepare('SELECT 1 FROM houses LIMIT 1').get() && !this.db.prepare('SELECT 1 FROM meta LIMIT 1').get(); }
   getMeta(k) { const r = this.q.getMeta.get(k); return r ? JSON.parse(r.v) : null; }
   setMeta(k, v) { this.q.setMeta.run(k, JSON.stringify(v)); }
+  /**
+   * Rewrite every saved House in one go (for migrations): fn gets
+   * {house, heir} and returns the new pair, or null to leave it.
+   */
+  eachHouse(fn) {
+    const rows = this.db.prepare('SELECT id, data, heir FROM houses').all();
+    const put = this.db.prepare('UPDATE houses SET data = ?, heir = ? WHERE id = ?');
+    this.db.exec('BEGIN');
+    try {
+      for (const r of rows) {
+        const out = fn({ house: JSON.parse(String(r.data)), heir: r.heir ? JSON.parse(String(r.heir)) : null });
+        if (out) put.run(JSON.stringify(out.house), out.heir ? JSON.stringify(out.heir) : null, r.id);
+      }
+      this.db.exec('COMMIT');
+    } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+  }
+  /** A consistent copy of the saves beside them (valley-<tag>.db). */
+  copyAside(tag) {
+    const out = path.join(path.dirname(this.file), `valley-${tag}.db`);
+    fs.rmSync(out, { force: true });
+    this.db.exec(`VACUUM INTO '${out.replace(/'/g, "''")}'`);
+    return out;
+  }
   close() { try { this.db.close(); } catch { /* ignore */ } }
 }
 
@@ -104,5 +165,18 @@ class JsonStore {
   isEmpty() { return !Object.keys(this.houses).length && !Object.keys(this.meta).length; }
   getMeta(k) { return this.meta[k] ?? null; }
   setMeta(k, v) { this.meta[k] = v; this.write(this.metaFile, JSON.stringify(this.meta)); }
+  eachHouse(fn) {
+    for (const [id, row] of Object.entries(this.houses)) {
+      const out = fn(structuredClone(row));
+      if (out) this.houses[id] = { house: out.house, heir: out.heir };
+    }
+    this.write(this.file, JSON.stringify(this.houses));
+  }
+  copyAside(tag) {
+    const out = path.join(this.dir, `saves-${tag}`);
+    fs.mkdirSync(out, { recursive: true });
+    for (const f of [this.file, this.memFile, this.metaFile]) if (fs.existsSync(f)) fs.copyFileSync(f, path.join(out, path.basename(f)));
+    return out;
+  }
   close() {}
 }

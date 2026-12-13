@@ -73,7 +73,13 @@ function currentBuild() {
   return buildCache.build;
 }
 
-const store = await openStore(cfg.data);
+let store;
+try { store = await openStore(cfg.data); }
+catch (e) {
+  // never start on an empty valley beside saves we cannot open
+  log('error', 'store_open_failed', { why: 'Refusing to start: ' + String(/** @type {any} */ (e)?.message || e), data: cfg.data });
+  process.exit(3);
+}
 // Never run on saves this version cannot read. Exiting here (before anything
 // is written) makes an automatic deploy fail its health check and roll back.
 const saveProblem = checkSaveFormat(store, SAVE_FORMAT);

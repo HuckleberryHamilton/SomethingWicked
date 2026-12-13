@@ -1,0 +1,264 @@
+{
+ "about": "A House and heir as rev5 (ac50f81) saved them. Frozen: never regenerate; add newer fixtures beside it.",
+ "wg": 4,
+ "season": {
+  "n": 1,
+  "elapsed": 3600,
+  "score": {
+   "witch": 40,
+   "hunter": 31
+  },
+  "nextRaidIn": 600
+ },
+ "player": "morwen",
+ "house": {
+  "id": "hfix001",
+  "token": "0123456789abcdef0123456789abcdef",
+  "name": "Wychwood",
+  "given": "Morwen",
+  "faction": "witch",
+  "look": 3,
+  "human": true,
+  "persona": "steady",
+  "gen": 3,
+  "renown": 142,
+  "perks": {
+   "heirloom": 2,
+   "old_blood": 1,
+   "deep_pockets": 1
+  },
+  "stash": {
+   "gold": 517,
+   "res": {
+    "timber": 23,
+    "herb": 11,
+    "ore": 4,
+    "moonshard": 2
+   },
+   "items": [
+    {
+     "u": 1130,
+     "k": "blackthorn_staff",
+     "il": 12,
+     "q": 2
+    },
+    {
+     "u": 1131,
+     "k": "hag_stone",
+     "il": 9,
+     "q": 1
+    },
+    {
+     "u": 1132,
+     "k": "hexweave_robe",
+     "il": 14,
+     "q": 3
+    }
+   ],
+   "draughts": 6,
+   "decor": {
+    "bench": 1,
+    "candles": 2
+   }
+  },
+  "home": {
+   "tier": 2,
+   "decor": [
+    {
+     "k": "cauldron",
+     "cx": 1,
+     "cz": 0,
+     "rot": 0
+    },
+    {
+     "k": "fence",
+     "cx": 0,
+     "cz": 2,
+     "rot": 0
+    },
+    {
+     "k": "fence",
+     "cx": 1,
+     "cz": 2,
+     "rot": 0
+    }
+   ]
+  },
+  "plot": 0,
+  "heirloom": null,
+  "grudge": "hother9",
+  "heirs": [
+   {
+    "heir": "Morwen I",
+    "gen": 1,
+    "season": 1,
+    "level": 7,
+    "status": "slain",
+    "epitaph": "Fell to a gorb.",
+    "pk": 0,
+    "renown": 30
+   },
+   {
+    "heir": "Morwen II",
+    "gen": 2,
+    "season": 1,
+    "level": 11,
+    "status": "slain",
+    "epitaph": "Slain by Gideon I.",
+    "pk": 2,
+    "renown": 61
+   }
+  ],
+  "comfort": 0,
+  "created": 1797192496957,
+  "loadout": [
+   "hexfire",
+   "bramble",
+   "ward_shell"
+  ],
+  "ways": [
+   0
+  ],
+  "warmth": 0,
+  "well": {
+   "day": 20434,
+   "step": 3,
+   "draws": 9
+  }
+ },
+ "heir": {
+  "gen": 3,
+  "level": 13,
+  "xp": 812,
+  "hp": 129,
+  "boons": {
+   "sanguine": 2
+  },
+  "swUsed": false,
+  "pendingBoons": 1,
+  "equip": {
+   "weapon": {
+    "u": 1136,
+    "k": "hexed_sickle",
+    "il": 13,
+    "q": 2,
+    "hn": "Morwen's Hexed Sickle",
+    "hl": 2,
+    "hh": [
+     {
+      "n": "Morwen I",
+      "f": "slain",
+      "l": 7,
+      "k": 3
+     },
+     {
+      "n": "Morwen II",
+      "f": "slain",
+      "l": 11,
+      "k": 9
+     }
+    ],
+    "ck": 4
+   },
+   "armor": {
+    "u": 1137,
+    "k": "hexweave_robe",
+    "il": 12,
+    "q": 1
+   },
+   "trinket": {
+    "u": 1138,
+    "k": "wolf_fang",
+    "il": 10,
+    "q": 0
+   }
+  },
+  "bag": {
+   "gold": 64,
+   "res": {
+    "herb": 5,
+    "gel": 3
+   },
+   "items": [
+    {
+     "u": 1139,
+     "k": "moon_locket",
+     "il": 13,
+     "q": 2
+    }
+   ],
+   "draughts": 2
+  },
+  "ledger": {
+   "heir": "Morwen III",
+   "given": "Morwen",
+   "gen": 3,
+   "house": "Wychwood",
+   "houseId": "hfix001",
+   "faction": "witch",
+   "season": 1,
+   "born": 0,
+   "died": null,
+   "level": 3,
+   "peak": 13,
+   "kills": {
+    "gorb": 31,
+    "beast": 0,
+    "undead": 0,
+    "boss": 0
+   },
+   "pk": 1,
+   "valor": 0,
+   "falls": 0,
+   "pile": 0,
+   "lastStand": [],
+   "cause": null,
+   "killer": null,
+   "zone": null,
+   "bestKill": null,
+   "firstSight": null,
+   "shrineTime": 0,
+   "caps": 0,
+   "bastions": 0,
+   "bossKills": 0,
+   "gold": 0,
+   "crafted": 0,
+   "status": "alive",
+   "epitaph": ""
+  },
+  "x": -15.380903671029955,
+  "z": -558.6722623058595,
+  "wounded": 0,
+  "autoOn": true,
+  "gatherOn": false,
+  "season": 1,
+  "quests": {
+   "active": [
+    {
+     "id": 7,
+     "have": 2,
+     "lvl": 13,
+     "rw": {
+      "xp": 100,
+      "gold": 70,
+      "gear": false
+     },
+     "k": "hunt",
+     "key": "hunt:ashwolf",
+     "type": "ashwolf",
+     "need": 6,
+     "title": "Hunt the ashwolves",
+     "desc": "Slay 6 ashwolves near your level.",
+     "x": 10,
+     "z": 20
+    }
+   ],
+   "offers": [],
+   "done": 5,
+   "nextId": 8,
+   "refreshAt": 0
+  },
+  "wg": 4,
+  "affinity": "healer"
+ }
+}

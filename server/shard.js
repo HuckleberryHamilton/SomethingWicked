@@ -391,8 +391,12 @@ export class Shard {
     let p = sim.ents.get(house.heirId);
     if (p && p.human && !p.dead) { p.linger = 0; p.gone = false; }
     else if (!p || !p.human) {
-      const st = heirState && heirState.season === sim.season.n ? sim.restoreHeirState(heirState) : null;
+      const now = heirState && heirState.season === sim.season.n;
+      const st = now ? sim.restoreHeirState(heirState, house) : null;
+      // saved in an earlier season: they retire as they would have online
+      const retired = !now && heirState && typeof heirState.season === 'number' && heirState.season < sim.season.n ? sim.retireAbsentHeir(house, sim.restoreHeirState(heirState, house)) : null;
       p = sim.spawnHeir(house, { human: true, state: st });
+      if (retired) sim.toast(p, `${retired.heir} retired when season ${retired.season} ended, with ${retired.renown} renown for the House. ${p.name} takes up the line.`);
     }
     s.house = house;
     s.net = newSession();

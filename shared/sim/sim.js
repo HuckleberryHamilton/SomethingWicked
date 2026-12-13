@@ -10,6 +10,7 @@ import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
 import { edges, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
+import { upgradeHouse, upgradeHeir, sortBoons } from '../save.js';
 import { xpToNext, MOVE_SPEED, cleanLoadout, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor, boonsFor } from '../data/progression.js';
 import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors, markKill } from './lineage.js';
 import * as combat from './combat.js';
@@ -189,6 +190,10 @@ export class Sim {
   addHouse(house) {
     house.stash ||= { gold: 0, res: {}, items: [], draughts: 0, decor: {} };
     house.stash.decor ||= {};
+    house.stash.res ||= {};
+    // a save from an older version: renamed content follows its new name, and
+    // anything this version does not know goes to house.lost, not the bin
+    upgradeHouse(house);
     house.stash.items = realItems(house.stash.items);
     house.home ||= { tier: 1, decor: [] };
     house.perks ||= {};
@@ -253,9 +258,9 @@ export class Sim {
       atkCd: 0, cds: [0, 0, 0], spare: {}, dodgeCd: 0, dashT: 0, dashVx: 0, dashVz: 0, iframes: 0, rootT: 0,
       ap: AP_MAX, maxAp: AP_MAX, affinity: affinityFor(house.faction, st?.affinity), beguileT: 0, empowerUntil: 0, empowerDmg: 0, empowerHaste: 0,
       draughtCd: 0, hot: null, dots: [],
-      boons: st?.boons ? boonsFor(house.faction, st.boons) : {},
+      boons: st?.boons ? sortBoons(boonsFor(house.faction, st.boons)).boons : {},
       swUsed: st?.swUsed ?? false,
-      pendingBoons: st?.pendingBoons ?? 0,
+      pendingBoons: (st?.pendingBoons ?? 0) + (st?.boons ? sortBoons(boonsFor(house.faction, st.boons)).refund : 0),
       boonOffer: null,
       equip: st?.equip ?? {
         weapon: eco.makeItem(this, STARTER[house.faction].weapon, Math.max(1, startLevel - 1), 0),
@@ -280,6 +285,8 @@ export class Sim {
       invDirty: true,
       brain: null,
     };
+    // gear from an older version whose weapon no longer exists: keep the rest, hand them the plain weapon
+    if (!p.equip.weapon) p.equip.weapon = eco.makeItem(this, STARTER[house.faction].weapon, Math.max(1, p.level - 1), 0);
     if (!st && house.heirloom) {
       for (const [slot, it] of Object.entries(house.heirloom)) {
         if (it && ITEMS[it.k]?.slot === slot) p.equip[slot] = it;
@@ -314,10 +321,15 @@ export class Sim {
     };
   }
 
-  /** Re-anchor a persisted ledger's birth time to this sim's clock. */
-  restoreHeirState(st) {
+  /**
+   * Re-anchor a persisted ledger's birth time to this sim's clock, and bring
+   * the save up to date. Gear this version does not know goes to the House's
+   * `lost` box when the House is given.
+   */
+  restoreHeirState(st, house = null) {
     if (!st) return null;
     const s = structuredClone(st);
+    upgradeHeir(s, house, EQUIP_SLOTS);
     if (s.ledger) s.ledger.born = this.time + (s.ledger.born ?? 0);
     // a save from an older valley layout: keep the heir, wake them at the hearth
     if (s.wg !== WORLD_GEN) { delete s.x; delete s.z; }
@@ -327,9 +339,34 @@ export class Sim {
     if (s.equip) {
       for (const k of Object.keys(s.equip)) if (!EQUIP_SLOTS.includes(k)) delete s.equip[k];
       for (const k of EQUIP_SLOTS) if (s.equip[k] && !isItem(s.equip[k])) s.equip[k] = null;
-      if (!s.equip.weapon) delete s.equip; // an heir always holds a weapon: start them with the plain kit
+      // an heir always holds a weapon: spawnHeir hands them the plain one and keeps the rest
+      if (!Object.values(s.equip).some(Boolean)) delete s.equip;
     }
     return s;
+  }
+
+  /**
+   * An heir saved in an earlier season, whose player was away when it ended.
+   * Online heirs retire at the season's end (renown, a place in the House's
+   * line, the heirloom passed on); this gives an absent one the same, so
+   * coming back after a season change never just loses them.
+   * @param {any} house @param {any} st restored state (restoreHeirState)
+   * @returns {any} the closed ledger, or null when there was nothing to retire
+   */
+  retireAbsentHeir(house, st) {
+    if (!st || !st.ledger || typeof st.ledger !== 'object' || st.ledger.status !== 'alive') return null;
+    const L = st.ledger;
+    const level = Number.isFinite(st.level) ? st.level : L.level || 1;
+    L.status = 'retired';
+    L.died = this.time;
+    L.level = level;
+    L.peak = Math.max(L.peak || 0, level);
+    L.epitaph = epitaph(L, this.time);
+    const p = { house, name: L.heir || heirName(house.given, house.gen), level, equip: st.equip || {} };
+    this.retireRecord(p, L);
+    this.passHeirloom(p, 'retired');
+    house.gen++;
+    return L;
   }
 
   removePlayer(p) {
