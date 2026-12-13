@@ -1,7 +1,7 @@
 // Saves: what a player built must come through every restart, update and
 // backup. These tests load a House saved by an older version (rev5, frozen in
 // test/fixtures/save-rev5.json) through today's code and both kinds of store.
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -22,7 +22,9 @@ const COST = { N: 1024, r: 8, p: 1 };
 const SEED = 20261204;
 const quiet = () => {};
 const rmTemp = (d) => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-const tmp = (t, tag) => { const d = mkdtempSync(path.join(tmpdir(), tag)); t.after(() => rmTemp(d)); return d; };
+const temps = [];
+const tmp = (_t, tag) => { const d = mkdtempSync(path.join(tmpdir(), tag)); temps.push(d); return d; };
+after(() => { for (const d of temps) { try { rmTemp(d); } catch { /* left for the OS */ } } });
 
 /** A store of the given kind in `dir`. A folder with a meta.json and no valley.db stays on JSON files. */
 async function open(dir, kind) {
@@ -122,6 +124,8 @@ for (const kind of ['sqlite', 'json']) {
   });
 
   test(`${kind}: renamed gear follows its new name; removed gear is set aside, not destroyed, and comes back`, async (t) => {
+    const was = { ...RENAMED.items };
+    t.after(() => { RENAMED.items = was; });
     const dir = tmp(t, 'wh-rename-');
     const store = await open(dir, kind);
     t.after(() => store.close());
@@ -136,9 +140,7 @@ for (const kind of ['sqlite', 'json']) {
       fx.heir.boons.vanished_boon = 2;
       return fx;
     });
-    const was = { ...RENAMED.items };
     RENAMED.items.old_staff = 'blackthorn_staff';
-    t.after(() => { RENAMED.items = was; });
     const shard = shardOn(store);
     const { p, conn } = await enter(shard, t);
     const h = p.house;
