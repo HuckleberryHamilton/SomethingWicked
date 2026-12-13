@@ -1101,3 +1101,48 @@ body.mapleft #locb { order: -1; }
 
 /* a revenant heir: the name of who they were, in a cold grave-light */
 .lbl.risen b { color: #b9e6ff; text-shadow: 0 0 6px rgba(120, 200, 255, .7), 0 1px 2px #000; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   0.8 Roster cards: other heirs (party, kin nearby, memorial, lineage).
+   Face first, then a big name, the level on the portrait, House and calling
+   under it. Nothing smaller than 13px.
+   ───────────────────────────────────────────────────────────────────────── */
+.hc { position: relative; display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; column-gap: 12px; align-items: center;
+  padding: 10px 12px 10px 10px; border-radius: 14px; border: 1px solid rgba(201, 164, 99, .28); border-left: 4px solid var(--side, #a77dff);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--side, #a77dff) 16%, rgba(30, 23, 38, .94)), rgba(20, 15, 26, .92) 55%);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, .06), 0 3px 10px rgba(0, 0, 0, .3); }
+.hc.witch { --side: #a77dff; } .hc.hunter { --side: #ff9a4a; }
+.hc-pic { position: relative; width: 58px; height: 58px; align-self: center; margin: 0 0 10px; }
+.hc-pic > svg { width: 58px; height: 58px; display: block; border-radius: 50%; box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px var(--brass, #c9a463), 0 3px 8px rgba(0, 0, 0, .55); }
+.hc-lvl { position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); min-width: 30px; height: 26px; padding: 0 5px; border-radius: 13px; display: flex; align-items: baseline; justify-content: center; gap: 1px;
+  font: 800 16px/26px var(--ui); color: #fff6e2; text-shadow: 0 1px 2px #000;
+  background: radial-gradient(circle at 38% 30%, color-mix(in srgb, var(--side) 55%, #3a2d48), #120d17 80%);
+  box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px var(--brass, #c9a463), 0 2px 5px rgba(0, 0, 0, .6); }
+.hc-lvl small { font: 700 10px var(--ui); color: #e9d8b4; letter-spacing: .3px; margin-right: 1px; }
+.hc-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hc-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hc-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 21px/1.1 var(--display); letter-spacing: .5px; color: #fbf0dc; text-shadow: 0 1px 0 rgba(0, 0, 0, .7); }
+.hc-lead svg { width: 17px; height: 17px; color: var(--xp); flex: none; display: block; }
+.hc-house { font: 600 14px/1.2 var(--ui); color: #e9d8b4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.hc-call, .hc-tag, .hc-st { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 11px; font: 700 13px/1 var(--ui); white-space: nowrap; }
+.hc-call { color: var(--c, #e9d8b4); background: color-mix(in srgb, var(--c, #e9d8b4) 16%, rgba(0, 0, 0, .35)); border: 1px solid color-mix(in srgb, var(--c, #e9d8b4) 45%, transparent); }
+.hc-call svg { width: 13px; height: 13px; }
+.hc-call.side { --c: var(--side); }
+.hc-tag { color: var(--dim); background: rgba(255, 255, 255, .07); }
+.hc-st { height: 20px; font-size: 12.5px; letter-spacing: .4px; text-transform: uppercase; flex: none; }
+.hc-st.bad { color: #ffd0c8; background: rgba(150, 40, 40, .55); } .hc-st.gold { color: #2a1d08; background: var(--xp); }
+.hc-hp { height: 7px; margin-top: 3px; border-radius: 4px; background: rgba(0, 0, 0, .5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); overflow: hidden; }
+.hc-hp i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(180deg, #ff7a88, var(--hp)); }
+.hc-hp.low i { background: linear-gradient(180deg, #ffb070, #e0602a); }
+.hc-act .btn { min-height: 44px; padding: 6px 14px; font-size: 15px; }
+.hc-note { grid-column: 1 / -1; margin: 9px 0 0; padding-top: 8px; border-top: 1px solid rgba(201, 164, 99, .16); font-size: 14px; line-height: 1.45; color: var(--ink); }
+/* a fallen or slain heir goes grey */
+.hc.fallen .hc-pic > svg, .hc.slain .hc-pic > svg { filter: grayscale(.85) brightness(.75); }
+.hc.slain { border-left-color: #8a3a3a; } .hc.retired { border-left-color: var(--side); }
+.hc.slain .hc-name b { color: #e7d6d0; }
+@media (max-width: 360px) {
+  .hc { grid-template-columns: 52px minmax(0, 1fr) auto; column-gap: 10px; padding: 9px 10px 9px 8px; }
+  .hc-pic, .hc-pic > svg { width: 50px; height: 50px; }
+  .hc-name b { font-size: 19px; }
+}
