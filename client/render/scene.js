@@ -80,8 +80,8 @@ export class Scene {
     this.propBins = new Map();
     // rock blockers are props too; their size is their collision radius
     const blk = (world.blockers || []).map((b) => ({ k: b.k, x: b.x, z: b.z, s: b.r * b.s, r: b.rot, m: 1 }));
-    /** every prop as drawn, with m: its size multiplier (see setVariety) */
-    this.allProps = [...world.props.map((p) => ({ k: p.k, x: p.x, z: p.z, s: p.s, r: p.r, m: 1 })), ...blk];
+    /** every prop as drawn, with m: its size multiplier (see setVariety). g and hid are the world's giants (solid on the server): drop them and the giants draw at sapling size over their invisible trunks */
+    this.allProps = [...world.props.map((p) => ({ k: p.k, x: p.x, z: p.z, s: p.s, r: p.r, g: p.g, hid: p.hid, m: 1 })), ...blk];
     for (const p of this.allProps) {
       const k = Math.floor(p.x / CHUNK) + ',' + Math.floor(p.z / CHUNK);
       let a = this.propBins.get(k);
