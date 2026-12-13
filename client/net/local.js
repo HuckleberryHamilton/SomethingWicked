@@ -4,7 +4,7 @@
 // WebSocket transport, so the client cannot tell the difference.
 import { Sim } from '../../shared/sim/sim.js';
 import { DT, TICK_HZ } from '../../shared/constants.js';
-import { buildSnapshot, newSession, townData, answerQuery, S } from '../../shared/protocol.js';
+import { buildSnapshot, newSession, townData, answerQuery, slotSummary, S } from '../../shared/protocol.js';
 import { store } from '../store.js';
 import { playerKey } from '../../shared/player.js';
 
@@ -63,7 +63,7 @@ export class LocalTransport {
   /** Which House a save holds, for the character list: {name, given, faction} or null. */
   static info(player) {
     const s = store.get(saveKey(player));
-    return s?.house ? { name: s.house.name, given: s.house.given, faction: s.house.faction, look: s.house.look, level: s.heir?.level } : null;
+    return s?.house ? { name: s.house.name, given: s.house.given, faction: s.house.faction, look: s.house.look, level: s.heir?.level, slot: slotSummary(0, s.house, s.heir, s.saved) } : null;
   }
   static wipe(player) { store.del(saveKey(player)); }
   /** Is there a House from before names that nobody has claimed? */

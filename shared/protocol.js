@@ -5,6 +5,7 @@
 import { INTEREST_RADIUS, SIGHT_RANGE, GRUDGE_NEAR } from './constants.js';
 import { xpToNext, DODGE, apCost, AFFINITY_LVL } from './data/progression.js';
 import { loadoutOf, spareAbilities, facing } from './sim/combat.js';
+import { heirName } from './sim/lineage.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
@@ -190,6 +191,24 @@ export function townData(sim) {
  */
 export function rosterOf(sim, o) {
   return { f: o.faction, lk: o.house?.look ?? 0, a: o.affinity || null, lead: !!o.partyId && sim.parties.get(o.partyId)?.leader === o.id };
+}
+
+/**
+ * One character slot on the Login tab: who lives there, for a roster card.
+ * `house` and `heir` are a saved House and its heir state (or a live heir:
+ * name, level, affinity and gen are read the same way). Empty slot: { n }.
+ * @param {number} n @param {any} house @param {any} heir @param {number|null} [seen] ms time last played
+ */
+export function slotSummary(n, house, heir, seen = null) {
+  if (!house || typeof house !== 'object') return { n };
+  const gen = Number.isInteger(heir?.gen) ? heir.gen : Number.isInteger(house.gen) ? house.gen : 1;
+  const given = typeof house.given === 'string' ? house.given : '';
+  return {
+    n, house: String(house.name || ''), given, f: house.faction === 'hunter' ? 'hunter' : 'witch', lk: Number.isInteger(house.look) ? house.look : 0,
+    heir: typeof heir?.name === 'string' ? heir.name : typeof heir?.ledger?.heir === 'string' ? heir.ledger.heir : given ? heirName(given, gen) : '',
+    l: Number.isFinite(heir?.level) ? heir.level : null, a: typeof heir?.affinity === 'string' ? heir.affinity : null,
+    gen, renown: Math.floor(+house.renown || 0), seen: Number.isFinite(seen) ? seen : null,
+  };
 }
 
 /** Answers for the Ledger, Party and Map sheets. */

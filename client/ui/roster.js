@@ -15,7 +15,7 @@ const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
  * @property {string} name        the heir's name, as players see it
  * @property {string} faction     'witch' or 'hunter'
  * @property {number} [look]      the House's look (portrait)
- * @property {number} level
+ * @property {number|null} level  null hides the level badge
  * @property {string} [house]     House name, without "House"
  * @property {string|null} [calling] affinity key
  * @property {boolean} [lead]     leads their party
@@ -24,6 +24,11 @@ const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
  * @property {string[]} [tags]    small grey facts, already plain text
  * @property {string} [note]      a line under the card (an epitaph)
  * @property {string} [action]    markup for the button on the right
+ * @property {boolean} [button]   draw the card as a button
+ * @property {string} [cls]       extra classes
+ * @property {string} [attrs]     extra attributes, already escaped
+ * @property {string|number} [badge] a small number on the portrait (slot number)
+ * @property {string} [label]     what a screen reader says for the card
  */
 
 /** A small coloured chip naming the calling, or the side before one is chosen. */
@@ -46,9 +51,11 @@ export function heirCard(d) {
   const mark = st === 'slain' ? '<span class="hc-st bad">Slain</span>'
     : st === 'retired' ? '<span class="hc-st gold">Retired</span>'
     : st === 'fallen' ? '<span class="hc-st bad">Fallen</span>' : '';
-  const label = `${d.name}, level ${lvl}${d.house ? `, House ${d.house}` : ''}${d.calling && AFFINITIES[d.calling] ? `, ${AFFINITIES[d.calling].name}` : ''}`;
-  return `<div class="hc ${d.faction === 'hunter' ? 'hunter' : 'witch'} ${st}${d.lead ? ' lead' : ''}" aria-label="${esc(label)}">
-    <div class="hc-pic">${portraitSVG(d.faction, d.look || 0)}<b class="hc-lvl" aria-hidden="true"><small>Lv</small>${lvl}</b></div>
+  const label = d.label || `${d.name}, level ${lvl}${d.house ? `, House ${d.house}` : ''}${d.calling && AFFINITIES[d.calling] ? `, ${AFFINITIES[d.calling].name}` : ''}`;
+  // a card can also be a button (the Login tab's character slots)
+  const el = d.button ? 'button' : 'div';
+  return `<${el} class="hc ${d.faction === 'hunter' ? 'hunter' : 'witch'} ${st}${d.lead ? ' lead' : ''}${d.cls ? ' ' + d.cls : ''}" aria-label="${esc(label)}"${d.attrs ? ' ' + d.attrs : ''}>
+    <div class="hc-pic">${portraitSVG(d.faction, d.look || 0)}${d.level == null ? '' : `<b class="hc-lvl" aria-hidden="true"><small>Lv</small>${lvl}</b>`}${d.badge != null ? `<i class="hc-badge" aria-hidden="true">${esc(d.badge)}</i>` : ''}</div>
     <div class="hc-body">
       <div class="hc-name"><b>${esc(d.name)}</b>${d.lead ? `<span class="hc-lead" title="Leads the party">${icon('crown')}</span>` : ''}${mark}</div>
       ${d.house ? `<div class="hc-house">House ${esc(d.house)}</div>` : ''}
@@ -57,5 +64,40 @@ export function heirCard(d) {
     </div>
     ${d.action ? `<div class="hc-act">${d.action}</div>` : ''}
     ${d.note ? `<p class="hc-note">${esc(d.note)}</p>` : ''}
-  </div>`;
+  </${el}>`;
+}
+
+/** "just now", "12 minutes ago", "3 hours ago", "2 days ago". */
+export function agoText(ms, now = Date.now()) {
+  const s = Math.max(0, (now - ms) / 1000);
+  if (s < 90) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} minutes ago`;
+  const h = Math.round(m / 60);
+  if (h < 36) return h === 1 ? 'an hour ago' : `${h} hours ago`;
+  const days = Math.round(h / 24);
+  return days === 1 ? 'a day ago' : `${days} days ago`;
+}
+
+/**
+ * A character slot on the Login tab. `info` is a slot summary from the
+ * server or this device (shared/protocol.js slotSummary); without a House it
+ * is an empty slot.
+ * @param {number} n @param {any} info @param {{ current?: boolean, loading?: boolean, local?: boolean }} o
+ */
+export function slotCard(n, info, o = {}) {
+  const attrs = `data-m="slot" data-k="${n}"${o.current ? ' aria-current="true"' : ''}`;
+  if (!info || !info.house) {
+    const what = o.loading ? 'Reading the ledger…' : o.current ? 'Playing now' : 'Tap to found a new House here';
+    return `<button class="cslot empty${o.current ? ' on' : ''}" ${attrs} aria-label="Character ${n}. ${esc(what)}">
+      <i class="cs-n" aria-hidden="true">${n}</i><span class="cs-plus" aria-hidden="true">+</span>
+      <span class="cs-txt"><b>${o.loading ? `Character ${n}` : 'Empty slot'}</b><small>${esc(what)}</small></span></button>`;
+  }
+  const tags = [o.current ? '' : info.seen ? `Played ${agoText(info.seen)}` : '', info.gen > 1 ? `Generation ${info.gen}` : ''];
+  return heirCard({
+    name: info.heir || `House ${info.house}`, faction: info.f, look: info.lk, level: info.l, house: info.house, calling: info.a,
+    tags, button: true, cls: 'cslot' + (o.current ? ' on' : ''), attrs, badge: n,
+    label: `Character ${n}: ${info.heir || ''}${info.l ? `, level ${info.l}` : ''}, House ${info.house}${o.current ? ', playing now' : ''}`,
+    action: o.current ? '<em class="cs-playing">Playing</em>' : '',
+  });
 }

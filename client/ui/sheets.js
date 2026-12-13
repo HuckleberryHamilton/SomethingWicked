@@ -14,7 +14,7 @@ import { BUCKETS } from '../../shared/sim/well.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
 import { LOOKS } from '../../shared/data/looks.js';
 import { portraitSVG } from './portrait.js';
-import { heirCard } from './roster.js';
+import { heirCard, slotCard } from './roster.js';
 import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '../../shared/player.js';
 import { LocalTransport } from '../net/local.js';
 import { esc, fmtTime, fmtLong, gearScore, DECOR_ICON } from './hud.js';
@@ -1049,11 +1049,20 @@ export class Sheets {
         </div>
         <p class="note">${local ? 'Offline valley: the world waits while this menu is open.' : 'Shard server: the valley keeps moving while this menu is open. Find somewhere safe.'}</p>`;
     } else if (tab === 'login') {
+      // who lives in each slot: this browser's saves offline, the shard's on a server
+      const shard = this.cache.slots;
+      if (!local && (!this.cache.slotsAt || performance.now() - this.cache.slotsAt > 5000)) {
+        this.cache.slotsAt = performance.now();
+        this.app.query('slots').then((r) => {
+          if (!Array.isArray(r?.list) || JSON.stringify(r.list) === JSON.stringify(this.cache.slots)) return;
+          this.cache.slots = r.list;
+          // redraw only if the Login tab is still the one showing
+          if (this.modalOpen === 'pause' && this.pauseTab === 'login') this.settings('login');
+        }).catch(() => {});
+      }
       const slots = Array.from({ length: SLOTS }, (_, i) => i + 1).map((n) => {
-        const info = local ? LocalTransport.info(slotName(this.app.playerName, n)) : null;
-        const cur = n === this.app.slot;
-        const what = info ? `House ${esc(info.name)}<small>${esc(info.given || '')}${info.level ? ` · level ${info.level}` : ''} · ${info.faction === 'hunter' ? 'Hunters' : 'Witches'}</small>` : local ? 'Empty<small>Found a new House here</small>' : `Character ${n}<small>${cur ? 'Playing now' : 'Kept on the shard under your name'}</small>`;
-        return `<button class="slot${cur ? ' on' : ''}" data-m="slot" data-k="${n}"><b>${n}</b><span>${what}</span>${cur ? '<em>Playing</em>' : ''}</button>`;
+        const info = local ? LocalTransport.info(slotName(this.app.playerName, n))?.slot : shard?.find((x) => x.n === n);
+        return slotCard(n, info, { current: n === this.app.slot, loading: !local && !shard, local });
       }).join('');
       body = `${row(`Player <b>${esc(this.app.playerName)}</b>`, local ? 'Saved in this browser' : 'Your name and password work on any device', `<button class="btn ghost" data-m="switch">${local ? 'Switch player' : 'Sign out'}</button>`)}
         ${local ? '' : row('Password', 'Changing it signs out your other devices', '<button class="btn ghost" data-m="chpass">Change</button>')}

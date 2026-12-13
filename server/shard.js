@@ -6,7 +6,7 @@ import { addBot } from '../shared/sim/bots.js';
 import { DT, SNAPSHOT_EVERY, FACTIONS, WORLD_GEN } from '../shared/constants.js';
 import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
 import { Accounts, Tries, passProblem } from './auth.js';
-import { buildSnapshot, newSession, townData, answerQuery, PROTOCOL, S } from '../shared/protocol.js';
+import { buildSnapshot, newSession, townData, answerQuery, slotSummary, PROTOCOL, S } from '../shared/protocol.js';
 
 const LINGER_SECONDS = 12;
 const MAX_MSGS_PER_SEC = 60;
@@ -239,7 +239,7 @@ export class Shard {
         break;
       }
       case 'q':
-        this.reply(s, { t: S.REPLY, id: m.id, res: answerQuery(sim, p, String(m.q)) });
+        this.reply(s, { t: S.REPLY, id: m.id, res: m.q === 'slots' ? this.slotsFor(s) : answerQuery(sim, p, String(m.q)) });
         break;
       case 'chat': {
         const res = sim.chat(p, String(m.ch), m.msg);
@@ -420,8 +420,38 @@ export class Shard {
     this.log('info', 'leave', { house: p.house.name, lingering: p.linger > 0.05 });
   }
 
+  /**
+   * The signed-in name's five character slots, for the Login tab's cards:
+   * each House's name, look and heir, read from the live valley when the
+   * heir is in it and from the save otherwise. Only this account's Houses.
+   */
+  slotsFor(s) {
+    const sim = this.sim, list = [];
+    for (let n = 1; n <= SLOTS; n++) {
+      const player = playerKey(slotName(s.account || '', n));
+      const token = player ? this.store.getMeta('player:' + player) : null;
+      let house = null, heir = null;
+      if (typeof token === 'string') {
+        const live = [...sim.houses.values()].find((h) => h.token === token);
+        if (live) {
+          house = live;
+          const p = sim.ents.get(live.heirId);
+          heir = p && p.human ? p : live.offlineHeir ?? this.store.loadHouse(token)?.heir ?? null;
+        } else {
+          const row = this.store.loadHouse(token);
+          if (row) { house = row.house; heir = row.heir; }
+        }
+        if (house && ((house.player && house.player !== player) || (house.account && house.account !== s.account))) house = heir = null;
+      }
+      list.push(slotSummary(n, house, heir, house?.seenAt ?? null));
+    }
+    return { q: 'slots', list };
+  }
+
   saveHouse(house, p) {
     if (!house.human) return;
+    // when the player was last in it, for "played 2 hours ago" on the Login tab
+    if (p && p.human && !(p.linger > 0)) house.seenAt = Date.now();
     const { heirId, offlineHeir, ...rest } = house;
     void heirId;
     // an absent player's heir is no longer in the sim: keep the state they
