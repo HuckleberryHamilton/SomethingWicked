@@ -10,6 +10,7 @@ import { modelOf, scaleOf } from '../../shared/data/monsters.js';
 import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout, reveal, DTILE } from '../../shared/delves.js';
+import { caveView, drawCave, drawMouths } from './caves.js';
 import { F } from '../../shared/protocol.js';
 import { easeAngle, TURN_RATE } from './turn.js';
 import { decorLinks, ITEMS } from '../../shared/data/items.js';
@@ -319,7 +320,8 @@ export class Scene {
     intake(this.views, snap.ents, performance.now(), interval, age);
     this.nodesDown = new Set(snap.nodes || []);
     if (snap.dvs) this.delves = snap.dvs.map((d) => ({ id: d[0], x: d[1], z: d[2], kind: DELVE_KIND_LIST[d[3]], lvl: d[4], closes: d[5], name: d[6] }));
-    this.setDelve(snap.me.dl);
+    // below in the Deeps (rev10), the scene builds the cave round you like a delve
+    this.setDelve(snap.me.dl || caveView(this, snap.me, this.faction));
     this.simTime = snap.time;
     this.objState = snap.obj;
     if (snap.obj) this.raid = snap.obj.se.raid;
@@ -330,8 +332,8 @@ export class Scene {
     if (dl && this.delve && this.delve.id === dl.id) { this.delve.info = dl; return; }
     if (this.delve) { this.r.free(this.delve.mesh); if (this.delve.shroud) this.r.free(this.delve.shroud); this.delve = null; }
     if (!dl) return;
-    const K = DELVE_KINDS[dl.kind];
-    const layout = genLayout(dl.seed, dl.kind);
+    const K = dl.K || DELVE_KINDS[dl.kind];
+    const layout = dl.layout || genLayout(dl.seed, dl.kind);
     const g = M.delveMesh(layout, dl.kind, K, dl.ox, dl.oz);
     this.delve = {
       id: dl.id, info: dl, kind: dl.kind, K, layout, mesh: this.r.mesh(g.data()),
@@ -339,7 +341,7 @@ export class Scene {
       portals: [{ x: dl.ox + layout.start.x, z: dl.oz + layout.start.z, hall: false }, { x: dl.ox + layout.hall.x, z: dl.oz + layout.hall.z, hall: true }],
       fog: hex(K.look.fog), light: K.look.light,
       // fog of war: what this heir has seen of the place, and the dark over the rest
-      seen: new Uint8Array(layout.N * layout.N), shroud: null, shroudDirty: true, shroudAt: 0,
+      seen: dl.seen || new Uint8Array(layout.N * layout.N), shroud: null, shroudDirty: true, shroudAt: 0,
     };
     this.shadowDirty = true;
   }
@@ -788,6 +790,9 @@ export class Scene {
     if (!this.lite) this.ambient(dt, this.delve ? 0 : night);
     if (this.delve) this.drawDelve(m, dt);
     else this.drawObjectives(m);
+    // rev10: the seal below, the cave mouths above
+    if (this.delve?.info?.cave) drawCave(this, m, trs);
+    else drawMouths(this, m, trs);
     this.drawEntities(m, now);
     // water after the bodies, so anyone wading is half under it
     R.drawWater(waters, this.waterDeep, this.waterShallow);

@@ -22,6 +22,7 @@ import { ChannelClock } from './channel.js';
 import { targetSpot } from './hang.js';
 import { store } from '../store.js';
 import { portraitSVG } from './portrait.js';
+import { caveAction, surfaceX } from './lamp.js';
 const icon = (n) => `<svg><use href="#i-${n}"/></svg>`;
 
 /** Band colors for maps: witch haven → hunter haven. */
@@ -764,6 +765,13 @@ export class Hud {
       g.drawImage(this.valley, 0, 0);
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
+    // cave mouths nearby (rev10)
+    if (!D) for (const net of this.scene.world.caves || []) for (const mo of net.mouths) {
+      if (Math.abs(mo.x - me.x) > span || Math.abs(mo.z - me.z) > span) continue;
+      const X = toX(mo.x, mo.z), Y = toY(mo.x, mo.z);
+      g.fillStyle = mo.kind === 'contested' ? '#b8d4ff' : net.owner === 'witch' ? '#b88cff' : '#ff9a52'; g.strokeStyle = '#120e16'; g.lineWidth = u;
+      g.beginPath(); g.arc(X, Y, 3.6 * u, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+    }
     // delve mouths nearby
     if (!D) for (const d of this.scene.delves) {
       if (Math.abs(d.x - me.x) > span || Math.abs(d.z - me.z) > span) continue;
@@ -1161,19 +1169,21 @@ export class Hud {
       const lbl = `${gr.n} · grudge`;
       g.strokeText(lbl, X, Y - 11); g.fillStyle = '#ff8a8a'; g.fillText(lbl, X, Y - 11);
     }
-    // you, with a soft wedge showing which way the camera looks
+    // you, with a soft wedge showing which way the camera looks (below in the
+    // Deeps, right under the ground where the cave lies)
+    const meX = surfaceX(this.scene.world, snap.me.x);
     {
       const yaw = this.scene.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
-      const X = toX(snap.me.x), Y = toY(snap.me.z);
-      const ax = toX(snap.me.x + fx * 40) - X, ay = toY(snap.me.z + fz * 40) - Y;
+      const X = toX(meX), Y = toY(snap.me.z);
+      const ax = toX(meX + fx * 40) - X, ay = toY(snap.me.z + fz * 40) - Y;
       const a = Math.atan2(ay, ax), L = Math.hypot(ax, ay);
       const grd = g.createRadialGradient(X, Y, 2, X, Y, L);
       grd.addColorStop(0, 'rgba(255,255,255,.45)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = grd;
       g.beginPath(); g.moveTo(X, Y); g.arc(X, Y, L, a - 0.45, a + 0.45); g.closePath(); g.fill();
     }
-    dot(snap.me.x, snap.me.z, 4.5, '#fff');
-    g.strokeStyle = '#000'; g.lineWidth = 1; g.beginPath(); g.arc(toX(snap.me.x), toY(snap.me.z), 4.5, 0, 7); g.stroke();
+    dot(meX, snap.me.z, 4.5, '#fff');
+    g.strokeStyle = '#000'; g.lineWidth = 1; g.beginPath(); g.arc(toX(meX), toY(snap.me.z), 4.5, 0, 7); g.stroke();
     void FACTION_INFO; void RESOURCES; void LAIR_KINDS;
     return hits;
   }
@@ -1209,7 +1219,9 @@ export class Hud {
     } else bar.hidden = true;
     const btn = $('btn-ctx');
     let label = '', act = '';
-    if (dl && !me.dead) {
+    const cv = !dl && !me.dead ? caveAction(w, me, this.faction) : null;
+    if (cv) { label = cv.label; act = cv.act; }
+    else if (dl && !me.dead) {
       const D = this.scene.delve;
       const near = D && D.portals.some((p) => (!p.hall || dl.cleared) && Math.hypot(p.x - me.x, p.z - me.z) < 3.5);
       if (near) { label = 'Climb out of the delve'; act = 'dexit'; }
