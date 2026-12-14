@@ -13,6 +13,7 @@ import { BODIES, bodyOf, standY, monsterMeshes, cullRadius } from '../client/ren
 import { monster } from '../client/render/models.js';
 import { flickOf, flickChoices, flickAction, DASH, OFF } from '../client/flick.js';
 import { DODGE } from '../shared/data/progression.js';
+import { INTEREST_RADIUS } from '../shared/constants.js';
 
 const NEW = ['bristleback', 'carrion_crow', 'ghoul', 'cairn_troll'];
 const ent = (id, x, z, type = 'gorb', hp = 100) => [id, 'm', x, z, 0, hp, 0, 5, type, ''];
@@ -57,24 +58,32 @@ test('the server sends monsters that wander back and forth over the edge of sigh
   const sess = newSession(), seenAt = new Map();
   let back = 0, now = 0;
   const views = new Map();
-  // six minutes of walking: whether a monster slips out and back in two minutes
-  // hangs on luck (ids and think phases shift whenever the world gains spawns)
-  for (let i = 0; i < 20 * 360; i++) {
+  // the wanderers alone slip out and back only by luck (ids and think phases
+  // shift whenever the world gains spawns), so one monster is walked over the
+  // edge of sight on purpose: out for 0.3 s every 2 s, well inside the fade
+  const R = INTEREST_RADIUS;
+  const edger = [...sim.monsters].filter((m) => !m.dead && !m.boss && !m.keeper).sort((a, b) => Math.hypot(a.x, a.z + 260) - Math.hypot(b.x, b.z + 260))[0];
+  const placeEdger = (t) => { edger.x = p.x + (t % 2 < 0.3 ? R + 3 : R - 3); edger.z = p.z; edger.hp = edger.maxHp; };
+  let edgerBack = 0;
+  for (let i = 0; i < 20 * 120; i++) {
     const t = i / 20;
     p.x = Math.sin(t / 3) * 30; p.z = -260 + Math.cos(t / 4) * 40; p.hp = p.maxHp; p.lastAct = sim.time;
+    placeEdger(t);
     sim.step(); sim.takeEvents();
+    placeEdger(t);
     if (i % 2) continue;
     now += 100;
     const s = buildSnapshot(sim, p, sess, []);
     intake(views, s.ents, now, 100);
     for (const e of s.ents) {
       if (e[1] !== 'm') continue;
-      if (seenAt.has(e[0]) && now - seenAt.get(e[0]) > 100 && now - seenAt.get(e[0]) <= FADE_MS) back++;
+      if (seenAt.has(e[0]) && now - seenAt.get(e[0]) > 100 && now - seenAt.get(e[0]) <= FADE_MS) { back++; if (e[0] === edger.id) edgerBack++; }
       seenAt.set(e[0], now);
       assert.ok(!views.get(e[0]).gone, 'every monster in the snapshot is drawn');
     }
   }
-  assert.ok(back > 0, 'some monsters did slip out and back (the bug needed this)');
+  assert.ok(edgerBack >= 30, `the walked monster slipped out and back every pass (${edgerBack})`);
+  assert.ok(back >= edgerBack, 'some monsters did slip out and back (the bug needed this)');
 });
 
 test('small monsters wade in deep water instead of vanishing under it', () => {
