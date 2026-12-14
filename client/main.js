@@ -354,7 +354,7 @@ class App {
       // facing is predicted too: toward the stick while you steer, toward the
       // server's facing when it says you are squared up to a foe (or at rest),
       // eased the short way round so a turn never steps with the snapshots
-      const want = selfFacing(vv.trot, this.lastVec, !!this.snap?.me?.fc);
+      const want = selfFacing(vv.trot, /** @type {[number, number]} */ (this.lastVec), !!this.snap?.me?.fc);
       this.face = easeAngle(this.face ?? vv.rot, want, SELF_TURN_RATE, dt);
       vv.rot = this.face;
     };

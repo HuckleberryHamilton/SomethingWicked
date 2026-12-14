@@ -95,7 +95,7 @@ test('drawnGroundAt matches the terrain triangles buildChunk draws', () => {
 });
 
 test('the home ring sits just above the drawn ground at every corner, on every plot', () => {
-  for (const f of ['witch', 'hunter']) {
+  for (const f of /** @type {const} */ (['witch', 'hunter'])) {
     for (const pl of townOf(f).plots) {
       const g = groundRing(new Geo(), world, pl.x, pl.z, 3.0, 3.25, 48, [1, 1, 1]);
       const d = g.data();
