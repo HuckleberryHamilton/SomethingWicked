@@ -3,7 +3,9 @@
 // the browser (offline / single-player mode). Clients only send intent:
 // movement, taps, ability presses and menu commands. Everything with a
 // consequence is decided here.
-import { DT, TICK_HZ, VALLEY, SIGHT_RANGE, LEVEL_CAP, PARTY_MAX, BAG_SLOTS, SEASON_DEFAULTS, ZONES, FACTION_INFO, enemyOf, INTEREST_RADIUS, WORLD_GEN, GRUDGE_NEAR } from '../constants.js';
+import { DT, TICK_HZ, VALLEY, SIGHT_RANGE, LEVEL_CAP, PARTY_MAX, BAG_SLOTS, SEASON_DEFAULTS, ZONES, FACTION_INFO, enemyOf, INTEREST_RADIUS, WORLD_GEN, GRUDGE_NEAR, CALENDAR } from '../constants.js';
+import { calendarAt, tickCalendar } from './calendar.js';
+import { setRally } from './raids.js';
 import { RNG, token } from '../rng.js';
 import { buildWorld } from '../world.js';
 import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
@@ -80,7 +82,7 @@ const realItems = (list) => (Array.isArray(list) ? list.filter(isItem) : []);
 
 export class Sim {
   /**
-   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number, revenants?:boolean}} opts
+   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number, revenants?:boolean, calendar?:Partial<typeof CALENDAR>}} opts
    */
   constructor(opts = {}) {
     this.opts = { seed: 20261204, bots: 24, ...opts };
@@ -88,6 +90,9 @@ export class Sim {
     this.rng = new RNG((opts.rngSeed ?? Date.now()) >>> 0);
     /** wall-clock milliseconds, for things that follow the real day (the House Well) */
     this.clock = opts.clock || (() => Date.now());
+    /** the valley's year, on the real clock (calendar.js); refreshed once a second */
+    this.calendarCfg = { ...CALENDAR, ...(opts.calendar || {}) };
+    this.calendar = calendarAt(this.clock(), this.calendarCfg);
     /** @type {any} the standings board, re-sorted every few seconds (standings.js) */
     this._st = null;
     this.world = buildWorld(this.opts.seed);
@@ -485,6 +490,7 @@ export class Sim {
       case 'unplace': res = eco.removeDecor(this, p, cmd.i | 0); break;
       case 'perk': res = eco.buyPerk(this, p, cmd.key); break;
       case 'well': res = well.draw(this, p); break;
+      case 'rally': res = setRally(this, p, !!cmd.on); if (res.ok) p.invDirty = true; break;
       case 'invite': res = this.invite(p, cmd.id); break;
       case 'accept': res = this.acceptInvite(p); break;
       case 'decline': p.invite = null; res = { ok: true }; break;
@@ -664,6 +670,7 @@ export class Sim {
     mon.tickRespawns(this);
     revenants.tick(this);
     obj.tick(this);
+    if (this.tickN % TICK_HZ === 0) tickCalendar(this);
   }
 
   tickPlayer(p) {
@@ -923,7 +930,9 @@ export class Sim {
   /** Shard XP multiplier; defaults to season-length scaling, clamped to [0.1, 1]. */
   xpRate() {
     const c = this.seasonCfg;
-    return c.xpRate > 0 ? c.xpRate : Math.min(1, Math.max(0.1, (45 * 60) / c.length));
+    // on the calendar a season is 1 to 3 days; pace it like a 2-day one (the 0.1 floor, as 12 h seasons were)
+    const len = c.calendar ? (2 * this.calendarCfg.dayMs) / 1000 : c.length;
+    return c.xpRate > 0 ? c.xpRate : Math.min(1, Math.max(0.1, (45 * 60) / len));
   }
 
   grantXp(p, amt) {

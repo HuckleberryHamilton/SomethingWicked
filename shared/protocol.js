@@ -10,6 +10,9 @@ import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
 import { wellView } from './sim/well.js';
+import { calendarWire } from './sim/calendar.js';
+import { seasonLeft } from './sim/objectives.js';
+import { rallyView } from './sim/raids.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys. */
 export const PROTOCOL = 7;
@@ -137,9 +140,13 @@ export function buildSnapshot(sim, p, session, events) {
       sh: sim.shrines.map((x) => [Math.round(x.prog), x.owner, x.present.witch, x.present.hunter]),
       bs: sim.bastions.map((b) => [Math.round((b.hp / b.maxHp) * 100), b.vuln, b.ruined]),
       lr: lairsNear(sim, p),
-      se: { n: s.n, name: s.name, left: Math.max(0, Math.round(s.len - (sim.time - s.start))), raid: s.raid, rl: s.raid ? Math.round(s.raidEnd - sim.time) : Math.round(s.nextRaid - sim.time), sc: s.score,
+      se: { n: s.n, name: s.name, left: seasonLeft(sim), cm: sim.seasonCfg.calendar ? 1 : 0, raid: s.raid, rl: s.raid ? Math.round(s.raidEnd - sim.time) : Math.round(s.nextRaid - sim.time), sc: s.score,
         // where you stand: [mode, score, place, of, ahead, aheadScore, behind, behindScore]
-        st: standingFor(sim, p) },
+        st: standingFor(sim, p),
+        // the valley's year (calendar.js): [year, key, day, days, freeze, secondsLeft, nextKey]
+        cal: calendarWire(sim.calendar),
+        // Raid Night at set times: seconds to the next two, and how long one lasts
+        ...(sim.seasonCfg.raidAt ? { rn: [Math.round(s.nextRaid - sim.time), Math.round((s.after ?? s.nextRaid) - sim.time)], rlen: sim.seasonCfg.raidLength } : {}) },
     },
     nodes: [...sim.nodesDown].map((n) => n.id),
     ev: events,
@@ -164,6 +171,8 @@ export function invData(sim, p) {
     boons: p.boons,
     stats: { power: r1(p.power), armor: r1(p.armor), crit: r2(p.crit), speed: r2(p.speed), range: r1(p.range), kind: p.kind, aps: r2(1 / p.atkInterval) },
     ledger: p.ledger,
+    // the Raid Night build-up (raids.js): who answered the rally, and how the last one went
+    raid: sim.seasonCfg.raidAt ? { rally: rallyView(sim, p), last: sim.season.lastRaid || null } : null,
     quests: p.quests ? { active: p.quests.active, offers: p.quests.offers, done: p.quests.done } : null,
     ways: h.ways || [],
     loadout: h.loadout,

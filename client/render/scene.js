@@ -28,6 +28,19 @@ const ENV = [
 const RAID = { fog: hex('#3a2430'), sky: hex('#b08aa0'), sun: hex('#ff8a6a') };
 /** Night falls with Raid Night: a cold moon, deep fog, and every fire matters. */
 const NIGHT = { fog: hex('#141a2c'), sky: hex('#34406a'), sun: hex('#7f93d8') };
+/**
+ * The valley's year (shared/sim/calendar.js) leans the light a little: fresh
+ * green in spring, warm in summer, amber in autumn, cold and snowy in winter.
+ * w is how far the air leans, gw how far the ground does.
+ */
+const SEASON_LOOK = {
+  spring: { fog: hex('#a9c7b6'), sky: hex('#d8eed9'), sun: hex('#fff6dc'), ground: hex('#5e9447'), w: 0.16, gw: 0.12 },
+  summer: { fog: hex('#c9c3a2'), sky: hex('#e6efff'), sun: hex('#fff1c2'), ground: hex('#7c923d'), w: 0.12, gw: 0.1 },
+  autumn: { fog: hex('#bb926a'), sky: hex('#ecd3b0'), sun: hex('#ffce8e'), ground: hex('#9b6a33'), w: 0.28, gw: 0.28 },
+  winter: { fog: hex('#c3cfe0'), sky: hex('#e4ecf8'), sun: hex('#dfe8ff'), ground: hex('#e4eaf2'), w: 0.38, gw: 0.42 },
+};
+/** In a long freeze, winter bites harder. */
+const FREEZE_LEAN = 1.4;
 const FIRE = [1, 0.55, 0.22];
 const FLASH = [1, 1, 1, 0.55];
 /** How far the sun's shadow box reaches around the camera (metres, half-size). */
@@ -583,6 +596,11 @@ export class Scene {
     // environment blends toward the zone the camera is in
     const zi = zoneAt(this.camT.z);
     let tgt = this.raid && zi >= 1 && zi <= 3 ? { fog: mix(ENV[zi].fog, RAID.fog, 0.6), sky: mix(ENV[zi].sky, RAID.sky, 0.5), sun: mix(ENV[zi].sun, RAID.sun, 0.5) } : ENV[zi];
+    // the time of year, under the night (which still wins)
+    const cal = se?.cal;
+    const look = cal && !this.delve ? SEASON_LOOK[cal[1]] : null;
+    const lean = look ? Math.min(0.8, look.w * (cal[4] && cal[1] === 'winter' ? FREEZE_LEAN : 1)) : 0;
+    if (look) tgt = { fog: mix(tgt.fog, look.fog, lean), sky: mix(tgt.sky, look.sky, lean), sun: mix(tgt.sun, look.sun, lean) };
     if (night > 0.01) tgt = { fog: mix(tgt.fog, NIGHT.fog, 0.8 * night), sky: mix(tgt.sky, NIGHT.sky, 0.75 * night), sun: mix(tgt.sun, NIGHT.sun, 0.85 * night).map((v) => v * (1 - 0.45 * night)) };
     // below ground: the dark, a cold or warm cast by kind, and only torches
     if (this.delve) tgt = { fog: this.delve.fog, sky: mix(this.delve.fog, [0.35, 0.33, 0.42], 0.6), sun: mix([0.12, 0.12, 0.16], this.delve.light, 0.25) };
@@ -590,7 +608,8 @@ export class Scene {
     const rp = regionPair(this.camT.x, this.camT.z);
     const bf = BIOMES[rp.a.biome].fog;
     if (bf && night < 0.9 && !this.delve) tgt = { ...tgt, fog: mix(tgt.fog, hex(bf), 0.4 * (1 - rp.t) * (1 - night)) };
-    const ground = this.delve ? mix(this.delve.fog, hex(this.delve.K.look.floor), 0.5) : mix(tgt.fog, hex(BIOMES[rp.a.biome].ground), 0.55).map((v) => v * (0.75 - 0.35 * night));
+    let ground = this.delve ? mix(this.delve.fog, hex(this.delve.K.look.floor), 0.5) : mix(tgt.fog, hex(BIOMES[rp.a.biome].ground), 0.55).map((v) => v * (0.75 - 0.35 * night));
+    if (look) ground = mix(ground, look.ground.map((v) => v * (0.8 - 0.4 * night)), Math.min(0.85, look.gw * (cal[4] && cal[1] === 'winter' ? FREEZE_LEAN : 1)));
     const k = this.delve ? Math.min(1, dt * 4) : Math.min(1, dt * 1.5);
     for (const key of ['fog', 'sky', 'sun']) for (let i = 0; i < 3; i++) this.env[key][i] += (tgt[key][i] - this.env[key][i]) * k;
     for (let i = 0; i < 3; i++) this.env.ground[i] += (ground[i] - this.env.ground[i]) * k;
@@ -718,6 +737,19 @@ export class Scene {
       const col = fire ? [0.75, 1, 0.45] : MOTE[zi];
       const life = 3 + Math.random() * 3;
       this.particles.push({ x, y: H(x, z) + 0.4 + Math.random() * 2.2, z, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.3) * 0.25, vz: (Math.random() - 0.5) * 0.5, life, t: life, col, size: fire ? 0.32 : 0.18, g: 0, a: fire ? 0.9 : 0.45, tw: Math.random() * 6 });
+    }
+    // the time of year: snow drifting down in winter (thicker in a long freeze), a few falling leaves in autumn
+    const cal = this.objState?.se?.cal;
+    const k = cal ? cal[1] : '';
+    if (k !== 'winter' && k !== 'autumn') return;
+    const fall = (k === 'winter' ? (cal[4] ? 22 : 12) : 3) * dt;
+    const m = Math.floor(fall) + (Math.random() < fall % 1 ? 1 : 0);
+    for (let i = 0; i < m && this.particles.length < 1700; i++) {
+      const x = this.camT.x + (Math.random() - 0.5) * 34, z = this.camT.z + (Math.random() - 0.3) * 34;
+      const life = 4 + Math.random() * 2;
+      const snow = k === 'winter';
+      const col = snow ? [0.95, 0.97, 1] : [1, 0.62 + Math.random() * 0.2, 0.25];
+      this.particles.push({ x, y: H(x, z) + 3 + Math.random() * 3, z, vx: (Math.random() - 0.5) * 0.6, vy: snow ? -0.75 : -0.55, vz: (Math.random() - 0.5) * 0.6, life, t: life, col, size: snow ? 0.15 : 0.2, g: 0, a: snow ? 0.85 : 0.7, tw: Math.random() * 6 });
     }
   }
 

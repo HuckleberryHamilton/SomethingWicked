@@ -3,6 +3,7 @@
 // interest-managed snapshots, reconnect/linger, bot backfill and saving.
 import { Sim } from '../shared/sim/sim.js';
 import { addBot } from '../shared/sim/bots.js';
+import { rallyFor } from '../shared/sim/raids.js';
 import { DT, SNAPSHOT_EVERY, FACTIONS, WORLD_GEN } from '../shared/constants.js';
 import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
 import { Accounts, Tries, passProblem } from './auth.js';
@@ -27,7 +28,7 @@ const cleanName = (s, max) => (typeof s === 'string' ? s.normalize('NFC').replac
 
 export class Shard {
   /**
-   * @param {{store:any, seed:number, bots:number, season:any, log:(lvl:string,msg:string,f?:any)=>void, maxPlayers?:number, revenants?:boolean, authCost?:{N:number,r:number,p:number}}} o
+   * @param {{store:any, seed:number, bots:number, season:any, log:(lvl:string,msg:string,f?:any)=>void, maxPlayers?:number, revenants?:boolean, calendar?:any, clock?:() => number, authCost?:{N:number,r:number,p:number}}} o
    */
   constructor(o) {
     this.store = o.store;
@@ -35,12 +36,22 @@ export class Shard {
     this.botTarget = o.bots;
     this.maxPlayers = o.maxPlayers ?? 100;
     const saved = this.store.getMeta('season');
-    this.sim = new Sim({ seed: o.seed, bots: 0, season: o.season, seasonNumber: saved?.n ?? 1, revenants: !!o.revenants });
+    this.sim = new Sim({ seed: o.seed, bots: 0, season: o.season, seasonNumber: saved?.n ?? 1, revenants: !!o.revenants, calendar: o.calendar, clock: o.clock });
     const sim = this.sim;
     if (saved) {
       sim.season.start = -(saved.elapsed ?? 0);
       sim.season.score = saved.score ?? sim.season.score;
       sim.season.nextRaid = sim.time + Math.max(30, saved.nextRaidIn ?? sim.seasonCfg.firstRaid);
+      // which part of the year this season belongs to. A season saved before
+      // seasons followed the calendar (no cal) carries on as the part of the
+      // year it is now, and ends with it; one saved in an earlier part of the
+      // year (the server was off when it turned) ends on the first tick, and
+      // its absent heirs retire as they come back, like any season's end.
+      if (sim.seasonCfg.calendar && Array.isArray(saved.cal) && typeof saved.cal[0] === 'number' && typeof saved.cal[1] === 'string') {
+        sim.season.cy = saved.cal[0];
+        sim.season.ck = saved.cal[1];
+      }
+      if (typeof saved.name === 'string' && saved.name && !(sim.seasonCfg.calendar && !Array.isArray(saved.cal))) sim.season.name = saved.name;
       sim.lastSeason = this.store.getMeta('lastSeason');
     }
     // shrines, bastions and a Raid Night in progress carry over a restart
@@ -468,7 +479,7 @@ export class Shard {
       this.saveHouse(h, sim.ents.get(h.heirId));
     }
     const s = sim.season;
-    this.store.setMeta('season', { n: s.n, elapsed: sim.time - s.start, score: s.score, nextRaidIn: s.nextRaid - sim.time });
+    this.store.setMeta('season', { n: s.n, name: s.name, elapsed: sim.time - s.start, score: s.score, nextRaidIn: s.nextRaid - sim.time, ...(s.ck ? { cal: [s.cy, s.ck] } : {}) });
     this.store.setMeta('world', worldState(sim));
     if (sim.lastSeason) this.store.setMeta('lastSeason', sim.lastSeason);
   }
@@ -493,7 +504,10 @@ export function worldState(sim) {
     season: s.n,
     shrines: sim.shrines.map((sh) => ({ id: sh.id, prog: Math.round(sh.prog * 100) / 100, owner: sh.owner })),
     bastions: sim.bastions.map((b) => ({ id: b.id, hp: Math.round(b.hp), ruined: !!b.ruined })),
-    raid: s.raid ? { left: Math.max(0, s.raidEnd - sim.time) } : null,
+    raid: s.raid ? { left: Math.max(0, s.raidEnd - sim.time), base: s.raidBase || null, breach: s.raidBreach || [], at: s.raidAt || 0, n: s.raidN || 0 } : null,
+    // the rally for the next Raid Night, so an update in the hour before keeps it
+    rally: sim.rally ? { at: sim.rally.at, who: [...sim.rally.who].map(([id, r]) => [id, r.n, r.f]), warned: sim.rally.warned } : null,
+    lastRaid: s.lastRaid || null,
   };
 }
 
@@ -518,5 +532,23 @@ export function restoreWorld(sim, w) {
   if (left) {
     sim.season.raid = true;
     sim.season.raidEnd = sim.time + left;
+    const base = w.raid.base;
+    if (base && typeof base.witch === 'number' && typeof base.hunter === 'number') sim.season.raidBase = { witch: base.witch, hunter: base.hunter };
+    sim.season.raidBreach = Array.isArray(w.raid.breach) ? w.raid.breach.filter((b) => Array.isArray(b) && FACTIONS.includes(b[0]) && typeof b[1] === 'string').slice(0, 20) : [];
+    if (typeof w.raid.at === 'number') sim.season.raidAt = w.raid.at;
+    if (typeof w.raid.n === 'number') sim.season.raidN = w.raid.n | 0;
+  }
+  // who answered the rally for the next Raid Night
+  const r = w.rally;
+  if (r && typeof r.at === 'number' && Array.isArray(r.who)) {
+    const R = rallyFor(sim, r.at);
+    for (const x of r.who.slice(0, 500)) if (Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string' && FACTIONS.includes(x[2])) R.who.set(x[0], { n: x[1].slice(0, 40), f: x[2] });
+    if (Array.isArray(r.warned)) R.warned = r.warned.filter((m) => typeof m === 'number');
+  }
+  const lr = w.lastRaid;
+  if (lr && typeof lr === 'object' && lr.got && typeof lr.got.witch === 'number' && typeof lr.got.hunter === 'number') {
+    sim.season.lastRaid = { n: lr.n | 0, got: { witch: lr.got.witch, hunter: lr.got.hunter }, won: FACTIONS.includes(lr.won) ? lr.won : null,
+      top: Array.isArray(lr.top) && typeof lr.top[0] === 'string' ? [lr.top[0], +lr.top[1] || 0, FACTIONS.includes(lr.top[2]) ? lr.top[2] : ''] : null,
+      breach: Array.isArray(lr.breach) ? lr.breach.filter((b) => Array.isArray(b) && FACTIONS.includes(b[0]) && typeof b[1] === 'string').slice(0, 20) : [] };
   }
 }

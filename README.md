@@ -72,7 +72,7 @@ docker build -t something-wicked .
 docker run -p 8080:8080 -v wicked-data:/data something-wicked
 ```
 
-Environment: `PORT`, `HOST`, `DATA_DIR`, `BOTS` (backfill target), `MAX_PLAYERS` (100), `SEASON_MINUTES` (720), `FIRST_RAID_MINUTES`, `RAID_EVERY_MINUTES` (45), `RAID_MINUTES` (10), `SEED`, `ALLOWED_ORIGINS`. Put it behind a TLS proxy (Caddy, nginx, a platform load balancer) so the page is served over HTTPS and the socket over WSS. One process is one shard; run more processes for more valleys.
+Environment: `PORT`, `HOST`, `DATA_DIR`, `BOTS` (backfill target), `MAX_PLAYERS` (100), `SEASON_CLOCK` (`calendar`: each Season is one part of the week-long year; `fixed`: use `SEASON_MINUTES`), `SEASON_MINUTES` (720), `FIRST_RAID_MINUTES`, `RAID_EVERY_MINUTES` (45), `RAID_MINUTES` (10), `SEED`, `ALLOWED_ORIGINS`. Put it behind a TLS proxy (Caddy, nginx, a platform load balancer) so the page is served over HTTPS and the socket over WSS. One process is one shard; run more processes for more valleys.
 
 Health check: `GET /healthz` (tick timing, entity count, store kind).
 

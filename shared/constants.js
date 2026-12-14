@@ -79,6 +79,23 @@ export const RULINGS = {
 
 export const TOWN_Z = 558;
 
+/**
+ * The valley's year (shared/sim/calendar.js): spring, summer, autumn and
+ * winter over one real week, on the server's local midnights. A separate
+ * clock from the competitive Season above.
+ */
+export const CALENDAR = {
+  /** Local day number (as in well.js dayOf) of the first day of year 1: Monday 7 December 2026. */
+  epochDay: 20794,
+  /** Length of a calendar day in ms. Shorter than a real day only for testing (server env CALENDAR_DAY_MINUTES). */
+  dayMs: 86400000,
+  /** Each year's roll for a long freeze (2 summer, 3 winter, 1 spring, 1 autumn). Never two years running. */
+  longFreezeChance: 0.25,
+  /** Changes which years roll a long freeze. With 20, year 2 (from 14 Dec 2026) is a normal year and year 3 a long freeze. */
+  salt: 20,
+};
+
+
 export const SEASON_DEFAULTS = {
   /** Seconds. Local prototype seasons are short so the whole loop is visible. */
   length: 45 * 60,
@@ -87,4 +104,16 @@ export const SEASON_DEFAULTS = {
   firstRaid: 5 * 60,
   raidEvery: 8 * 60,
   raidLength: 150,
+  /**
+   * true: each season is one part of the valley's year (calendar.js), so it
+   * ends when spring turns to summer and so on, on the real clock, and length
+   * is ignored. false: a fixed length of game time (offline play, tests).
+   */
+  calendar: false,
+  /**
+   * Raid Night at set local times of day (minutes after midnight), instead of
+   * firstRaid/raidEvery. null = on the timer (offline play, tests).
+   * @type {number[]|null}
+   */
+  raidAt: null,
 };

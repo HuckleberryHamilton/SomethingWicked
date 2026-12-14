@@ -2,12 +2,16 @@
 // SomethingWicked shard server: static client + WebSocket game endpoint.
 // Zero runtime dependencies. Configure with environment variables:
 //   PORT=8080 HOST=0.0.0.0 DATA_DIR=./data BOTS=20 MAX_PLAYERS=100
-//   SEASON_MINUTES=720 RAID_EVERY_MINUTES=45 RAID_MINUTES=10 SEED=20261204
+//   SEASON_CLOCK=calendar   (default: each Season is one part of the valley's week-long year;
+//                            fixed = SEASON_MINUTES of game time instead)
+//   RAID_TIMES=12:30,20:00   (calendar seasons: Raid Night's local start times; RAID_MINUTES long, 20 by default)
+//   SEASON_MINUTES=720 RAID_EVERY_MINUTES=45 RAID_MINUTES=10 SEED=20261204   (fixed seasons)
 //   ALLOWED_ORIGINS=https://play.example.com   (comma list; empty = any; https://*.trycloudflare.com matches any name under it)
 //   TRUST_PROXY=1   (believe X-Forwarded-For; only behind your own proxy)
 //   STATIC=dist   (serve the built bundle instead of the source tree)
 //   STOP_FILE=path   (creating this file makes the server save and exit; used on Windows)
 //   REVENANTS=1   (slain heirs may rise as named revenants; off unless set)
+//   CALENDAR_DAY_MINUTES=5   (testing only: make the valley's week-long year run on short days)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +20,7 @@ import { attachWs } from './ws.js';
 import { openStore, checkSaveFormat } from './store.js';
 import { Shard } from './shard.js';
 import { VERSION, SAVE_FORMAT } from '../shared/constants.js';
+import { parseRaidTimes } from '../shared/sim/raids.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -29,14 +34,18 @@ const cfg = {
   maxPlayers: num(env.MAX_PLAYERS, 100),
   seed: num(env.SEED, 20261204),
   season: {
+    calendar: env.SEASON_CLOCK !== 'fixed',
     length: num(env.SEASON_MINUTES, 720) * 60,
     firstRaid: num(env.FIRST_RAID_MINUTES, 20) * 60,
     raidEvery: num(env.RAID_EVERY_MINUTES, 45) * 60,
-    raidLength: num(env.RAID_MINUTES, 10) * 60,
+    raidLength: num(env.RAID_MINUTES, env.SEASON_CLOCK === 'fixed' ? 10 : 20) * 60,
+    // on the calendar, Raid Night falls twice a day at set local times (RAID_TIMES=12:30,20:00)
+    raidAt: env.SEASON_CLOCK === 'fixed' ? null : parseRaidTimes(env.RAID_TIMES || '12:30,20:00'),
   },
   origins: env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : null,
   trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
   revenants: env.REVENANTS === '1' || env.REVENANTS === 'true',
+  calendar: num(env.CALENDAR_DAY_MINUTES, 0) > 0 ? { dayMs: num(env.CALENDAR_DAY_MINUTES, 0) * 60000 } : undefined,
   static: env.STATIC === 'dist' || process.argv.includes('--dist') ? 'dist' : 'src',
 };
 
@@ -90,7 +99,7 @@ if (saveProblem) {
   store.close();
   process.exit(3);
 }
-const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers, revenants: cfg.revenants });
+const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers, revenants: cfg.revenants, calendar: cfg.calendar });
 
 const server = http.createServer((req, res) => {
   const url = req.url || '/';
