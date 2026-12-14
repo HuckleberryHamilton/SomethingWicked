@@ -850,7 +850,9 @@ export class Hud {
     this.txt('ev-score', String(score));
     this.txt('ev-place', place ? ordinal(place) : '—');
     // the time never splits across two lines
-    const what = raid ? `Raid Night · <span class="nw">${fmtTime(se.rl)} left</span>` : `Season ${se.n} · ends <span class="nw">in ${fmtLong(se.left)}</span>`;
+    // on the calendar the season is named for its part of the year ("Winter · ends in 5h 2m")
+    const sname = seasonLabel(se);
+    const what = raid ? `Raid Night · <span class="nw">${fmtTime(se.rl)} left</span>` : `${esc(sname)} · ends <span class="nw">in ${fmtLong(se.left)}</span>`;
     this.html('ev-what', what);
     // the narrow cloth has room for a name and a gap, so the arrow stands in for their place (yours is on the head);
     // a gap of nothing is a tie, and +0 reads like a bug, so it shows only once there is one
@@ -862,7 +864,7 @@ export class Hud {
     const tip = tips[Math.floor(performance.now() / TIP_EVERY) % tips.length];
     this.html('ev-tip', `${esc(tip[0])}${tip[1] ? ` <b>${esc(tip[1])}</b>` : ''}`);
     this.txt('ev-next', raid ? 'Hold two shrines to breach their bastion' : `Raid Night in ${fmtTime(se.rl)}`);
-    const label = `${raid ? 'Raid Night' : 'Season ' + se.n}: ${raid ? 'renown this raid' : 'renown'} ${score}, ${place ? ordinal(place) + ' of ' + of : 'not placed'}. Tap to ${this.el('evb').classList.contains('open') ? 'roll up' : 'unroll'}`;
+    const label = `${raid ? 'Raid Night' : sname}: ${raid ? 'renown this raid' : 'renown'} ${score}, ${place ? ordinal(place) + ' of ' + of : 'not placed'}. Tap to ${this.el('evb').classList.contains('open') ? 'roll up' : 'unroll'}`;
     if (this.vals.get('ev:lbl') !== label) { this.vals.set('ev:lbl', label); this.el('evb').setAttribute('aria-label', label); }
     // the valley's numbers, under the map (the season clock already hangs on the standing banner)
     this.html('world-score', `<b class="w">Witches ${se.sc.witch}</b> <span>·</span> <b class="h">${se.sc.hunter} Hunters</b>`);
@@ -1160,4 +1162,17 @@ export function yearLine(cal) {
   const name = k.charAt(0).toUpperCase() + k.slice(1);
   const when = days > 1 ? `day ${day} of ${days}` : 'one day';
   return freeze && k === 'winter' ? `Long freeze · winter ${when}` : `${name} · ${when}`;
+}
+
+/**
+ * What the standing banner calls the season: its part of the year when
+ * seasons follow the calendar ("Spring", "Long freeze" for a long winter),
+ * otherwise its number ("Season 4").
+ * @param {any} se snap.obj.se
+ */
+export function seasonLabel(se) {
+  const cal = se?.cal;
+  if (!se?.cm || !cal) return `Season ${se?.n ?? ''}`.trim();
+  if (cal[4] && cal[1] === 'winter') return 'Long freeze';
+  return cal[1].charAt(0).toUpperCase() + cal[1].slice(1);
 }

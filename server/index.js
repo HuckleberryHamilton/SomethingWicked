@@ -2,6 +2,8 @@
 // SomethingWicked shard server: static client + WebSocket game endpoint.
 // Zero runtime dependencies. Configure with environment variables:
 //   PORT=8080 HOST=0.0.0.0 DATA_DIR=./data BOTS=20 MAX_PLAYERS=100
+//   SEASON_CLOCK=calendar   (default: each Season is one part of the valley's week-long year;
+//                            fixed = SEASON_MINUTES of game time instead)
 //   SEASON_MINUTES=720 RAID_EVERY_MINUTES=45 RAID_MINUTES=10 SEED=20261204
 //   ALLOWED_ORIGINS=https://play.example.com   (comma list; empty = any; https://*.trycloudflare.com matches any name under it)
 //   TRUST_PROXY=1   (believe X-Forwarded-For; only behind your own proxy)
@@ -30,6 +32,7 @@ const cfg = {
   maxPlayers: num(env.MAX_PLAYERS, 100),
   seed: num(env.SEED, 20261204),
   season: {
+    calendar: env.SEASON_CLOCK !== 'fixed',
     length: num(env.SEASON_MINUTES, 720) * 60,
     firstRaid: num(env.FIRST_RAID_MINUTES, 20) * 60,
     raidEvery: num(env.RAID_EVERY_MINUTES, 45) * 60,

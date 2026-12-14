@@ -135,7 +135,7 @@ Every level-up offers three random boons; pick one. They stack and die with the 
 
 ## Seasons and Raid Night
 
-- A season is the unit of play. It has a soft level cap of 25. Offline seasons last 45 min; server seasons default to 12 h (configurable).
+- A season is the unit of play. It has a soft level cap of 25. On a server each season is one part of the valley's year (below): spring, summer or autumn last 2 days, winter 1, and a long freeze winter 3, ending at the server's local midnight. `SEASON_CLOCK=fixed` goes back to `SEASON_MINUTES` of game time. Offline seasons last 45 min. XP pacing stays at the 0.1 floor that 12 h seasons had.
 - **Shrines** in the contested middle are captured by standing on them (net presence pushes a -100..100 meter). Held shrines score every 5 s.
 - **Raid Night** comes on a timer. During it shrine scoring doubles, and a faction holding two shrines can breach the enemy Bastion (6500 HP, shoots trespassers). A breach scores 150 and marks every attacker's ledger. Bastions rebuild at dawn.
 - **The Gorb Mother** waits in the Warren: level 25, telegraphed 5.5 m slams, summons gorblets, enrages below 30%. Killing her scores 120, drops rare gear and sends a *Mother's Eye* trophy to the killer's home. Both factions can fight her (and each other) there.
@@ -143,10 +143,11 @@ Every level-up offers three random boons; pick one. They stack and die with the 
 
 ## The valley's year
 
-- Separate from the competitive Season above. The year follows the real clock, one real week long, turning at the server's local midnight. Year 1 began Monday 7 December 2026 (`CALENDAR` in `shared/constants.js`, code in `shared/sim/calendar.js`).
+- On a server, each part of the year is one Season (above). The year follows the real clock, one real week long, turning at the server's local midnight. Year 1 began Monday 7 December 2026 (`CALENDAR` in `shared/constants.js`, code in `shared/sim/calendar.js`).
 - **A plain year:** spring 2 days, summer 2, autumn 2, winter 1.
 - **A long freeze year:** spring 1, summer 2, autumn 1, winter 3. Each year rolls 1 in 4 for a long freeze (`longFreezeChance`), never two years running, so about one week in five. Every server and phone works it out from the date, so nothing is saved. Year 2 is plain and year 3 is the first long freeze.
-- What it changes today: the light and ground lean toward the time of year (green spring, warm summer, amber autumn with falling leaves, cold winter with snow on the ground and snowfall, heavier in a long freeze), a line under the map banner, a line on the season sheet, and a feed line when it turns. It touches nothing about heirs, renown, Raid Night or the Season's end.
+- What it changes: when each Season ends (heirs retire and honors are named at each turn of the year), the standing banner names the season ("Spring · ends in 1d 4h", "Long freeze"), the light and ground lean toward the time of year (green spring, warm summer, amber autumn with falling leaves, cold winter with snow, heavier in a long freeze), and a line under the map banner and on the season sheet. Raid Night keeps its own timer (every 45 min by default) inside each season.
+- Upgrading a live valley: the 12 h season running at the update carries on, with its number and score, as the part of the year it is in, and ends with it. A season saved in an earlier part of the year (the server was off when it turned) ends on the first tick, and its absent heirs retire as they come back.
 - `CALENDAR_DAY_MINUTES=5` on the server runs the year on short days, for testing only.
 
 ## Home, crafting and decor

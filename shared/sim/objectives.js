@@ -4,16 +4,21 @@
 import { DT, FACTION_INFO, enemyOf } from '../constants.js';
 import { fire, recalc } from './combat.js';
 import { epitaph, computeHonors, heirName } from './lineage.js';
+import { seasonLine } from './calendar.js';
 
 const SEASON_NAMES = ['The Thinning Veil', 'Ash and Silver', 'The Long Moon', 'Gorbfall', 'The Hollow Harvest', 'Wardbreak'];
 
 export function newSeason(sim, n) {
   const c = sim.seasonCfg;
+  const cal = sim.calendar;
   return {
     n,
-    name: SEASON_NAMES[(n - 1) % SEASON_NAMES.length],
+    name: c.calendar ? `${cal.name}, year ${cal.year}` : SEASON_NAMES[(n - 1) % SEASON_NAMES.length],
     start: sim.time,
     len: c.length,
+    /** on the calendar: which part of the year this season is (it ends when that changes) */
+    cy: c.calendar ? cal.year : 0,
+    ck: c.calendar ? cal.k : '',
     nextRaid: sim.time + c.firstRaid,
     raidEnd: 0,
     raid: false,
@@ -114,7 +119,19 @@ export function tick(sim) {
   }
 
   // ── season end ──
-  if (!s.over && t - s.start >= s.len) endSeason(sim);
+  if (!s.over && (sim.seasonCfg.calendar ? seasonTurned(sim) : t - s.start >= s.len)) endSeason(sim);
+}
+
+/** On the calendar, a season ends when its part of the year does. */
+export function seasonTurned(sim) {
+  const s = sim.season, c = sim.calendar;
+  return c.year !== s.cy || c.k !== s.ck;
+}
+
+/** Seconds left in the season, by its own clock. */
+export function seasonLeft(sim) {
+  const s = sim.season;
+  return sim.seasonCfg.calendar ? sim.calendar.left : Math.max(0, Math.round(s.len - (sim.time - s.start)));
 }
 
 export function breach(sim, b, src) {
@@ -155,6 +172,8 @@ export function endSeason(sim) {
     sim.emit({ e: 'season_end', to: p.id, summary, record: p.ledger, next: heirName(p.house.given, p.house.gen + 1) });
   }
   sim.feedLine(winner ? `Season ${s.n} ends. The ${FACTION_INFO[winner].name} carry the valley.` : `Season ${s.n} ends in a draw.`, 'season');
+  // on the calendar, the new part of the year is the new season, and the feed says so after the old one closes
+  if (sim.seasonCfg.calendar) sim.feedLine(seasonLine(sim.calendar), 'season');
 
   // new season: fresh heirs for everyone, the Houses carry on
   sim.season = newSeason(sim, s.n + 1);

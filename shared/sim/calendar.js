@@ -1,12 +1,12 @@
 // @ts-check
 // The valley's year: spring, summer, autumn and winter, a real week long.
 //
-// This is the weather calendar, and it follows the real clock, so a day of
-// spring is a day of your life. It is a different clock from the competitive
-// Season (the numbered one on the standing banner, with Raid Night and heirs
-// retiring at its end), which runs on the shard's own game time and is set by
-// SEASON_MINUTES. Nothing about heirs, renown or Raid Night hangs off this
-// calendar; it changes the look of the valley and says so in the feed.
+// It follows the real clock, so a day of spring is a day of your life. On a
+// server (SEASON_DEFAULTS.calendar, on unless SEASON_CLOCK=fixed) each
+// numbered Season is one part of this year: Season 5 might be "Spring, year 2",
+// ending when summer comes, and heirs retire then. Offline play and most tests
+// keep fixed-length seasons of game time instead. Either way the calendar sets
+// the look of the valley (light, ground, snow, autumn leaves).
 //
 // A normal year: spring 2 days, summer 2, autumn 2, winter 1.
 // A long freeze year: spring 1, summer 2, autumn 1, winter 3.
@@ -137,5 +137,6 @@ export function tickCalendar(sim) {
   const c = calendarAt(sim.clock(), sim.calendarCfg);
   const was = sim.calendar;
   sim.calendar = c;
-  if (was && (was.k !== c.k || was.year !== c.year)) sim.feedLine(seasonLine(c), 'season');
+  // when seasons follow the calendar, the season's end says it instead (objectives.js)
+  if (was && !sim.seasonCfg.calendar && (was.k !== c.k || was.year !== c.year)) sim.feedLine(seasonLine(c), 'season');
 }

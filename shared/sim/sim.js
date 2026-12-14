@@ -928,7 +928,9 @@ export class Sim {
   /** Shard XP multiplier; defaults to season-length scaling, clamped to [0.1, 1]. */
   xpRate() {
     const c = this.seasonCfg;
-    return c.xpRate > 0 ? c.xpRate : Math.min(1, Math.max(0.1, (45 * 60) / c.length));
+    // on the calendar a season is 1 to 3 days; pace it like a 2-day one (the 0.1 floor, as 12 h seasons were)
+    const len = c.calendar ? (2 * this.calendarCfg.dayMs) / 1000 : c.length;
+    return c.xpRate > 0 ? c.xpRate : Math.min(1, Math.max(0.1, (45 * 60) / len));
   }
 
   grantXp(p, amt) {

@@ -104,4 +104,10 @@ export const SEASON_DEFAULTS = {
   firstRaid: 5 * 60,
   raidEvery: 8 * 60,
   raidLength: 150,
+  /**
+   * true: each season is one part of the valley's year (calendar.js), so it
+   * ends when spring turns to summer and so on, on the real clock, and length
+   * is ignored. false: a fixed length of game time (offline play, tests).
+   */
+  calendar: false,
 };

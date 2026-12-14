@@ -27,7 +27,7 @@ const cleanName = (s, max) => (typeof s === 'string' ? s.normalize('NFC').replac
 
 export class Shard {
   /**
-   * @param {{store:any, seed:number, bots:number, season:any, log:(lvl:string,msg:string,f?:any)=>void, maxPlayers?:number, revenants?:boolean, calendar?:any, authCost?:{N:number,r:number,p:number}}} o
+   * @param {{store:any, seed:number, bots:number, season:any, log:(lvl:string,msg:string,f?:any)=>void, maxPlayers?:number, revenants?:boolean, calendar?:any, clock?:() => number, authCost?:{N:number,r:number,p:number}}} o
    */
   constructor(o) {
     this.store = o.store;
@@ -35,12 +35,22 @@ export class Shard {
     this.botTarget = o.bots;
     this.maxPlayers = o.maxPlayers ?? 100;
     const saved = this.store.getMeta('season');
-    this.sim = new Sim({ seed: o.seed, bots: 0, season: o.season, seasonNumber: saved?.n ?? 1, revenants: !!o.revenants, calendar: o.calendar });
+    this.sim = new Sim({ seed: o.seed, bots: 0, season: o.season, seasonNumber: saved?.n ?? 1, revenants: !!o.revenants, calendar: o.calendar, clock: o.clock });
     const sim = this.sim;
     if (saved) {
       sim.season.start = -(saved.elapsed ?? 0);
       sim.season.score = saved.score ?? sim.season.score;
       sim.season.nextRaid = sim.time + Math.max(30, saved.nextRaidIn ?? sim.seasonCfg.firstRaid);
+      // which part of the year this season belongs to. A season saved before
+      // seasons followed the calendar (no cal) carries on as the part of the
+      // year it is now, and ends with it; one saved in an earlier part of the
+      // year (the server was off when it turned) ends on the first tick, and
+      // its absent heirs retire as they come back, like any season's end.
+      if (sim.seasonCfg.calendar && Array.isArray(saved.cal) && typeof saved.cal[0] === 'number' && typeof saved.cal[1] === 'string') {
+        sim.season.cy = saved.cal[0];
+        sim.season.ck = saved.cal[1];
+      }
+      if (typeof saved.name === 'string' && saved.name && !(sim.seasonCfg.calendar && !Array.isArray(saved.cal))) sim.season.name = saved.name;
       sim.lastSeason = this.store.getMeta('lastSeason');
     }
     // shrines, bastions and a Raid Night in progress carry over a restart
@@ -468,7 +478,7 @@ export class Shard {
       this.saveHouse(h, sim.ents.get(h.heirId));
     }
     const s = sim.season;
-    this.store.setMeta('season', { n: s.n, elapsed: sim.time - s.start, score: s.score, nextRaidIn: s.nextRaid - sim.time });
+    this.store.setMeta('season', { n: s.n, name: s.name, elapsed: sim.time - s.start, score: s.score, nextRaidIn: s.nextRaid - sim.time, ...(s.ck ? { cal: [s.cy, s.ck] } : {}) });
     this.store.setMeta('world', worldState(sim));
     if (sim.lastSeason) this.store.setMeta('lastSeason', sim.lastSeason);
   }
