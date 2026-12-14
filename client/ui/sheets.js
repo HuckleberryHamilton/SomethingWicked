@@ -5,7 +5,7 @@ import { ITEMS, QUALITY, RESOURCES, RECIPES, recipeAllowed, DECOR, HOME_TIERS, d
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
 import { shareCard } from './card.js';
-import { BOONS, PERKS, ABILITIES, AFFINITIES, ABILITY_BY_KEY, apCost, affinityKeys } from '../../shared/data/progression.js';
+import { BOONS, PERKS, ABILITIES, AFFINITIES, ABILITY_BY_KEY, apCost, affinityKeys, RELICS, knows } from '../../shared/data/progression.js';
 import { BAG_SLOTS } from '../../shared/constants.js';
 import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
@@ -319,13 +319,15 @@ export class Sheets {
       const a = ABILITY_BY_KEY[k];
       return `<button class="ldslot${i === slot ? ' on' : ''}" data-act="lslot" data-i="${i}"><small>Slot ${i + 1}</small>${icon(a?.icon || 'star')}<b>${esc(a?.name || k)}</b><span>${a ? `${a.cd}s · ${apCost(a)} AP` : ''}</span></button>`;
     }).join('');
+    const relics = this.inv?.relics || [];
     const row = (a) => {
       const at = keys.indexOf(a.key);
-      const locked = (a.lvl || 1) > me.l;
-      const btn = locked ? `<span class="lockd">${icon('lock')}Level ${a.lvl}</span>`
+      const locked = !knows(a, me.l, relics);
+      const found = a.relic && relics.includes(a.key) && (a.lvl || 1) > me.l;
+      const btn = locked ? `<span class="lockd">${icon('lock')}Level ${a.lvl}${a.relic ? ' or a page' : ''}</span>`
         : at === slot ? '<span class="pill up">In this slot</span>'
           : `<button class="btn${at >= 0 ? ' ghost' : ''}" data-act="ready" data-k="${a.key}">${at >= 0 ? `${icon('swap')}Swap` : 'Ready'}</button>`;
-      return `<div class="item ab-row${locked ? ' locked' : ''}${at >= 0 ? ' inuse' : ''}">${icon(a.icon)}<div><h4>${esc(a.name)}${at >= 0 ? `<small class="slotno">slot ${at + 1}</small>` : ''}</h4><p>${esc(a.desc)}</p><p class="abmeta">${a.cd}s cooldown · ${apCost(a)} AP${a.lvl > 1 ? ` · from level ${a.lvl}` : ''}</p></div>${btn}</div>`;
+      return `<div class="item ab-row${locked ? ' locked' : ''}${at >= 0 ? ' inuse' : ''}">${icon(a.icon)}<div><h4>${esc(a.name)}${at >= 0 ? `<small class="slotno">slot ${at + 1}</small>` : ''}</h4><p>${esc(a.desc)}</p><p class="abmeta">${a.cd}s cooldown · ${apCost(a)} AP${found ? ' · your House found its page' : a.lvl > 1 ? ` · from level ${a.lvl}` : ''}</p></div>${btn}</div>`;
     };
     const calling = A
       ? `<div class="sec" style="color:${A.color}">${esc(A.name)} <small style="font:600 12px var(--ui);color:var(--faint)">${esc(A.tag)}</small></div>
@@ -337,7 +339,13 @@ export class Sheets {
       <div class="loadout">${slots}</div>
       ${calling}
       <div class="sec">${esc(FACTION_INFO[f].single)} abilities</div>
-      <div class="list">${ABILITIES[f].map(row).join('')}</div>`;
+      <div class="list">${ABILITIES[f].filter((a) => (a.lvl || 1) < 12).map(row).join('')}</div>
+      <div class="sec">The long road</div>
+      <p class="note">One more every level or two, up to level 23. Nothing new comes at 24 and 25: that is the time to bring your best things home and go out in a blaze of glory.</p>
+      <div class="list">${ABILITIES[f].filter((a) => (a.lvl || 1) >= 12).map(row).join('')}</div>
+      <div class="sec">Relics</div>
+      <p class="note">Either side can learn these. Each comes at its level, or sooner when a delve keeper's chest gives your House its page. A page stays with the House for every heir.</p>
+      <div class="list">${RELICS.map(row).join('')}</div>`;
   }
 
   /** Choose (or change) the heir's calling. */

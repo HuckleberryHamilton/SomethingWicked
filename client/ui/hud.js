@@ -188,6 +188,49 @@ export class Hud {
     });
   }
 
+  /** The arc wears the calling's colours, with its seal pressed where it bends. */
+  callingLook(A) {
+    const ctl = document.getElementById('controls');
+    const seal = document.getElementById('arc-seal');
+    if (!ctl || !seal) return;
+    ctl.classList.toggle('called', !!A);
+    if (A) ctl.style.setProperty('--acc', A.color); else ctl.style.removeProperty('--acc');
+    seal.hidden = !A;
+    if (A) { seal.querySelector('use')?.setAttribute('href', '#i-' + A.icon); seal.title = A.name; }
+  }
+
+  /** A calling chosen: a moment for it, and its two abilities fly into the arc. */
+  callingChosen(A) {
+    this.splash({ title: A.name, sub: 'Your calling', icon: A.icon, color: A.color, big: true, lines: [esc(A.tag || ''), (A.abilities || []).map((a) => `<em style="color:${A.color}">${esc(a.name)}</em>`).join(' · ')] });
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const seal = document.getElementById('arc-seal');
+    seal?.animate([{ transform: 'scale(2.6) rotate(-30deg)', opacity: 0 }, { transform: 'scale(.8)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 700, delay: 1500, easing: 'cubic-bezier(.2,1.6,.4,1)', fill: 'backwards' });
+    (A.abilities || []).slice(0, 2).forEach((a, i) => {
+      const to = document.querySelector(`.ab${i}`)?.getBoundingClientRect();
+      if (!to) return;
+      const el = document.createElement('div');
+      el.className = 'flyab';
+      el.style.setProperty('--c', A.color);
+      el.innerHTML = `<svg><use href="#i-${a.icon}"/></svg>`;
+      const x0 = innerWidth / 2 + (i ? 40 : -40), y0 = innerHeight / 2 + 60;
+      const x1 = to.left + to.width / 2, y1 = to.top + to.height / 2;
+      el.style.left = x0 + 'px'; el.style.top = y0 + 'px';
+      document.body.appendChild(el);
+      const dx = x1 - x0, dy = y1 - y0;
+      const anim = el.animate([
+        { transform: 'scale(.2)', opacity: 0 },
+        { transform: 'scale(1.25)', opacity: 1, offset: 0.25 },
+        { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 70}px) scale(1.1) rotate(${i ? 200 : -200}deg)`, offset: 0.6 },
+        { transform: `translate(${dx}px, ${dy}px) scale(.9) rotate(${i ? 360 : -360}deg)`, opacity: 1, offset: 0.95 },
+        { transform: `translate(${dx}px, ${dy}px) scale(1.4)`, opacity: 0 },
+      ], { duration: 1300, delay: 1100 + i * 220, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
+      anim.onfinish = () => {
+        el.remove();
+        document.querySelector(`.ab${i}`)?.animate([{ boxShadow: `0 0 0 0 ${A.color}` }, { boxShadow: `0 0 0 14px transparent` }], { duration: 500, easing: 'ease-out' });
+      };
+    });
+  }
+
   setFaction(f) {
     this.faction = f;
     this.vessel.setFaction(f);
@@ -238,6 +281,10 @@ export class Hud {
       const seal = this.el('seal');
       seal.hidden = !Acall;
       if (Acall) { seal.querySelector('use')?.setAttribute('href', '#i-' + Acall.icon); seal.style.setProperty('--wax', Acall.color); seal.title = Acall.name; }
+      this.callingLook(Acall);
+      // a calling chosen just now (not one already held when you came in)
+      if (Acall && this.vals.get('sealSeen') === '') this.callingChosen(Acall);
+      this.vals.set('sealSeen', me.aff || '');
     }
     // the portrait wears the House's look
     const pk = this.faction + ':' + (inv?.house?.look ?? 0);

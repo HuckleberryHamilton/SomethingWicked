@@ -58,6 +58,13 @@ export function swingPose(t) {
   return [STRUCK + (REST - STRUCK) * k, ROLL_END * (1 - k), 0.18 * (1 - k), 0];
 }
 
+/** How each kind of ground looks: its disc, its turning ring, its particles. */
+const ZONE_LOOK = {
+  cinders: { disc: [1, 0.35, 0.1, 1], ring: [1, 0.5, 0.15, 1], p: [1, 0.55, 0.2], rate: 0.8 },
+  cauldron: { disc: [0.3, 0.85, 0.45, 1], ring: [0.5, 1, 0.6, 1], p: [0.6, 1, 0.65], rate: 0.6, up: true },
+  caltrops: { disc: [0.55, 0.55, 0.6, 1], ring: [0.8, 0.8, 0.85, 1], p: [0.9, 0.9, 1], rate: 0.35, still: true },
+};
+
 export class Scene {
   /** @param {HTMLCanvasElement} canvas @param {any} world */
   constructor(canvas, world) {
@@ -365,7 +372,39 @@ export class Scene {
       case 'gathered': { const c = NODE_GLINT[ev.r] || [1, 1, 1]; this.burst(ev.x, y + 0.5, ev.z, 14, c, 3.5, 0.9, 0.5, -3, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 1.6, t0: T, life: 0.5, col: c }); break; }
       case 'craft': this.burst(ev.x, y + 1.2, ev.z, 30, [1, 0.85, 0.45], 4, 1.1, 0.6, -3, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.2, t0: T, life: 0.8, col: hex('#ffd36a') }); break;
       case 'blink': this.burst(ev.x, y + 0.8, ev.z, 22, ev.col === 'smoke' ? [0.75, 0.72, 0.7] : [0.55, 0.35, 0.9], 3, 0.7, 0.5, -1); if (ev.r) this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.5, col: hex('#c8c0b4') }); break;
-      case 'mark': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: ev.col === 'curse' ? hex('#9a5cff') : hex('#ff4d3c') }); this.burst(ev.x, y + 1.2, ev.z, 16, ev.col === 'curse' ? [0.6, 0.3, 1] : [1, 0.3, 0.2], 3, 0.7, ev.r * 0.5, -1, true); break;
+      case 'mark': {
+        const c = ev.col === 'curse' ? [0.6, 0.3, 1] : ev.col === 'brand' ? [1, 0.82, 0.3] : [1, 0.3, 0.2];
+        this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: ev.col === 'curse' ? hex('#9a5cff') : ev.col === 'brand' ? hex('#ffd36a') : hex('#ff4d3c') });
+        this.burst(ev.x, y + 1.2, ev.z, 16, c, 3, 0.7, ev.r * 0.5, -1, true);
+        break;
+      }
+      // ── the long road ──
+      case 'broom': this.burst(ev.x, y + 0.6, ev.z, 24, [0.75, 0.55, 1], 4, 0.6, 0.5, -1, true); break;
+      case 'veil': this.burst(ev.x, y + 1, ev.z, 30, [0.7, 0.75, 1], 2.5, 1.0, 0.7, -1); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2, t0: T, life: 0.7, col: hex('#b8c4ff') }); break;
+      case 'unveil': this.burst(ev.x, y + 1, ev.z, 18, [0.85, 0.85, 1], 4, 0.5, 0.5, 0, true); break;
+      case 'familiar': {
+        // below ground the crow lights the passages ahead for you and your party
+        const D = this.delve;
+        if (D && (ev.id === this.selfId || (v && v.flags & F.PARTY))) {
+          if (reveal(D.layout, D.seen, ev.x - D.info.ox, ev.z - D.info.oz, ev.r)) D.shroudDirty = true;
+          if (reveal(D.layout, D.seen, (ev.x + (ev.fx0 ?? ev.x)) / 2 - D.info.ox, (ev.z + (ev.fz0 ?? ev.z)) / 2 - D.info.oz, ev.r * 0.6)) D.shroudDirty = true;
+        }
+        this.lineFx(ev.fx0 ?? ev.x, ev.fz0 ?? ev.z, ev.x, ev.z, y + 2.4, [0.6, 0.45, 0.95], 18);
+        this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 1.2, col: hex('#a78bff') });
+        break;
+      }
+      case 'raise': this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.9, t0: T, life: 1.0, col: hex('#7fe0b0') }); this.burst(ev.x, y + 0.2, ev.z, 36, [0.45, 0.9, 0.6], 4, 1.0, 0.8, -3); break;
+      case 'bloodprice': this.burst(ev.x, y + 1, ev.z, 30, [0.85, 0.1, 0.2], 3, 0.9, 0.4, 3); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 1.6, t0: T, life: 0.5, col: hex('#c0203a') }); break;
+      case 'bolas': this.burst(ev.x, y + 0.6, ev.z, 14, [0.85, 0.75, 0.55], 3, 0.5, 0.4); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 1, t0: T, life: 0.5, col: hex('#e6d3a3') }); break;
+      case 'holywater': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: hex('#9fe4ff') }); this.burst(ev.x, y + 0.8, ev.z, 36, [0.65, 0.9, 1], 5, 0.8, ev.r * 0.6, 2); break;
+      case 'flare': this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.7, t0: T, life: 0.9, col: hex('#fff2c0') }); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.8, col: hex('#ffe9a0') }); this.burst(ev.x, y + 4, ev.z, 60, [1, 0.95, 0.75], 7, 1.0, 0.5, 2, true); break;
+      case 'hook': this.lineFx(ev.x, ev.z, ev.x2, ev.z2, y + 1.1, [0.8, 0.8, 0.85], 14); break;
+      case 'aim': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 1.2, t0: T, life: ev.t || 1.5, col: hex('#ffcf7a') }); break;
+      case 'deadeye': this.lineFx(ev.x, ev.z, ev.x2, ev.z2, y + 1.2, [1, 0.95, 0.75], 40); this.shake = Math.max(this.shake, 0.2); break;
+      case 'lodestone': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.7, col: hex('#9aa4b8') }); this.burst(ev.x, y + 0.6, ev.z, 26, [0.7, 0.75, 0.85], 3, 0.8, ev.r * 0.7, -2); break;
+      case 'waymark': this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.5, t0: T, life: 1.2, col: hex('#9fd0ff') }); break;
+      case 'waystep': this.burst(ev.x, y + 0.8, ev.z, 22, [0.6, 0.8, 1], 4, 0.6, 0.5, -1); break;
+      case 'oath': this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 1, t0: T, life: 1.2, col: hex('#e8e0c8') }); this.burst(ev.x, y + 0.6, ev.z, 30, [0.95, 0.9, 0.75], 3, 1.2, 0.6, -3, true); break;
       case 'stake': this.burst(ev.x, y + 1, ev.z, 26, [1, 0.95, 0.8], 7, 0.5, 0.3, 4, true); this.shake = Math.max(this.shake, 0.15); break;
       case 'pk': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2, t0: T, life: 0.7, col: hex('#ff4d5e') }); break;
       case 'rouse': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 1.2, col: hex('#ff5a3c') }); this.burst(ev.x, y + 0.5, ev.z, 50, [1, 0.35, 0.2], 7, 1.2, ev.r * 0.6); this.shake = 0.3; break;
@@ -392,6 +431,14 @@ export class Scene {
       case 'portal': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 1.4, col: hex('#9fd0ff') }); this.burst(ev.x, y + 0.6, ev.z, 60, [0.6, 0.8, 1], 5, 1.5, 1.6, -3, true); break;
     }
     void v;
+  }
+
+  /** A streak of sparks from one point to another (a hook's line, a shot, a crow's flight). */
+  lineFx(x0, z0, x1, z1, y, col, n) {
+    for (let i = 0; i <= n && this.particles.length < 1800; i++) {
+      const t = i / n;
+      this.particles.push({ x: x0 + (x1 - x0) * t, y, z: z0 + (z1 - z0) * t, vx: 0, vy: 0.3, vz: 0, life: 0.35 + t * 0.2, t: 0.35 + t * 0.2, col, size: 0.3, g: 0, star: true });
+    }
   }
 
   burst(x, y, z, n, col, speed, life, spread = 0.3, grav = 6, star = false) {
@@ -904,7 +951,7 @@ export class Scene {
         // the House's look: its own skin, hair and band on the body and hands
         const lk = this.meta?.[v.id]?.lk ? '_' + this.meta[v.id].lk : '';
         const look = this.meshes[fac + lk] || this.meshes[fac];
-        const tint = flash || (v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
+        const tint = flash || (v.flags & F.VEILED ? [0.35, 0.4, 0.75, 0.6] : v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.OATH ? [1, 0.95, 0.75, 0.4] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
         R.draw(look, m, tint);
         if (!dead) {
           const lm = this.meshes[fac + 'Leg'], am = this.meshes[fac + 'Arm' + lk] || this.meshes[fac + 'Arm'];
@@ -919,6 +966,9 @@ export class Scene {
           attach(wm, m, -ax, 1.13, 0.03, 0, 1, stride * 0.5, -0.16); R.draw(am, wm, tint);
           attach(wm, m, ax, 1.13, 0.03, 0, 1, wk ? reach : -stride * 0.5, 0.16); R.draw(am, wm, tint);
         }
+        if (!shadowPass && (v.flags & F.BROOM) && Math.random() < 0.7) this.burst(v.x - Math.sin(v.rot) * 0.5, y + 0.4, v.z - Math.cos(v.rot) * 0.5, 1, [0.75, 0.55, 1], 1, 0.5, 0.2, -1, true);
+        if (!shadowPass && (v.flags & F.VEILED) && Math.random() < 0.25) this.burst(v.x, y + 1, v.z, 1, [0.75, 0.8, 1], 0.6, 0.7, 0.4, -1);
+        if (!shadowPass && (v.flags & F.AIMING) && Math.random() < 0.5) this.burst(v.x + Math.sin(v.rot) * 0.9, y + 1.2, v.z + Math.cos(v.rot) * 0.9, 1, [1, 0.85, 0.45], 0.3, 0.3, 0.05, 0, true);
         if (!shadowPass && (v.flags & F.GATHER) && Math.random() < 0.35) this.burst(v.x + Math.sin(v.rot) * 0.7, y + 0.5, v.z + Math.cos(v.rot) * 0.7, 1, [1, 0.95, 0.6], 1.5, 0.6, 0.3, -1, true);
         if (wk && !dead) {
           if (wk === 'crossbow') attach(wm, m, 0.22, 0.95, 0.25, 0, 1, -sw * 0.35, 0);
@@ -961,15 +1011,22 @@ export class Scene {
   drawTransparent(m, now, dt) {
     const R = this.r, H = this.world.heightAt, T = this.time;
     R.transparent(false);
-    // burning ground
+    // ground that works on whoever stands in it: burning cinders, a bubbling
+    // cauldron, scattered caltrops
     for (const v of this.views.values()) {
       if (v.kind !== 'z' || !this.near(v.x, v.z, 50)) continue;
-      const r = v.hp || 3;
+      const r = v.hp || 3, G = ZONE_LOOK[v.extra] || ZONE_LOOK.cinders;
       trs(m, v.x, H(v.x, v.z) + 0.1, v.z, 0, r);
-      R.draw(this.meshes.disc, m, [1, 0.35, 0.1, 1], 0.2 + 0.08 * Math.sin(T * 9 + v.id), 0);
+      R.draw(this.meshes.disc, m, G.disc, 0.2 + 0.08 * Math.sin(T * 9 + v.id), 0);
       trs(m, v.x, H(v.x, v.z) + 0.12, v.z, T * 0.7, r);
-      R.draw(this.meshes.ring, m, [1, 0.5, 0.15, 1], 0.6, 0);
-      if (Math.random() < 0.8) { const a = Math.random() * 6.28, d = Math.random() * r; this.particles.push({ x: v.x + Math.cos(a) * d, y: H(v.x, v.z) + 3 + Math.random(), z: v.z + Math.sin(a) * d, vx: 0, vy: -5, vz: 0, life: 0.6, t: 0.6, col: [1, 0.55, 0.2], size: 0.32, g: 3 }); }
+      R.draw(this.meshes.ring, m, G.ring, 0.6, 0);
+      if (Math.random() < G.rate) {
+        const a = Math.random() * 6.28, d = Math.random() * r, h = H(v.x, v.z);
+        // cinders fall; a cauldron's bubbles rise; caltrops glint where they lie
+        if (G.up) this.particles.push({ x: v.x + Math.cos(a) * d, y: h + 0.2, z: v.z + Math.sin(a) * d, vx: 0, vy: 1.6, vz: 0, life: 0.9, t: 0.9, col: G.p, size: 0.3, g: -0.5 });
+        else if (G.still) this.particles.push({ x: v.x + Math.cos(a) * d, y: h + 0.15, z: v.z + Math.sin(a) * d, vx: 0, vy: 0, vz: 0, life: 0.5, t: 0.5, col: G.p, size: 0.28, g: 0, star: true });
+        else this.particles.push({ x: v.x + Math.cos(a) * d, y: h + 3 + Math.random(), z: v.z + Math.sin(a) * d, vx: 0, vy: -5, vz: 0, life: 0.6, t: 0.6, col: G.p, size: 0.32, g: 3 });
+      }
     }
     // blob shadows
     for (const v of this.views.values()) {

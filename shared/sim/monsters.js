@@ -240,7 +240,7 @@ export function think(sim, m) {
   // dazzled by a Flare: most blows go wide
   if (m.blindUntil > t && sim.rng.chance(0.8)) {
     sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
-    sim.emit({ e: 'miss', id: tgt.id, x: tgt.x, z: tgt.z });
+    sim.emit({ e: 'miss', id: tgt.id, x: tgt.x, z: tgt.z, why: 'blind' });
     return;
   }
   if (d.ranged) {

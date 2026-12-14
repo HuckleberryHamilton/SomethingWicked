@@ -863,7 +863,8 @@ export function cast(sim, p, idx, spare) {
     }
     case 'flare': {
       for (const e of sim.near(p.x, p.z, ab.r + 1)) {
-        if (e.t === 'm' && !e.ally && !e.dead && dist(e, p) <= ab.r) { e.blindUntil = sim.time + ab.dur; e.wind = 0; }
+        // the Gorb Mother and the keepers below have seen worse than a flare
+        if (e.t === 'm' && !e.ally && !e.dead && !e.boss && !e.keeper && dist(e, p) <= ab.r) { e.blindUntil = sim.time + ab.dur; e.wind = 0; }
       }
       expose(sim, p, p.x, p.z, ab.r, 10);
       sim.emit({ e: 'fx', k: 'flare', x: p.x, z: p.z, r: ab.r });
@@ -1138,7 +1139,7 @@ export function onKill(sim, victim, credit) {
     }
     victim.brandUntil = 0;
   }
-  if (victim.t === 'm' && credit && credit.t === 'p' && !victim.summoned && !victim.boss && !victim.keeper && !victim.rname && !victim.ally && !MONSTERS[victim.type]?.pet) {
+  if (victim.t === 'm' && credit && credit.t === 'p' && !victim.summoned && !victim.boss && !victim.elite && !victim.keeper && !victim.rname && !victim.ally && !MONSTERS[victim.type]?.pet) {
     credit.lastKill = { type: victim.type, x: victim.x, z: victim.z, t, inst: victim.inst || null };
   }
 }

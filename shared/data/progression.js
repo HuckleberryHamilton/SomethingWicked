@@ -3,7 +3,8 @@
 // (per House, permanent, bought with renown).
 
 /**
- * Each faction has a pool of six abilities; an heir carries three of them in
+ * Each faction has a pool of thirteen abilities (the last seven are the long
+ * road, levels 12 to 23); an heir carries three of them in
  * the arc. The first three are the starting loadout; the rest unlock with
  * level. The House remembers the chosen loadout for every future heir.
  * kind drives the sim implementation in shared/sim/combat.js.
@@ -22,7 +23,7 @@ export const ABILITIES = {
     { key: 'cauldron', name: 'Bubbling Cauldron', kind: 'cauldron', cd: 20, r: 3.4, dur: 6, frac: 0.03, slow: 0.45, lvl: 15, icon: 'cauldron', desc: 'Set down a cauldron for 6s: kin who stand in it mend, foes who wade through slow.' },
     { key: 'familiar', name: 'Familiar\u2019s Eye', kind: 'familiar', cd: 18, r: 16, ahead: 10, dur: 10, lvl: 17, icon: 'orb', desc: 'Your crow flies ahead: it lifts the dark of a delve and shows hidden traps and veiled foes.' },
     { key: 'veil', name: 'Moonlit Veil', kind: 'veil', cd: 22, dur: 4, lvl: 19, icon: 'moon', desc: 'Vanish for 4s. Foes lose sight of you; your first strike out of the veil hits twice as hard.' },
-    { key: 'grave_rise', name: 'Grave Rise', kind: 'raise', cd: 20, dur: 10, within: 30, lvl: 21, icon: 'skull', desc: 'Raise the last thing you killed to fight for you for 10s.' },
+    { key: 'grave_rise', name: 'Grave Rise', kind: 'raise', cd: 20, dur: 10, within: 30, lvl: 21, icon: 'skull', desc: 'Raise the last thing you killed (not a boss or an elite) to fight for you for 10s.' },
     { key: 'blood_price', name: 'Blood Price', kind: 'bloodprice', cd: 20, ap: 0, frac: 0.15, lvl: 23, icon: 'drop', desc: 'Pay 15% of your health to fill your AP at once.' },
   ],
   hunter: [
@@ -37,7 +38,7 @@ export const ABILITIES = {
     { key: 'brand', name: 'Bounty Brand', kind: 'brand', cd: 12, range: 9.5, dur: 8, lvl: 13, icon: 'coin', desc: 'Brand a foe. Kill it within 8s for extra gold and XP, and your AP back.' },
     { key: 'holy_water', name: 'Holy Water', kind: 'holywater', cd: 14, mult: 1.2, r: 3.2, frac: 0.15, range: 9, lvl: 15, icon: 'flask', desc: 'Throw a flask: kin in the splash mend, foes burn, the undead and witches most of all.' },
     { key: 'caltrops', name: 'Caltrops', kind: 'caltrops', cd: 14, r: 2.8, ahead: 2.6, dur: 7, mult: 0.12, slow: 0.5, lvl: 17, icon: 'spikes', desc: 'Scatter spikes ahead of you for 7s: foes crossing them slow and bleed.' },
-    { key: 'flare', name: 'Flare', kind: 'flare', cd: 16, r: 9, dur: 3, lvl: 19, icon: 'lantern', desc: 'A blinding flare: veiled foes and hidden traps are shown, and creatures near you miss for 3s.' },
+    { key: 'flare', name: 'Flare', kind: 'flare', cd: 16, r: 9, dur: 3, lvl: 19, icon: 'lantern', desc: 'A blinding flare: veiled foes and hidden traps are shown, and creatures near you mostly miss for 3s (not the great ones).' },
     { key: 'grapple', name: 'Grapple Hook', kind: 'grapple', cd: 12, range: 9, lvl: 21, icon: 'hook', desc: 'Stand still to yank a small foe to you; move, or hook something big, to pull yourself to it.' },
     { key: 'deadeye', name: 'Deadeye', kind: 'deadeye', cd: 16, mult: 3.2, aim: 1.5, len: 13, w: 1.1, lvl: 23, icon: 'bow', desc: 'Stand still for 1.5s, then a shot tears through every foe in a line. Moving spoils it.' },
   ],
@@ -57,7 +58,7 @@ export const RELIC_KEYS = RELICS.map((a) => a.key);
 
 /**
  * Class affinities: at level 3 every heir chooses a calling. Each gives a
- * passive, two abilities that join the faction's six in the arc, and boons
+ * passive, two abilities that join the faction's thirteen to choose from, and boons
  * of its own. Each side has its own four, mirrored role for role:
  * support, power/frontline, control, and creatures.
  */

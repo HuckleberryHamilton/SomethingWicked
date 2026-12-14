@@ -110,7 +110,7 @@ export class Vessel {
   setFaction(f) {
     if (f === this.faction) return;
     this.faction = f;
-    this.ap.pal = AP_PAL[f] || AP_PAL.witch;
+    this.ap.pal = apPal(f, this.wax);
     this.dirty = true;
   }
 
@@ -140,7 +140,8 @@ export class Vessel {
     this.low = hp < 0.3;
     xp = Math.max(0, Math.min(1, xp || 0));
     if (xp !== this.xp) { this.xp = xp; this.dirty = true; }
-    if (wax !== this.wax) { this.wax = wax; this.dirty = true; }
+    // the AP liquid takes the calling's colour too, once there is one
+    if (wax !== this.wax) { this.wax = wax; this.ap.pal = apPal(this.faction, wax); this.dirty = true; }
   }
 
   /** The ribbon flutters to another spot and stays there. */
@@ -484,6 +485,19 @@ export class Vessel {
     g.fill();
     g.strokeStyle = 'rgba(30, 18, 8, .8)'; g.lineWidth = 0.8; g.stroke();
   }
+}
+
+/** The AP chamber's palette: the faction's, steeped in the calling's wax once chosen. */
+function apPal(faction, wax) {
+  const base = AP_PAL[faction] || AP_PAL.witch;
+  if (!wax || !/^#[0-9a-f]{6}$/i.test(wax)) return base;
+  return { liquid: mix(base.liquid, wax, 0.75), deep: mix(base.deep, mixHex(wax, '#000000', 0.55), 0.7), glow: mix(base.glow, '#ffffff', 0.3), ghost: base.ghost };
+}
+/** mix() as a #rrggbb string, so it can be mixed again. */
+function mixHex(a, b, t) {
+  const p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16);
+  const ch = (s) => Math.round(((p >> s) & 255) * (1 - t) + ((q >> s) & 255) * t).toString(16).padStart(2, '0');
+  return '#' + ch(16) + ch(8) + ch(0);
 }
 
 /** Darken or lighten a #rrggbb colour by a factor. */
