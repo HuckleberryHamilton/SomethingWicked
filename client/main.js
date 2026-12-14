@@ -5,7 +5,7 @@
 import { Scene } from './render/scene.js';
 import { easeAngle, selfFacing, SELF_TURN_RATE } from './render/turn.js';
 import { Hud } from './ui/hud.js';
-import { FuryRibbon } from './ui/fury.js';
+import { FuryUI } from './ui/fury.js';
 import { Tutorial } from './ui/tutorial.js';
 import { Sheets } from './ui/sheets.js';
 import { Chat } from './ui/chat.js';
@@ -270,8 +270,8 @@ class App {
       this.scene.setVariety(this.settings.scenery ?? 1);
       this.hud = new Hud(this.scene, this.settings);
       this.hud.quick = store.get('quick.' + this.player) || 'dodge';
-      this.fury?.btn.remove(); this.fury?.c.remove();
-      this.fury = new FuryRibbon(this.hud.vessel, { unleash: () => this.unleash(), toast: (m, k, i) => this.hud.toast(m, k, i) });
+      this.fury?.btn.remove();
+      this.fury = new FuryUI(this.hud.vessel, { unleash: () => this.unleash(), toast: (m, k, i) => this.hud.toast(m, k, i) });
       this.hud.wireCard({ calling: () => this.sheets.affinity(), house: () => this.sheets.open('house'), ledger: () => this.sheets.open('ledger') });
       this.input = new Input($('gl'), $('stick'));
       this.input.onTap = (x, y) => this.onTap(x, y);
@@ -374,7 +374,7 @@ class App {
           if (mine) sfx('hurt'); else if (tgt) sfx(ev.crit ? 'crit' : 'hit');
           if (mine && ev.sx != null) hud.hitFrom(ev.sx, ev.sz);
         }
-        // your own blows: the XP ribbon shines on a kill and flaps out on a hit
+        // your own blows: the ribbon shines on a kill and flutters a little on a hit
         if (ev.by === this.you && !mine) {
           if (ev.k) hud.vessel.shine();
           else if (!ev.dot) hud.vessel.flick();

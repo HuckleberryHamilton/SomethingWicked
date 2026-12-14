@@ -131,10 +131,11 @@ Enemy traps are not replicated to the other faction: they are genuinely hidden (
 
 ### Wrath and Zeal (the fury ribbon)
 
-A second ribbon hangs from the vial beside the XP ribbon, always on the other side of the glass so neither covers the other. Witches fill **Wrath** (crimson, embers), hunters fill **Zeal** (silver, sparks). It wakes at level 5.
+The vial has one ribbon with two faces. The gold face is XP. From level 5 the other face is **Wrath** (witches) or **Zeal** (hunters): it fills red from the knot down as you fight, and the fuller it gets the more the twisting cloth turns its red face out. Full, the whole ribbon shows red and smoulders.
 
-- **It fills from fighting:** every blow landed (pets count half), crits a little more, kills more again (elites, keepers and heirs most), and the hits you take (a whole health bar of hits is a fifth of it). About a minute of steady fighting fills it. It cools slowly once you have been out of a fight for 6 s. It flutters on every hit, landed or taken.
-- **Unleash it** with the seal that appears in the bend of the ability arc (or X). 20 s of mayhem: blows 30% harder on monsters (15% on heirs), swings and shots 25% quicker, cooldowns run 50% faster, AP keeps refilling. The ribbon burns down from the tail as the clock.
+- **It fills from fighting:** every blow landed (pets count half), crits a little more, kills more again (elites, keepers and heirs most), and the hits you take (a whole health bar of hits is a fifth of it). About a minute of steady fighting fills it. It cools slowly once you have been out of a fight for 6 s.
+- **How the ribbon moves:** a blow you land flutters it a little where it hangs; a kill sends a shine down it. A hit you take swings it out, back once, and lands it on another of three spots across the glass: always for a heavy hit (a sixth of your health or more), one time in five for a light one.
+- **Unleash it** with the seal that appears in the bend of the ability arc (or X). 20 s of mayhem: blows 30% harder on monsters (15% on heirs), swings and shots 25% quicker, cooldowns run 50% faster, AP keeps refilling. The red face burns away from the tail as the clock.
 - **Wrath** opens with a ring of witchfire that hits and roots everything within 5.5 m; while it burns every blow sets the foe burning and drinks a little life back.
 - **Zeal** shakes off roots, rot and beguiling and looses silver at up to six foes within 9 m; while it burns every shot is echoed at a second foe nearby, and blows on you land 15% softer.
 - **Blaze of glory (levels 24 and 25):** the ribbon fills half again as fast, cools half as fast, burns for 30 s and opens with a full AP jar. An heir who falls with it burning gets "Went out in a blaze of Wrath/Zeal" on the Memorial.

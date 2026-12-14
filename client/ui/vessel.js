@@ -9,12 +9,18 @@
 // refills, and a cold film of shield floats on the health. The cork is plain
 // until the heir takes a calling, then it is sealed in that calling's wax.
 //
-// The ribbon is a wavy strip of cloth tied at the neck that fills with gold
-// as XP comes in. A heavy hit makes it flutter to one of three places across
-// the front of the glass (never the one it is on), and it stays there. Any
-// other hit has a one-in-five chance to make it flutter where it hangs.
-// The heir's own blows show on it too: each hit it lands flaps the tail out
-// to the side and back, and a kill sends a shine down the cloth.
+// The ribbon is one strip of cloth tied at the neck, with two faces. The gold
+// face fills as XP comes in. From level 5 the other face is the heir's Wrath
+// (witches) or Zeal (hunters): it fills red from the knot down as they fight,
+// and the more it fills the more the twisting cloth turns its red face out.
+// Full, the whole ribbon shows red and smoulders; unleashed, it burns, and
+// the red burns away from the tail as the mayhem runs out.
+//
+// A hit you take swings the ribbon out, back once, and lands it on another
+// of three places across the front of the glass (never the one it is on),
+// where it stays: always for a heavy hit, one time in five for a light one.
+// A blow you land makes it flutter a little where it hangs, and a kill sends
+// a shine down the cloth.
 //
 // Drawn with 2D canvas. The ribbon always sways, so it draws every frame: it
 // used to draw only while the brew moved, which froze the cloth between
@@ -30,11 +36,18 @@ export const AP_PAL = {
 };
 /** Ribbon cloth per faction: the dark back of the strip, and its edge. */
 const CLOTH = { witch: ['#45306e', '#9a7ad8'], hunter: ['#5a2419', '#c8704e'] };
-/** Chance that a hit too light to move the ribbon still makes it flutter, and how hard. */
+/** Chance that a light hit taken still swings the ribbon to a new spot. */
 export const SHIVER_CHANCE = 0.2;
-const SHIVER = 0.55;
-/** A landed blow's flap: its spring (stiffness, damping) and the push one blow gives. */
-const FLAP_K = 160, FLAP_C = 9, FLAP_V = 6;
+/** How hard a blow you land flutters the ribbon where it hangs. */
+export const NUDGE = 0.3;
+/** The swing to a new spot: a loose spring (stiffness, damping), so the ribbon
+ *  overshoots, swings back once and settles, in about a second. */
+const SWING_K = 40, SWING_C = 3.6;
+/** The fury face: lit cloth, deep fold and glow. Wrath and Zeal both burn red. */
+const FURY_FACE = {
+  witch: { lit: '#ff5a3a', deep: '#8e1018', back: '#3a1016', glow: [255, 90, 40], spark: [255, 150, 70] },
+  hunter: { lit: '#ff4a4a', deep: '#86121c', back: '#3a1218', glow: [255, 70, 60], spark: [255, 226, 200] },
+};
 /** Seconds a kill's shine takes to run the ribbon's length. */
 const GLEAM_T = 0.7;
 
@@ -118,9 +131,14 @@ export class Vessel {
     /** the wave running down the cloth and its twist, as running phases, so a
      *  flutter speeds them up and slows them down without ever jumping */
     this.swayPh = Math.random() * 10; this.twistPh = this.swayPh * 0.5;
-    /** the tail flapped out by a blow you land: where it is and how fast it
-     *  moves (a damped spring, so it swings out and settles without jumping) */
-    this.tail = 0; this.tailV = 0; this.tailSide = 1;
+    /** how fast the ribbon is swinging across the glass (ribX's spring) */
+    this.ribV = 0;
+    /** the fury face: on from level 5; fill 0..1 (while burning, what is left);
+     *  full and ready, or burning; and how far the twist favours the red face */
+    this.fury = { on: false, fill: 0, shown: 0, full: false, burning: false, bias: 0 };
+    /** sparks off a full or burning ribbon, in canvas pixels */
+    /** @type {{x:number, y:number, vx:number, vy:number, life:number, r:number}[]} */
+    this.sparks = [];
     /** a kill's shine running down the cloth (0..1, -1 when none), and one more
      *  waiting if kills come quicker than it runs */
     this.gleam = -1; this.gleamNext = false;
@@ -159,8 +177,8 @@ export class Vessel {
   set(hp, shield, ap, xp, wax) {
     const lost = this.hp.set(hp, shield);
     this.ap.set(ap, 0);
-    // a heavy blow (a sixth of the glass or more) shakes the ribbon loose;
-    // any other hit gives it a one-in-five chance to flutter where it hangs
+    // a heavy blow (a sixth of the glass or more) swings the ribbon to a new
+    // spot; any other hit gives it a one-in-five chance to do the same
     if (lost >= 0.16) this.flap();
     else if (lost > 0 && this.rand() < SHIVER_CHANCE) this.shiver();
     this.low = hp < 0.3;
@@ -170,7 +188,7 @@ export class Vessel {
     if (wax !== this.wax) { this.wax = wax; this.ap.pal = apPal(this.faction, wax); this.dirty = true; }
   }
 
-  /** The ribbon flutters to another spot and stays there. */
+  /** A heavy hit: the ribbon swings out, back once, and lands on another spot. */
   flap() {
     const others = [0, 1, 2].filter((i) => i !== this.spot);
     this.spot = others[Math.floor(this.rand() * others.length)];
@@ -178,18 +196,27 @@ export class Vessel {
     this.kick = 1;
   }
 
-  /** A smaller flutter in place. Ignored while it is still fluttering, so hits
-   *  in a row never stack into a stutter or cut a big flutter short. */
+  /** A light hit that rolled under the chance: the same swing, unless the
+   *  ribbon is still swinging, so hits in a row never stack into a stutter. */
   shiver() {
     if (this.kick > 0 || this.flutter > 0.25) return;
-    this.kick = SHIVER;
+    this.flap();
   }
 
-  /** A blow you land: the tail flaps out to the side and swings back. */
+  /** A blow you land: a little flutter where it hangs. Never cuts a bigger one short. */
   flick() {
-    // out, away from the glass's middle; from the middle it alternates sides
-    const side = this.spot === 0 ? -1 : this.spot === 2 ? 1 : (this.tailSide = -this.tailSide);
-    this.tailV = Math.max(-FLAP_V, Math.min(FLAP_V, this.tailV + side * FLAP_V * 0.8));
+    if (this.flutter < NUDGE && this.kick < NUDGE) this.kick = NUDGE;
+  }
+
+  /**
+   * The fury face, from the snapshot.
+   * @param {{ on: boolean, fill: number, full: boolean, burning: boolean }} f
+   */
+  setFury(f) {
+    const F = this.fury;
+    if (f.full && !F.full) this.kick = Math.max(this.kick, 0.8);
+    F.on = !!f.on; F.full = !!f.full && F.on; F.burning = !!f.burning && F.on;
+    F.fill = F.on ? Math.max(0, Math.min(1, f.fill || 0)) : 0;
   }
 
   /** A kill: a shine runs down the ribbon. */
@@ -211,8 +238,6 @@ export class Vessel {
     for (const b of [this.hp, this.ap]) b.bubbles = b.bubbles.filter((x) => x.life > 0 && x.y > this.surfaceY(G, b.level) - 1);
     this.xpShown += (this.xp - this.xpShown) * Math.min(1, dt * 4);
     if (this.xp < this.xpShown - 0.5) this.xpShown = this.xp;
-    const tx = this.spotX(this.spot);
-    this.ribX += (tx - this.ribX) * Math.min(1, dt * 3.2);
     this.stepRibbon(dt);
     this.draw(G);
   }
@@ -229,13 +254,21 @@ export class Vessel {
     const f = this.flare;
     this.swayPh += dt * (1.2 + f * 9);
     this.twistPh += dt * (0.6 + f * 5);
-    // the flap: a damped spring, stepped in small bits so a long frame stays steady
+    // the swing to its spot: a loose spring, stepped in small bits so a long frame stays steady
+    const tx = this.spotX(this.spot);
     for (let left = dt; left > 1e-6; left -= 1 / 120) {
       const h = Math.min(left, 1 / 120);
-      this.tailV += (-FLAP_K * this.tail - FLAP_C * this.tailV) * h;
-      this.tail += this.tailV * h;
+      this.ribV += (-SWING_K * (this.ribX - tx) - SWING_C * this.ribV) * h;
+      this.ribX += this.ribV * h;
     }
-    this.tail = Math.max(-0.5, Math.min(0.5, this.tail));
+    if (this.ribX < 0.12 || this.ribX > 0.88) { this.ribX = Math.max(0.12, Math.min(0.88, this.ribX)); this.ribV *= -0.3; }
+    // the fury face fills, and the twist turns it out as it does
+    const F = this.fury;
+    F.shown += (F.fill - F.shown) * Math.min(1, dt * (F.burning ? 8 : 4));
+    const bias = !F.on ? 0 : F.full || F.burning ? 1.4 : 0.75 * F.shown;
+    F.bias += (bias - F.bias) * Math.min(1, dt * 2.5);
+    for (const sp of this.sparks) { sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy -= 16 * dt; sp.life -= dt * 1.5; }
+    if (this.sparks.length) this.sparks = this.sparks.filter((sp) => sp.life > 0);
     if (this.gleam >= 0) {
       this.gleam += dt / GLEAM_T;
       if (this.gleam >= 1) { this.gleam = this.gleamNext ? 0 : -1; this.gleamNext = false; }
@@ -495,18 +528,22 @@ export class Vessel {
     const N = 26;
     /** @type {{x:number, y:number, half:number, face:number}[]} */
     const pts = [];
+    const Fy = this.fury;
+    // swinging fast across the glass lifts the tail a little
+    const lift = Math.min(0.12, Math.abs(this.ribV) * 0.05);
     for (let i = 0; i <= N; i++) {
       const s = i / N;
-      const y = y0 + (y1 - y0) * s - Math.abs(this.tail) * h * 0.12 * s * s;
+      const y = y0 + (y1 - y0) * s - lift * h * s * s;
       // hangs from the knot at the neck toward its spot, swinging more as it falls
       const ease = s * s * (3 - 2 * s);
       const sway = Math.sin(s * 7.5 - this.swayPh) * (w * 0.035 + fl * w * 0.12) * s;
-      // a landed blow flaps the tail out, lifting it a little as it swings
-      const out = this.tail * w * 0.5 * s * s;
-      const x = cx + (tx - cx) * Math.min(1, ease * 1.3) + sway + out;
-      // the twist: the strip turns, narrowing to an edge and showing its back
+      // the tail trails behind a swing
+      const trail = -this.ribV * w * 0.06 * s * s;
+      const x = cx + (tx - cx) * Math.min(1, ease * 1.3) + sway + trail;
+      // the twist: the strip turns, narrowing to an edge and showing its other
+      // face; the fuller the fury, the more of the cloth turns its red face out
       const tw = Math.cos(s * 5.2 + 0.6 - this.twistPh);
-      pts.push({ x, y, half: bw / 2 * (0.25 + 0.75 * Math.abs(tw)), face: tw });
+      pts.push({ x, y, half: bw / 2 * (0.25 + 0.75 * Math.abs(tw)), face: tw - Fy.bias });
     }
     // shadow on the glass
     g.save();
@@ -516,8 +553,14 @@ export class Vessel {
     for (let i = N; i >= 0; i--) g.lineTo(pts[i].x + 2.5 + pts[i].half, pts[i].y + 2);
     g.closePath(); g.fill();
     g.restore();
-    // segment by segment, so the twist can show the back of the cloth
+    // full or burning: the whole strip glows
+    const hot = Fy.full || Fy.burning;
+    const pulse = 0.5 + 0.5 * Math.sin(this.t * (Fy.burning ? 9 : 5));
+    const FF = FURY_FACE[this.faction] || FURY_FACE.witch;
+    if (hot) { g.save(); g.shadowColor = `rgba(${FF.glow.join(',')}, .9)`; g.shadowBlur = 5 + pulse * 7; }
+    // segment by segment, so the twist can show either face of the cloth
     const fillTo = Math.round(this.xpShown * N);
+    const furyTo = Math.round(Fy.shown * N);
     for (let i = 0; i < N; i++) {
       const a = pts[i], b = pts[i + 1];
       g.beginPath();
@@ -525,19 +568,34 @@ export class Vessel {
       g.closePath();
       const front = a.face > 0;
       const gold = i < fillTo;
-      const lit = 0.75 + 0.25 * Math.abs(a.face);
-      g.fillStyle = gold ? (front ? mix('#ffe08a', '#b07a28', 1 - lit) : '#8a5a1c') : (front ? mix(back, '#000', 1 - lit) : shade(back, 0.6));
+      const lit = 0.75 + 0.25 * Math.min(1, Math.abs(a.face));
+      if (front || !Fy.on) g.fillStyle = gold ? (front ? mix('#ffe08a', '#b07a28', 1 - lit) : '#8a5a1c') : (front ? mix(back, '#000', 1 - lit) : shade(back, 0.6));
+      else if (i < furyTo) {
+        // the red face, with a flicker running down it while it smoulders or burns
+        const fk = hot ? 0.18 * Math.sin(this.t * 14 - i * 0.9) : 0;
+        g.fillStyle = mix(FF.lit, FF.deep, Math.max(0, Math.min(1, 1 - lit + 0.15 + fk)));
+      } else g.fillStyle = shade(FF.back, 0.75 + 0.35 * lit);
       g.fill();
       // a kill's shine: a soft band of light sliding from the knot to the tail
       const gl = this.glint(i / N);
       if (gl > 0.01) { g.fillStyle = `rgba(255, 246, 214, ${(gold ? 0.75 : 0.45) * gl})`; g.fill(); }
     }
+    if (hot) g.restore();
+    // the burning edge where the red ends, throwing sparks
+    if (Fy.on && furyTo > 0 && furyTo < N && (Fy.burning || Fy.shown > 0.05)) {
+      const p = pts[furyTo];
+      const rg = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, bw * 1.2);
+      rg.addColorStop(0, `rgba(${FF.glow.join(',')}, ${Fy.burning ? 0.85 : 0.35})`); rg.addColorStop(1, `rgba(${FF.glow.join(',')}, 0)`);
+      g.fillStyle = rg; g.beginPath(); g.arc(p.x, p.y, bw * 1.2, 0, 7); g.fill();
+      if (Fy.burning && Math.random() < 0.5) this.spark(p.x, p.y);
+    }
+    if (Fy.full && Math.random() < 0.3) { const p = pts[1 + Math.floor(Math.random() * (N - 1))]; this.spark(p.x, p.y); }
     // the cloth's edges, and a hem at the tail
-    g.lineWidth = 0.9; g.strokeStyle = edge;
+    g.lineWidth = 0.9; g.strokeStyle = hot ? mix(edge, FF.lit, 0.6) : edge;
     for (const s of [-1, 1]) { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x + s * p.half, p.y) : g.moveTo(p.x + s * p.half, p.y))); g.stroke(); }
     const e = pts[N];
     g.beginPath(); g.moveTo(e.x - e.half, e.y); g.lineTo(e.x, e.y - bw * 0.55); g.lineTo(e.x + e.half, e.y); g.lineTo(e.x + e.half, e.y + bw * 0.5); g.lineTo(e.x, e.y + bw * 0.1); g.lineTo(e.x - e.half, e.y + bw * 0.5); g.closePath();
-    g.fillStyle = this.xpShown >= 0.999 ? '#ffe08a' : shade(back, 0.9); g.fill(); g.stroke();
+    g.fillStyle = hot && Fy.shown >= 0.999 ? FF.lit : this.xpShown >= 0.999 ? '#ffe08a' : shade(back, 0.9); g.fill(); g.stroke();
     // the bow at the neck: two loops and a knot
     const ky = y0;
     for (const s of [-1, 1]) {
@@ -557,6 +615,17 @@ export class Vessel {
     kg.addColorStop(0, '#fff0c4'); kg.addColorStop(0.5, '#d8b06a'); kg.addColorStop(1, '#5a3e1c');
     g.fillStyle = kg; g.beginPath(); g.arc(cx, ky, bw * 0.5, 0, 7); g.fill();
     g.strokeStyle = 'rgba(30, 18, 8, .8)'; g.lineWidth = 0.7; g.stroke();
+    // sparks off a full or burning ribbon
+    for (const sp of this.sparks) {
+      g.globalAlpha = Math.max(0, Math.min(1, sp.life)); g.fillStyle = `rgb(${FF.spark.join(',')})`;
+      g.beginPath(); g.arc(sp.x, sp.y, sp.r, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
+  spark(x, y) {
+    if (this.sparks.length > 36) return;
+    this.sparks.push({ x, y, vx: (Math.random() - 0.5) * 16, vy: -10 - Math.random() * 16, life: 0.6 + Math.random() * 0.5, r: 0.5 + Math.random() * 1 });
   }
 
   /** How bright a kill's shine is at a point down the ribbon (0 knot, 1 tail). */

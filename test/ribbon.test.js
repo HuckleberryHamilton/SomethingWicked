@@ -1,6 +1,6 @@
-// The XP ribbon on the vessel: it sways every frame without freezing or
-// jumping, a heavy hit flutters it to a new spot, and any other hit has a
-// one-in-five chance to flutter it where it hangs.
+// The ribbon on the vessel: it sways every frame without freezing or jumping;
+// a heavy hit swings it to a new spot (a light one, one time in five); a blow
+// you land flutters it a little; from level 5 its red fury face turns out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -13,7 +13,7 @@ Object.assign(globalThis, {
   window: { devicePixelRatio: 2 },
   sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
 });
-const { Vessel, SHIVER_CHANCE } = await import('../client/ui/vessel.js');
+const { Vessel, SHIVER_CHANCE, NUDGE } = await import('../client/ui/vessel.js');
 
 function vessel() {
   const canvas = { width: 0, height: 0, getContext: () => ctx, getBoundingClientRect: () => ({ width: 86, height: 114 }) };
@@ -55,35 +55,55 @@ test('a big hit long into a session flutters smoothly: no reversing, racing or s
   assert.equal(v.flutter, 0, 'and it dies away');
 });
 
-test('one hit in five, too light to move the ribbon, flutters it in place', () => {
+test('one light hit in five swings the ribbon to a new spot', () => {
   const v = vessel();
   const spot = v.spot;
   v.rand = () => SHIVER_CHANCE + 0.01;
   v.set(0.95, 0, 1, 0.4, '');
   run(v, 0.2);
   assert.equal(v.flutter, 0, 'a roll over the chance does nothing');
+  assert.equal(v.spot, spot);
   v.rand = () => SHIVER_CHANCE - 0.01;
   v.set(0.9, 0, 1, 0.4, '');
+  assert.notEqual(v.spot, spot, 'a roll under it moves the ribbon');
   run(v, 0.2);
-  assert.ok(v.flutter > 0.4 && v.flutter < 0.6, 'a roll under it flutters, softer than a big hit');
-  assert.equal(v.spot, spot, 'and the ribbon stays where it hangs');
+  assert.ok(v.flutter > 0.5, 'and it flutters as it goes');
   assert.equal(SHIVER_CHANCE, 0.2);
+});
+
+test('a hit taken swings the ribbon past its new spot, back once, and lands it there', () => {
+  const v = vessel();
+  v.spot = 0; v.ribX = v.spotX(0); v.ribV = 0;
+  run(v, 1);
+  v.rand = () => 0.99; // picks the far spot
+  v.set(0.5, 0, 1, 0.4, '');
+  assert.equal(v.spot, 2);
+  const to = v.spotX(2), from = v.spotX(0);
+  let over = 0, back = Infinity, prev = v.ribX, turned = false;
+  run(v, 3, (w) => {
+    assert.ok(Math.abs(w.ribX - prev) < 0.06, 'no jumps');
+    assert.ok(w.ribX >= 0.12 && w.ribX <= 0.88, 'stays on the glass');
+    if (w.ribX > to) over = Math.max(over, w.ribX - to);
+    if (over > 0 && w.ribX < prev) turned = true;
+    if (turned) back = Math.min(back, w.ribX);
+    prev = w.ribX;
+  });
+  assert.ok(over > 0.05, `swings past it (${over})`);
+  assert.ok(back < to - 0.01 && back > from, `and back once (${back})`);
+  assert.ok(Math.abs(v.ribX - to) < 0.01 && Math.abs(v.ribV) < 0.02, 'then lands on it');
 });
 
 test('hits in a row never stack or cut a big flutter short', () => {
   const v = vessel();
   v.rand = () => 0;
   v.set(0.95, 0, 1, 0.4, '');
+  const moved = v.spot;
   run(v, 0.1);
-  const f = v.flutter;
-  v.set(0.9, 0, 1, 0.4, ''); // another light hit while it is still fluttering
-  assert.equal(v.kick, 0);
-  run(v, DT);
-  assert.ok(v.flutter < f, 'the second hit is ignored');
-  // a big hit on top still flutters it fully and moves it
-  const spot = v.spot;
+  v.set(0.9, 0, 1, 0.4, ''); // another light hit while it is still swinging
+  assert.equal(v.spot, moved, 'the second light hit is ignored');
+  // a big hit on top still moves it
   v.set(0.5, 0, 1, 0.4, '');
-  assert.notEqual(v.spot, spot);
+  assert.notEqual(v.spot, moved);
   while (v.kick > 0) run(v, DT);
   assert.equal(v.flutter, 1);
   v.set(0.45, 0, 1, 0.4, ''); // and a light hit right after doesn't drag it back down
@@ -91,48 +111,61 @@ test('hits in a row never stack or cut a big flutter short', () => {
   assert.ok(v.flutter > 1 - DT, 'it keeps dying away at its own pace');
 });
 
-test('about a fifth of light hits flutter the ribbon', () => {
+test('about a fifth of light hits move the ribbon', () => {
   const v = vessel();
   let seed = 9;
   v.rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   let hp = 1, n = 0;
   for (let i = 0; i < 2000; i++) {
     hp = hp > 0.5 ? hp - 0.02 : 1; // light hits, with a heal when low
+    const spot = v.spot;
     v.set(hp, 0, 1, 0.4, '');
-    if (v.kick > 0) n++;
-    run(v, 2); // let each flutter finish
+    if (v.spot !== spot) n++;
+    run(v, 2); // let each swing finish
   }
   // the refill steps up don't count as hits; about 1 in 26 sets is a heal
-  assert.ok(n > 300 && n < 470, `${n} flutters`);
+  assert.ok(n > 300 && n < 470, `${n} moves`);
 });
 
-test('a blow you land flaps the tail out and lets it settle, with no jumps', () => {
+test('a blow you land flutters the ribbon a little where it hangs', () => {
   const v = vessel();
-  v.spot = 2; v.ribX = v.spotX(2);
   run(v, 1);
-  let prev = v.tail, peak = 0;
+  const spot = v.spot, x = v.ribX;
   v.flick();
-  run(v, 2, (w) => {
-    assert.ok(Math.abs(w.tail - prev) < 0.1, "moves a little each frame");
-    peak = Math.max(peak, w.tail); prev = w.tail;
-  });
-  assert.ok(peak > 0.15, `flaps out to the right, away from the glass (${peak})`);
-  assert.ok(Math.abs(v.tail) < 0.01 && Math.abs(v.tailV) < 0.05, 'and settles');
-  // fast blows keep it flapping but never fling it off
-  for (let i = 0; i < 40; i++) { v.flick(); run(v, 0.15); assert.ok(Math.abs(v.tail) < 0.5); }
-  // on the left spot it flaps out to the left
-  const u = vessel(); u.spot = 0; u.flick(); run(u, 0.15);
-  assert.ok(u.tail < -0.1);
+  let peak = 0;
+  run(v, 2, (w) => { peak = Math.max(peak, w.flutter); });
+  assert.ok(peak > 0.2 && peak <= NUDGE + 1e-9, `a little (${peak})`);
+  assert.equal(v.spot, spot);
+  assert.ok(Math.abs(v.ribX - x) < 1e-6, 'it stays where it hangs');
+  // fast blows keep it fluttering a little, never more
+  for (let i = 0; i < 40; i++) { v.flick(); run(v, 0.1); assert.ok(v.flutter <= NUDGE + 1e-9); }
+  // and a landed blow never cuts a big flutter short
+  v.rand = () => 0;
+  v.set(0.5, 0, 1, 0.4, '');
+  while (v.kick > 0) run(v, DT);
+  v.flick();
+  assert.equal(v.kick, 0);
+  assert.equal(v.flutter, 1);
 });
 
-test('a blow you land and a hit you take play together without fighting', () => {
+test('the red face: off before level 5, turns out as fury fills, all red when full', () => {
   const v = vessel();
-  v.rand = () => 0;
-  v.flick();
-  v.set(0.5, 0, 1, 0.4, ''); // a big hit while the tail is out
-  let prev = v.tail;
-  run(v, 1, (w) => { assert.ok(Math.abs(w.tail - prev) < 0.1); prev = w.tail; });
-  assert.ok(v.flutter > 0, 'the big flutter still runs its course');
+  run(v, 2);
+  assert.equal(v.fury.bias, 0, 'just the gold ribbon');
+  v.setFury({ on: true, fill: 0.5, full: false, burning: false });
+  run(v, 4);
+  assert.ok(Math.abs(v.fury.shown - 0.5) < 0.01);
+  assert.ok(v.fury.bias > 0.3 && v.fury.bias < 0.45, `half full shows more red (${v.fury.bias})`);
+  v.setFury({ on: true, fill: 1, full: true, burning: false });
+  assert.ok(v.kick >= 0.8, 'a flutter when it fills');
+  run(v, 4);
+  assert.ok(v.fury.bias > 1, 'full: every twist shows red');
+  v.setFury({ on: true, fill: 0.4, full: false, burning: true });
+  run(v, 1);
+  assert.ok(v.fury.bias > 1 && Math.abs(v.fury.shown - 0.4) < 0.01, 'burning: all red, burning down');
+  v.setFury({ on: false, fill: 0, full: false, burning: false });
+  run(v, 4);
+  assert.ok(v.fury.bias < 0.01, 'back to gold');
 });
 
 test('a kill runs one shine down the ribbon; kills close together queue another', () => {
