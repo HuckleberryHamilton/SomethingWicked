@@ -4,7 +4,7 @@
 import { markKill } from './lineage.js';
 import { DT } from '../constants.js';
 import { MONSTERS, monsterStats, MONSTER_RESPAWN, BOSS_RESPAWN } from '../data/monsters.js';
-import { damage, fire, tickDots, heal, allyHostile, beguile } from './combat.js';
+import { damage, fire, tickDots, heal, allyHostile, beguile, veiled, slowK, onKill } from './combat.js';
 import * as eco from './economy.js';
 import * as lairs from './lairs.js';
 import * as quests from './quests.js';
@@ -92,7 +92,7 @@ function moveToward(sim, m, x, z, speed, stop = 0) {
   if (m.inst != null) { const w = delves.steer(sim, m, x, z); if (w && (w.x !== x || w.z !== z)) { x = w.x; z = w.z; stop = 0; } }
   const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
   if (d < 0.01) { m.moving = false; return; }
-  const s = Math.min(d - stop, speed * DT * sim.wade(m));
+  const s = Math.min(d - stop, speed * DT * sim.wade(m) * slowK(sim, m));
   const ox = m.x, oz = m.z;
   m.x += (dx / d) * s;
   m.z += (dz / d) * s;
@@ -160,7 +160,7 @@ export function think(sim, m) {
 
   let tgt = m.target != null ? sim.ents.get(m.target) : null;
   // camps are sanctuary: nothing follows you in
-  if (tgt && (tgt.dead || (tgt.t !== 'p' && !(tgt.t === 'm' && tgt.ally)) || tgt.atCamp || dist(m, tgt) > d.aggro * 2.4 || tgt.linger > 0 && tgt.rel === 0)) { m.target = null; tgt = null; if (!m.owners) m.leash = true; }
+  if (tgt && (tgt.dead || (tgt.t !== 'p' && !(tgt.t === 'm' && tgt.ally)) || tgt.atCamp || veiled(sim, tgt) || dist(m, tgt) > d.aggro * 2.4 || tgt.linger > 0 && tgt.rel === 0)) { m.target = null; tgt = null; if (!m.owners) m.leash = true; }
   if (dist(m, m.home) > m.leashR) { m.leash = true; m.target = null; return; }
 
   if (!tgt && (idle || (sim.tickN + m.id) % 10 === 0)) {
@@ -174,7 +174,7 @@ export function think(sim, m) {
         if (dd <= d.aggro && dd < bd) { bd = dd; best = e; }
         continue;
       }
-      if (e.t !== 'p' || e.atCamp) continue;
+      if (e.t !== 'p' || e.atCamp || veiled(sim, e)) continue;
       const dd = dist(m, e);
       if (dd <= aggroRadius(d, m, e) && dd < bd) { bd = dd; best = e; }
     }
@@ -237,6 +237,12 @@ export function think(sim, m) {
     return;
   }
   m.atkCd = atk;
+  // dazzled by a Flare: most blows go wide
+  if (m.blindUntil > t && sim.rng.chance(0.8)) {
+    sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
+    sim.emit({ e: 'miss', id: tgt.id, x: tgt.x, z: tgt.z, why: 'blind' });
+    return;
+  }
   if (d.ranged) {
     fire(sim, m, tgt, m.dmg, d.drain ? 'drain' : 'spit', { drain: d.drain });
   } else {
@@ -354,7 +360,7 @@ export function onDeath(sim, m, killer) {
   sim.monsters.delete(m);
   const d = MONSTERS[m.type];
   // a player's creature falling earns nobody anything (an illusion shatters)
-  if (d.pet) { if (d.decoy) shatter(sim, m); sim.emit({ e: 'fx', k: 'fade', id: m.id, x: m.x, z: m.z }); return; }
+  if (d.pet || m.raised) { if (d.decoy) shatter(sim, m); sim.emit({ e: 'fx', k: 'fade', id: m.id, x: m.x, z: m.z }); return; }
   sim.emit({ e: 'fx', k: 'mdeath', id: m.id, x: m.x, z: m.z, type: m.type });
   if (!m.summoned && !m.spawn?.once && m.lairId == null && m.inst == null) sim.respawns.push({ at: sim.time + (m.boss ? BOSS_RESPAWN : MONSTER_RESPAWN * sim.rng.range(0.8, 1.3)), sp: m.spawn });
   // adds die with whoever called them
@@ -367,6 +373,7 @@ export function onDeath(sim, m, killer) {
     p = top ? sim.ents.get(+top[0]) : null;
     if (p && (p.t !== 'p' || p.dead)) p = null;
   }
+  onKill(sim, m, p);
   if (m.lairId != null) lairs.onMobDeath(sim, m);
   if (m.inst != null) delves.onMobDeath(sim, m);
   if (m.rname) revenants.onDeath(sim, m, p);

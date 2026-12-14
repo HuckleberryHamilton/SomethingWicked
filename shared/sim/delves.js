@@ -12,7 +12,7 @@ import { DELVE_KINDS, DELVE_KIND_LIST, DELVE_LIFE, DELVE_SLOTS, DTILE, genLayout
 import { levelAt } from '../zones.js';
 import { regionAt } from '../regions.js';
 import { hinterlandAt } from '../shape.js';
-import { xpToNext } from '../data/progression.js';
+import { xpToNext, RELICS } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import * as eco from './economy.js';
 import * as quests from './quests.js';
@@ -329,7 +329,13 @@ function reward(sim, p, inst) {
   p.house.renown += 2;
   p.invDirty = true;
   quests.onDelve(sim, p, inst);
-  sim.emit({ e: 'chest', to: p.id, lair: inst.name, gold, res, item: it, delve: true });
+  // now and then the keeper hoarded a relic page: the House learns it for good,
+  // years before its heirs would come to it on their own
+  const relics = (p.house.relics ||= []);
+  const pages = RELICS.filter((r) => !relics.includes(r.key) && r.lvl > p.level);
+  const page = pages.length && sim.rng.chance(0.25) ? sim.rng.pick(pages) : null;
+  if (page) { relics.push(page.key); sim.feedLine(`House ${p.house.name} found the page for ${page.name}`, 'lair'); }
+  sim.emit({ e: 'chest', to: p.id, lair: inst.name, gold, res, item: it, delve: true, relic: page ? page.key : undefined });
 }
 
 /** Open delves for the snapshot: [id, x, z, kind, lvl, closesAt, name]. */

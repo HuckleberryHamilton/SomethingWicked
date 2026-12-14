@@ -99,12 +99,25 @@ Night falls with **Raid Night**: dusk over the last 50 s before it, a cold moon 
 | Level 4 | Soul Leech: draining bolt, heals you for 60% of it | Silver Stake: one heavy bolt (3x power) |
 | Level 7 | Crow Step: blink 6.5 m ahead, briefly untouchable | Smoke Step: leap back, roots foes in the smoke |
 | Level 10 | Curse of Frailty: foes near the target take +20% and rot | Hunter's Mark: foes near the target take +25% |
+| Level 12 | Broomstick: fly fast for 3 s, over water too; no casting while riding | Bolas: a throw that roots the target |
+| Level 13 | Wither: your next ability on the target does double | Bounty Brand: if it dies near you, gold, a little XP and a full AP well |
+| Level 15 | Cauldron: a pool that mends kin and slows foes | Holy Water: burst that heals kin and burns foes (harder on undead and witches) |
+| Level 17 | Familiar's Eye: a crow flies ahead; below ground the dark lifts; traps and veiled foes there are shown | Caltrops: a patch that slows and bleeds foes |
+| Level 19 | Moonlit Veil: monsters and the other side lose you for 4 s; the first blow out of it does double | Flare: dazzles monsters (most blows miss), shows enemy traps, breaks veils |
+| Level 21 | Grave Rise: your last kill rises to fight for you (gives nothing when it falls) | Grapple Hook: reel a small foe in, or fly to a big one (or when moving) |
+| Level 23 | Blood Price: pay 15% health for a full AP well | Deadeye: hold still 1.5 s, then a shot through the whole line (3.2x) |
 | Faction boons | Blight, Hexweaver, Moonward | Silversmith, Marksman, Trapper |
 | Home style | Slate roofs, cauldrons, scrying orbs | Thatch, trophy racks, map tables |
 
-Enemy traps are not replicated to the other faction: they are genuinely hidden.
+Enemy traps are not replicated to the other faction: they are genuinely hidden (a Flare or a Familiar's Eye shows them for a while). A veiled heir is not replicated to the other side either, unless they stand within 2 m.
 
-**Loadouts.** An heir carries three of their faction's six abilities. The House remembers the arc for every heir (Bag, Skills; or hold an ability button). Swapping is free at home or camp; in the field a newly readied ability starts on full cooldown, so it is a choice rather than a way around cooldowns. A fresh heir who has not reached a slotted ability's level gets an unlocked one in its place. Marks and curses show as a red sigil over the foe.
+**The long road.** Levels 12 to 23 bring a new ability every level or two (the faction's seven above, the three relics below). Levels 24 and 25 bring nothing new on purpose: that is the time to bring your best things home and go out in a blaze of glory.
+
+**Relics** belong to neither side: Lodestone (level 14: draws in caches and gathers up to 4 ready nodes around you), Waystep (18: mark a spot, use it again within 20 s to step back, free), Revenant's Oath (22: 6 s where nothing takes you below 1 health, then 3 s of taking 25% more). A delve keeper's chest sometimes (1 in 4) holds the page for a relic the heir has not reached yet; the House keeps the page, so every heir after can use it early.
+
+**Calling looks.** Once a heir takes a calling, the arc wears its colour (rims, cooldown sweep, glow), its seal is pressed where the arc bends, and the AP liquid in the vessel takes the colour too (health stays red). Choosing it plays a moment: the calling's card, and its two abilities fly into the arc.
+
+**Loadouts.** An heir carries three of their faction's thirteen abilities (and any relics they know); the rest are on the quick button's fan. The House remembers the arc for every heir (Bag, Skills; or hold an ability button). Swapping is free at home or camp; in the field a newly readied ability starts on full cooldown, so it is a choice rather than a way around cooldowns. A fresh heir who has not reached a slotted ability's level gets an unlocked one in its place. Marks and curses show as a red sigil over the foe.
 
 ## Combat and autobattle
 

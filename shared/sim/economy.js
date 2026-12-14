@@ -214,19 +214,26 @@ export function tickGather(sim, p) {
   p.rot = Math.atan2(n.x - p.x, n.z - p.z);
   p.gatherDur = gatherTime(p.boons, n.k);
   if (p.gatherT >= p.gatherDur) {
-    const amt = sim.rng.int(2, 4) + (n.k === 'moonshard' ? -1 : 0) + gatherBoon(p.boons, n.k);
-    p.bag.res[n.k] = (p.bag.res[n.k] || 0) + amt;
-    quests.onGather(sim, p, n.k, amt, n);
-    n.ready = false;
-    n.at = sim.time + 45;
-    sim.nodesDown.add(n);
+    harvest(sim, p, n);
     p.gatherT = 0;
     p.gatherId = null;
-    p.invDirty = true;
-    sim.emit({ e: 'gain', to: p.id, gold: 0, got: [`${amt} ${RESOURCES[n.k].name.toLowerCase()}`], x: n.x, z: n.z });
-    sim.emit({ e: 'node', id: n.id, ready: false, x: n.x, z: n.z });
-    sim.emit({ e: 'fx', k: 'gathered', r: n.k, x: n.x, z: n.z });
   }
+}
+
+/** Take a ready node's yield into `p`'s bag (a finished gather, or a Lodestone). */
+export function harvest(sim, p, n) {
+  if (!n.ready) return;
+  const amt = sim.rng.int(2, 4) + (n.k === 'moonshard' ? -1 : 0) + gatherBoon(p.boons, n.k);
+  p.bag.res[n.k] = (p.bag.res[n.k] || 0) + amt;
+  quests.onGather(sim, p, n.k, amt, n);
+  n.ready = false;
+  n.at = sim.time + 45;
+  sim.nodesDown.add(n);
+  p.invDirty = true;
+  if (p.gatherId === n.id) { p.gatherT = 0; p.gatherId = null; }
+  sim.emit({ e: 'gain', to: p.id, gold: 0, got: [`${amt} ${RESOURCES[n.k].name.toLowerCase()}`], x: n.x, z: n.z });
+  sim.emit({ e: 'node', id: n.id, ready: false, x: n.x, z: n.z });
+  sim.emit({ e: 'fx', k: 'gathered', r: n.k, x: n.x, z: n.z });
 }
 
 export function tickNodes(sim) {

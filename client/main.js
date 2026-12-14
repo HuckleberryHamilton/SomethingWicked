@@ -18,7 +18,7 @@ import { cleanPlayer, slotName, SLOTS } from '../shared/player.js';
 import { buildWorld } from '../shared/world.js';
 import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
 import { QUALITY, ITEMS, RESOURCES, DECOR, itemName, gearStats } from '../shared/data/items.js';
-import { ABILITIES, ABILITY_BY_KEY } from '../shared/data/progression.js';
+import { ABILITIES, ABILITY_BY_KEY, RELICS } from '../shared/data/progression.js';
 import { gearScore, esc, DECOR_ICON } from './ui/hud.js';
 import { deathRuling } from '../shared/zones.js';
 import { store, loadSettings } from './store.js';
@@ -375,7 +375,7 @@ class App {
         }
         break;
       }
-      case 'miss': if (ev.id === this.you) hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, 'Dodged', 'miss'); break;
+      case 'miss': if (ev.id === this.you) hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, ev.why === 'blind' ? 'Missed' : 'Dodged', 'miss'); break;
       case 'heal': if (ev.id === this.you && ev.amt >= 5) hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, '+' + ev.amt, 'heal'); break;
       case 'gain': {
         const parts = [];
@@ -403,7 +403,8 @@ class App {
       case 'chest': {
         sfx('shrine'); this.tut.note('lair');
         const res = Object.entries(ev.res || {}).map(([k, n]) => `${n} ${RESOURCES[k]?.name.toLowerCase() || k}`).join(', ');
-        hud.splash({ title: ev.lair, sub: ev.delve ? 'Delve cleared' : 'Lair cleared', icon: 'crown', color: '#ffd36a', big: true, lines: [`+${ev.gold} gold${res ? ' · ' + esc(res) : ''}`, ev.item ? `<em style="color:${QUALITY[ev.item.q].color}">${QUALITY[ev.item.q].name} ${esc(itemName(ev.item))}</em>` : ''] });
+        const page = ev.relic ? ABILITY_BY_KEY[ev.relic] : null;
+        hud.splash({ title: ev.lair, sub: ev.delve ? 'Delve cleared' : 'Lair cleared', icon: 'crown', color: '#ffd36a', big: true, lines: [`+${ev.gold} gold${res ? ' · ' + esc(res) : ''}`, ev.item ? `<em style="color:${QUALITY[ev.item.q].color}">${QUALITY[ev.item.q].name} ${esc(itemName(ev.item))}</em>` : '', page ? `A relic page: <b>${esc(page.name)}</b>. Your House can use it now, in Bag › Skills.` : ''] });
         break;
       }
       case 'discover': sfx('loot'); this.tut.note('discover'); break;
@@ -458,8 +459,11 @@ class App {
   }
 
   onLevel(level, from = level - 1) {
-    const fresh = ABILITIES[this.faction].filter((a) => a.lvl > from && a.lvl <= level);
+    const pages = this.inv?.relics || [];
+    const fresh = [...ABILITIES[this.faction], ...RELICS.filter((r) => !pages.includes(r.key))].filter((a) => a.lvl > from && a.lvl <= level);
     const lines = ['Choose a boon when the fight allows'];
+    // the last two levels bring nothing new: they are for the long walk home and the last stand
+    if (level === 24 && from < 24) lines.push('No new abilities come now. Bring your best things home, then go out in a blaze of glory.');
     if (fresh.length) lines.push(`New abilit${fresh.length > 1 ? 'ies' : 'y'}: <b>${fresh.map((a) => esc(a.name)).join(', ')}</b>. Ready ${fresh.length > 1 ? 'them' : 'it'} in Bag › Skills, or hold an ability button.`);
     this.hud.splash({ title: `Level ${level}`, kind: 'level', icon: 'star', color: '#e8c35a', big: fresh.length > 0, lines });
   }

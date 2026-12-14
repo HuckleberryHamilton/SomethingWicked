@@ -13,7 +13,7 @@ import { edges, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { upgradeHouse, upgradeHeir, sortBoons } from '../save.js';
-import { xpToNext, MOVE_SPEED, cleanLoadout, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor, boonsFor } from '../data/progression.js';
+import { xpToNext, MOVE_SPEED, cleanLoadout, RELIC_KEYS, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor, boonsFor } from '../data/progression.js';
 import * as talk from './talk.js';
 import * as revenants from './revenants.js';
 import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors, markKill } from './lineage.js';
@@ -207,6 +207,8 @@ export class Sim {
     house.heirs ||= [];
     house.look = cleanLook(house.look, house.id);
     house.loadout = cleanLoadout(house.faction, house.loadout);
+    // relic pages found in delves: abilities either side can learn early
+    house.relics = Array.isArray(house.relics) ? house.relics.filter((k) => RELIC_KEYS.includes(k)) : [];
     // waystones the House has found; the hearth is always known
     const hearth = this.world.ways.find((w) => w.faction === house.faction && w.hearth);
     house.ways ||= [];
@@ -693,6 +695,8 @@ export class Sim {
     if (p.pendingBoons > 0 && !p.boonOffer) eco.offerBoons(this, p);
 
     combat.autobattle(this, p);
+    combat.tickAim(this, p);
+    if (p.dead) return;
     this.movePlayer(p);
     combat.autoAttack(this, p);
 
@@ -773,7 +777,10 @@ export class Sim {
       return;
     }
     // trackers range ahead: quicker on the move while no one is fighting them
-    const sp = p.speed * (p.affinity === 'tracker' && this.time - p.inCombat > 4 ? 1.12 : 1);
+    const sp = p.speed * (p.affinity === 'tracker' && this.time - p.inCombat > 4 ? 1.12 : 1)
+      * (p.broomUntil > this.time ? p.broomK || 1.9 : 1) * combat.slowK(this, p);
+    // holding a Deadeye aim: you go nowhere unless you move yourself (which spoils it)
+    if (p.aimShot) { p.moveTo = null; p.approach = null; }
     const mag = Math.hypot(p.input.mx, p.input.mz);
     let dx = 0, dz = 0, moving = false;
     if (mag > 0.15) {
@@ -798,7 +805,8 @@ export class Sim {
       }
     }
     if (moving) {
-      const w = this.wade(p);
+      // a broom flies over the stream
+      const w = p.broomUntil > this.time ? 1 : this.wade(p);
       p.wading = w < 0.99;
       p.x += dx * sp * w * DT;
       p.z += dz * sp * w * DT;
@@ -972,6 +980,9 @@ export class Sim {
       this.toast(victim, 'Second Wind! You refuse to fall.', 'good');
       return;
     }
+    combat.onKill(this, victim, killer?.t === 'p' ? killer : null);
+    victim.veilUntil = 0; victim.ambushUntil = 0; victim.broomUntil = 0; victim.aimShot = null;
+    victim.oathUntil = 0; victim.weakUntil = 0; victim.slowUntil = 0; victim.waystep = null;
 
     const ruling = deathRuling(victim.faction, this.effZ(victim));
     const t = this.time;
