@@ -242,6 +242,61 @@ test('the see-through hole is eaten away in shapes for your side: moons for witc
   assert.match(sceneSrc, /R\.cutShape = this\.faction === 'hunter' \? 1 : 0;/);
 });
 
+test('the see-through shapes stay pinned while you walk, even far from the valley middle', () => {
+  // The cutaway's plane faces the camera's own forward axis (steady), not the
+  // wobbling line from the camera to the heir: projecting world position onto
+  // a wobbling plane slid every shape a metre per frame hundreds of metres
+  // out, and they popped on and off (Ham, Dec 14).
+  const cut = SHADERS.FS_CUT;
+  assert.match(cut, /uniform vec3 uCutDir;/);
+  assert.match(cut, /vec3 dir = uCutDir;/);
+  assert.match(cut, /float dP = dot\(toP, dir\);/);
+  assert.doesNotMatch(cut, /dir = toP \/ dP/);
+  assert.match(gl, /gl\.uniform3fv\(u\.uCutDir, this\.cutDir\)/);
+  const sceneSrc = readFileSync(new URL('../client/render/scene.js', import.meta.url), 'utf8');
+  assert.match(sceneSrc, /R\.cutDir\.set\(this\.camFwd\)/);
+  assert.match(sceneSrc, /this\.camFwd\[1\] = -Math\.sin\(pitch\)/);
+  // the shader's plane maths, ported: where a world point lands on the shape
+  // grid (p + an), with the plane facing dirOf(cam, heir)
+  const sub = (a, b) => a.map((x, i) => x - b[i]);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const gridAt = (cam, heir, w, dir) => {
+    const toP = sub(heir, cam), toF = sub(w, cam);
+    const dP = dot(toP, dir), t = dot(toF, dir);
+    const up = unit(sub([0, 1, 0], dir.map((x) => x * dir[1])));
+    const rt = cross(dir, up);
+    const q = sub(toF.map((x) => x * (dP / t)), toP);
+    return [dot(q, rt) + dot(heir, rt), dot(q, up) + dot(heir, up)];
+  };
+  const yaw = 0.52, pitch = 0.96, dist = 38;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const fwd = [fx * Math.cos(pitch), -Math.sin(pitch), fz * Math.cos(pitch)];
+  const camFor = (heir, lag) => {
+    // the camera eases after the heir, so it trails by a step's worth that
+    // changes with every change of pace (a stop, a start, a late snapshot)
+    const tx = heir[0] - fx * lag, tz = heir[2] - fz * lag;
+    return [tx + fx * 4 - fx * Math.cos(pitch) * dist, 1 + Math.sin(pitch) * dist, tz + fz * 4 - fz * Math.cos(pitch) * dist];
+  };
+  // far out in the valley, the heir in one spot, the camera trailing a little
+  // or a lot: a crown point beside the heir must land on the same spot of the
+  // grid either way, or its moon pops on and off as the pace wobbles
+  for (const heir of [[0, 1.1, 0], [250, 1.1, 500], [-200, 30, -560]]) {
+    const up = unit(sub([0, 1, 0], fwd.map((x) => x * fwd[1])));
+    const rt = cross(fwd, up);
+    const w = heir.map((x, i) => x + rt[i] * 3 + up[i] * 2);
+    const a = gridAt(camFor(heir, 0.1), heir, w, fwd), b = gridAt(camFor(heir, 0.9), heir, w, fwd);
+    const slide = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    assert.ok(slide < 0.01, `at ${heir}: the grid slid ${slide.toFixed(3)} m`);
+    // what it did before, aiming the plane at the heir
+    const ca = camFor(heir, 0.1), cb = camFor(heir, 0.9);
+    const oa = gridAt(ca, heir, w, unit(sub(heir, ca))), ob = gridAt(cb, heir, w, unit(sub(heir, cb)));
+    if (heir[0] === 250) assert.ok(Math.hypot(oa[0] - ob[0], oa[1] - ob[1]) > 1, 'the old way did slide out here');
+  }
+});
+
+
 test('the texture pass is cheap, faded by distance, and off for bodies', () => {
   assert.match(SHADERS.FS, /uniform float uDetail;/);
   assert.match(SHADERS.FS, /in float vSw;/);

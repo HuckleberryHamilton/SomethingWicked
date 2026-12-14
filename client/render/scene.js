@@ -149,6 +149,8 @@ export class Scene {
     this.pc = new Float32Array(12);
     this.vp = mat4(); this.view = mat4(); this.proj = mat4(); this.inv = mat4();
     this.camPos = new Float32Array(3);
+    /** the camera's forward axis (unit), from yaw and pitch */
+    this.camFwd = new Float32Array([0, -0.82, 0.57]);
     this.camDist = 46;
     this.w = 1; this.h = 1; this.dpr = 1;
     this.time = 0;
@@ -536,6 +538,9 @@ export class Scene {
     const cx = this.camT.x + fx * ahead + sx, cz = this.camT.z + fz * ahead + sz;
     const ex = cx - fx * Math.cos(pitch) * dist, ez = cz - fz * Math.cos(pitch) * dist, ey = ty + Math.sin(pitch) * dist;
     this.camPos[0] = ex; this.camPos[1] = ey; this.camPos[2] = ez;
+    // where the camera looks, from its yaw and pitch alone (shake moves eye
+    // and target together): steady, so the see-through shapes stay put
+    this.camFwd[0] = fx * Math.cos(pitch); this.camFwd[1] = -Math.sin(pitch); this.camFwd[2] = fz * Math.cos(pitch);
     const narrow = 30 * (Math.PI / 180);
     const vfov = portrait ? 2 * Math.atan(Math.tan(narrow / 2) / aspect) : narrow;
     perspective(this.proj, vfov, aspect, 2, 260);
@@ -752,8 +757,9 @@ export class Scene {
     const foc = R.focus;
     if (self && this.cutaway && !this.delve) {
       foc[0] = self.x; foc[1] = H(self.x, self.z) + 1.1; foc[2] = self.z; foc[3] = 1;
-      R.cutCol.set(this.faction === 'hunter' ? [1, 0.62, 0.3] : [0.78, 0.55, 1]);
+      if (this.faction === 'hunter') { R.cutCol[0] = 1; R.cutCol[1] = 0.62; R.cutCol[2] = 0.3; } else { R.cutCol[0] = 0.78; R.cutCol[1] = 0.55; R.cutCol[2] = 1; }
       R.cutShape = this.faction === 'hunter' ? 1 : 0;
+      R.cutDir.set(this.camFwd);
     } else foc[3] = 0;
     const cam = this.camPos;
     // the circle is lifted CUT_LIFT up the screen, so the coarse check reaches that far too

@@ -82,6 +82,9 @@ uniform vec3 uPC[4];
 #ifdef CUT
 uniform float uTime;
 uniform vec4 uFocus;
+// the camera's own forward axis: steady while you move, unlike the line to
+// the heir, which wobbles with every step and snapshot
+uniform vec3 uCutDir;
 uniform float uCutR;
 uniform vec3 uCutCol;
 #endif
@@ -125,9 +128,16 @@ float shapeAt(vec2 p, float sz, float seed){
 // when this fragment is not in the cone at all.
 float cutaway(){
   if (vCut < 0.5 || uFocus.w <= 0.0) return 99.0;
+  // The plane faces the camera's own forward axis, not the line from the
+  // camera to the heir. That line tips a little whenever the heir's pace
+  // changes against the trailing camera (a step, a stop, a late snapshot),
+  // and the grid below is pinned by projecting world position onto the
+  // plane's axes: hundreds of metres from the valley's middle, a tip of a
+  // tenth of a degree slid every shape a metre and popped them on and off
+  // (Ham, Dec 14: stutter while walking or auto-gathering).
   vec3 toP = uFocus.xyz - uCam;
-  float dP = length(toP);
-  vec3 dir = toP / dP;
+  vec3 dir = uCutDir;
+  float dP = dot(toP, dir);
   vec3 toF = vW - uCam;
   float t = dot(toF, dir);
   if (t <= 0.0 || t > dP - 0.5) return 99.0;
@@ -434,6 +444,8 @@ export class Renderer {
     this.cutCol = new Float32Array([1, 0.7, 0.35]);
     /** the cutaway's shape: 0 crescent moons (witches), 1 ankhs (hunters) */
     this.cutShape = 0;
+    /** the camera's forward axis (unit): the cutaway's plane faces it */
+    this.cutDir = new Float32Array([0, -0.82, 0.57]);
     this.pts = program(gl, PVS, PFS);
     this.sdw = program(gl, SVS, SFS);
     this.water = program(gl, WVS, WFS);
@@ -602,6 +614,7 @@ export class Renderer {
       gl.uniform1f(u.uCutR, this.cutR);
       gl.uniform3fv(u.uCutCol, this.cutCol);
       gl.uniform1f(u.uCutShape, this.cutShape);
+      gl.uniform3fv(u.uCutDir, this.cutDir);
     }
   }
 
