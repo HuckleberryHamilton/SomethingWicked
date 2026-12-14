@@ -753,6 +753,7 @@ export class Scene {
     if (self && this.cutaway && !this.delve) {
       foc[0] = self.x; foc[1] = H(self.x, self.z) + 1.1; foc[2] = self.z; foc[3] = 1;
       R.cutCol.set(this.faction === 'hunter' ? [1, 0.62, 0.3] : [0.78, 0.55, 1]);
+      R.cutShape = this.faction === 'hunter' ? 1 : 0;
     } else foc[3] = 0;
     const cam = this.camPos;
     // the circle is lifted CUT_LIFT up the screen, so the coarse check reaches that far too
