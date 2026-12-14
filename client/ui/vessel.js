@@ -11,9 +11,12 @@
 //
 // The ribbon is a wavy strip of cloth tied at the neck that fills with gold
 // as XP comes in. A heavy hit makes it flutter to one of three places across
-// the front of the glass (never the one it is on), and it stays there.
+// the front of the glass (never the one it is on), and it stays there. Any
+// other hit has a one-in-five chance to make it flutter where it hangs.
 //
-// Drawn with 2D canvas, only while something moves.
+// Drawn with 2D canvas. The ribbon always sways, so it draws every frame: it
+// used to draw only while the brew moved, which froze the cloth between
+// bubbles and then jumped it ahead to catch up.
 import { sfx } from '../audio.js';
 
 /** @typedef {{ liquid: string, deep: string, glow: string, ghost: string, shield?: string }} Palette */
@@ -25,6 +28,9 @@ export const AP_PAL = {
 };
 /** Ribbon cloth per faction: the dark back of the strip, and its edge. */
 const CLOTH = { witch: ['#45306e', '#9a7ad8'], hunter: ['#5a2419', '#c8704e'] };
+/** Chance that a hit too light to move the ribbon still makes it flutter, and how hard. */
+export const SHIVER_CHANCE = 0.2;
+const SHIVER = 0.55;
 
 /** One chamber's liquid: what it shows, the ghost of loss, slosh and bubbles. */
 class Brew {
@@ -100,8 +106,14 @@ export class Vessel {
     /** where the ribbon hangs: 0 left, 1 middle, 2 right; and where it is now */
     this.spot = [0, 1, 2].includes(spot) ? spot : 2;
     this.ribX = this.spotX(this.spot);
-    this.flutter = 0;
+    /** how hard the ribbon is fluttering now (0..1), and what it is rising to */
+    this.flutter = 0; this.kick = 0;
     this.t = Math.random() * 10;
+    /** the wave running down the cloth and its twist, as running phases, so a
+     *  flutter speeds them up and slows them down without ever jumping */
+    this.swayPh = Math.random() * 10; this.twistPh = this.swayPh * 0.5;
+    /** stand-in for Math.random, so tests can pin the dice */
+    this.rand = Math.random;
     this.dirty = true;
     this.dpr = 1; this.w = 0; this.h = 0;
     this.resize();
@@ -135,8 +147,10 @@ export class Vessel {
   set(hp, shield, ap, xp, wax) {
     const lost = this.hp.set(hp, shield);
     this.ap.set(ap, 0);
-    // a heavy blow (a sixth of the glass or more) shakes the ribbon loose
+    // a heavy blow (a sixth of the glass or more) shakes the ribbon loose;
+    // any other hit gives it a one-in-five chance to flutter where it hangs
     if (lost >= 0.16) this.flap();
+    else if (lost > 0 && this.rand() < SHIVER_CHANCE) this.shiver();
     this.low = hp < 0.3;
     xp = Math.max(0, Math.min(1, xp || 0));
     if (xp !== this.xp) { this.xp = xp; this.dirty = true; }
@@ -146,13 +160,16 @@ export class Vessel {
   /** The ribbon flutters to another spot and stays there. */
   flap() {
     const others = [0, 1, 2].filter((i) => i !== this.spot);
-    this.spot = others[Math.floor(Math.random() * others.length)];
+    this.spot = others[Math.floor(this.rand() * others.length)];
     try { sessionStorage.setItem('sw.ribbon', String(this.spot)); } catch { /* ignore */ }
-    this.flutter = 1;
+    this.kick = 1;
   }
 
-  get busy() {
-    return this.dirty || this.hp.busy || this.ap.busy || this.low || this.flutter > 0.01 || Math.abs(this.xpShown - this.xp) > 0.002 || Math.abs(this.ribX - this.spotX(this.spot)) > 0.002;
+  /** A smaller flutter in place. Ignored while it is still fluttering, so hits
+   *  in a row never stack into a stutter or cut a big flutter short. */
+  shiver() {
+    if (this.kick > 0 || this.flutter > 0.25) return;
+    this.kick = SHIVER;
   }
 
   /** @param {number} dt seconds */
@@ -164,7 +181,6 @@ export class Vessel {
       while (b.spawn > 0) { b.spawn--; this.bubble(b, side, G); }
     }
     this.t += dt;
-    if (!this.busy) return;
     this.dirty = false;
     this.hp.step(dt); this.ap.step(dt);
     for (const b of [this.hp, this.ap]) b.bubbles = b.bubbles.filter((x) => x.life > 0 && x.y > this.surfaceY(G, b.level) - 1);
@@ -172,8 +188,28 @@ export class Vessel {
     if (this.xp < this.xpShown - 0.5) this.xpShown = this.xp;
     const tx = this.spotX(this.spot);
     this.ribX += (tx - this.ribX) * Math.min(1, dt * 3.2);
-    this.flutter = Math.max(0, this.flutter - dt * 0.9);
+    this.stepRibbon(dt);
     this.draw(G);
+  }
+
+  /** The flutter rises fast to its kick, then dies away; the waves run on. */
+  stepRibbon(dt) {
+    if (this.kick > this.flutter) {
+      this.flutter = Math.min(this.kick, this.flutter + dt * 8);
+      if (this.flutter >= this.kick) this.kick = 0;
+    } else {
+      this.kick = 0;
+      this.flutter = Math.max(0, this.flutter - dt * 0.9);
+    }
+    const f = this.flare;
+    this.swayPh += dt * (1.2 + f * 9);
+    this.twistPh += dt * (0.6 + f * 5);
+  }
+
+  /** The flutter eased, so it starts and ends without a kink. */
+  get flare() {
+    const x = this.flutter;
+    return x * x * (3 - 2 * x);
   }
 
   /** @param {Brew} b @param {number} side -1 left, 1 right */
@@ -418,7 +454,7 @@ export class Vessel {
     const [back, edge] = CLOTH[this.faction] || CLOTH.witch;
     const y0 = neckBot - 1, y1 = G.bottom - h * 0.05;
     const tx = this.ribX * w;
-    const fl = this.flutter, tt = this.t;
+    const fl = this.flare;
     const bw = Math.max(6, w * 0.13);
     const N = 26;
     /** @type {{x:number, y:number, half:number, face:number}[]} */
@@ -428,10 +464,10 @@ export class Vessel {
       const y = y0 + (y1 - y0) * s;
       // hangs from the knot at the neck toward its spot, swinging more as it falls
       const ease = s * s * (3 - 2 * s);
-      const sway = Math.sin(s * 7.5 - tt * (1.2 + fl * 9)) * (w * 0.035 + fl * w * 0.12) * s;
+      const sway = Math.sin(s * 7.5 - this.swayPh) * (w * 0.035 + fl * w * 0.12) * s;
       const x = cx + (tx - cx) * Math.min(1, ease * 1.3) + sway;
       // the twist: the strip turns, narrowing to an edge and showing its back
-      const tw = Math.cos(s * 5.2 + 0.6 - tt * 0.6 - fl * 6);
+      const tw = Math.cos(s * 5.2 + 0.6 - this.twistPh);
       pts.push({ x, y, half: bw / 2 * (0.25 + 0.75 * Math.abs(tw)), face: tw });
     }
     // shadow on the glass
