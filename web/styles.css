@@ -1203,3 +1203,15 @@ body.mapleft #locb { order: -1; }
 .dy-prev .pt { width: 30px; height: 30px; }
 .dy-prev b { color: var(--ink); }
 .dy-prev small { font: 800 13px var(--ui); color: var(--xp); }
+
+/* Daily event ribbons: a rosette and the gold, silver and bronze counts. */
+.hc-rib { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 5px; border-radius: 11px; white-space: nowrap; color: #ffd76a; background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 215, 106, .4); font: 800 13px/1 var(--ui); }
+.hc-rib svg { width: 14px; height: 14px; }
+.hc-rib b { font: 800 13px/1 var(--ui); }
+.hc-rib b.g, .dy-row .hc-rib b.g { color: #ffd76a; }
+.hc-rib b.s, .dy-row .hc-rib b.s { color: #d9dde6; }
+.hc-rib b.b, .dy-row .hc-rib b.b { color: #e0a072; }
+.dy-row .hc-rib { height: 19px; margin-left: 6px; vertical-align: 2px; padding: 0 5px 0 4px; gap: 3px; }
+.dy-row .hc-rib b { font-size: 12px; }
+.dy-ribs { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font: 600 14px var(--ui); color: var(--ink); }
+.dy-ribs.none { color: var(--dim); font-weight: 500; }

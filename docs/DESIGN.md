@@ -145,7 +145,9 @@ Every level-up offers three random boons; pick one. They stack and die with the 
 
 - Every day at the server's midnight (the House Well's clock, apart from the season) the valley draws four events from the day number and the valley seed: a **hunt** (a cull of one common monster, a family purge, or Big Game where each kill scores its level), a **gathering** (one resource, or every node), one **below ground** (monsters slain below, cleared delves, sometimes a featured delve kind), and **Lair Breakers** or a **Blood Feud** (enemy heirs beaten).
 - Each event ranks every heir who scored, by the first name of their House's line and their portrait; party members share kills. Summoned adds and creatures score nothing. The day's boards (top 300 each) are saved in the shard's meta `daily` and survive restarts; at midnight yesterday's winners are kept and named in the feed.
-- The unrolled standing banner shows one event at a time with your place; a tap on it opens the full rankings. No prizes yet: the board is the reward.
+- The unrolled standing banner shows one event at a time with your place; a tap on it opens the full rankings.
+- **Ribbons.** When a day closes, the top three heirs of each event win a ribbon for their House (gold, silver, bronze; bots win none). The tally shows as a chip on roster cards (party, kin nearby, your own lineage, the Login slots) and beside each name on the boards. It is counted once per day even if the server restarts mid-close.
+- **The permanent record.** Each closed day is written to the shard's meta as `dailyday:<day>`: every event with its top ten and every real player's own place, each row naming its House id. No prizes yet; if prizes come later, they can be paid out from these records for past days.
 
 ## Home, crafting and decor
 

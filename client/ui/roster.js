@@ -29,6 +29,7 @@ const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
  * @property {string} [attrs]     extra attributes, already escaped
  * @property {string|number} [badge] a small number on the portrait (slot number)
  * @property {string} [label]     what a screen reader says for the card
+ * @property {number[]|null} [ribbons] daily event ribbons: [firsts, seconds, thirds]
  */
 
 /** A small coloured chip naming the calling, or the side before one is chosen. */
@@ -37,6 +38,27 @@ export function callingChip(faction, calling) {
   if (A) return `<span class="hc-call" style="--c:${A.color}">${icon(A.icon)}${esc(A.name)}</span>`;
   const F = FACTION_INFO[faction];
   return F ? `<span class="hc-call side">${esc(F.single)}</span>` : '';
+}
+
+const PLACE_WORD = [['first', 'firsts'], ['second', 'seconds'], ['third', 'thirds']];
+
+/** In plain words: "2 firsts, 1 third". Empty when there are none. */
+export function ribbonWords(r) {
+  if (!Array.isArray(r)) return '';
+  return r.slice(0, 3).map((n, i) => (n > 0 ? `${n} ${PLACE_WORD[i][n === 1 ? 0 : 1]}` : '')).filter(Boolean).join(', ');
+}
+
+/**
+ * The daily event ribbons chip: a rosette and a gold, silver and bronze count
+ * (only the places won). Nothing when the House has never placed.
+ * @param {number[]|null|undefined} r [firsts, seconds, thirds]
+ */
+export function ribbonChip(r) {
+  const words = ribbonWords(r);
+  if (!words || !r) return '';
+  const cls = ['g', 's', 'b'];
+  const nums = r.slice(0, 3).map((n, i) => (n > 0 ? `<b class="${cls[i]}">${Math.min(n, 999)}</b>` : '')).join('');
+  return `<span class="hc-rib" title="Daily event ribbons: ${words}" aria-label="Daily event ribbons: ${words}">${icon('ribbon')}${nums}</span>`;
 }
 
 /** @param {HeirCardData} d */
@@ -59,7 +81,7 @@ export function heirCard(d) {
     <div class="hc-body">
       <div class="hc-name"><b>${esc(d.name)}</b>${d.lead ? `<span class="hc-lead" title="Leads the party">${icon('crown')}</span>` : ''}${mark}</div>
       ${d.house ? `<div class="hc-house">House ${esc(d.house)}</div>` : ''}
-      <div class="hc-tags">${callingChip(d.faction, d.calling)}${tags}</div>
+      <div class="hc-tags">${callingChip(d.faction, d.calling)}${ribbonChip(d.ribbons)}${tags}</div>
       ${bar}
     </div>
     ${d.action ? `<div class="hc-act">${d.action}</div>` : ''}
@@ -96,7 +118,7 @@ export function slotCard(n, info, o = {}) {
   const tags = [o.current ? '' : info.seen ? `Played ${agoText(info.seen)}` : '', info.gen > 1 ? `Generation ${info.gen}` : ''];
   return heirCard({
     name: info.heir || `House ${info.house}`, faction: info.f, look: info.lk, level: info.l, house: info.house, calling: info.a,
-    tags, button: true, cls: 'cslot' + (o.current ? ' on' : ''), attrs, badge: n,
+    tags, ribbons: info.dt, button: true, cls: 'cslot' + (o.current ? ' on' : ''), attrs, badge: n,
     label: `Character ${n}: ${info.heir || ''}${info.l ? `, level ${info.l}` : ''}, House ${info.house}${o.current ? ', playing now' : ''}`,
     action: o.current ? '<em class="cs-playing">Playing</em>' : '',
   });

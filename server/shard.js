@@ -3,7 +3,7 @@
 // interest-managed snapshots, reconnect/linger, bot backfill and saving.
 import { Sim } from '../shared/sim/sim.js';
 import { addBot } from '../shared/sim/bots.js';
-import { dailyState, restoreDaily } from '../shared/sim/daily.js';
+import { dailyState, restoreDaily, ribbonsOf } from '../shared/sim/daily.js';
 import { DT, SNAPSHOT_EVERY, FACTIONS, WORLD_GEN } from '../shared/constants.js';
 import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
 import { Accounts, Tries, passProblem } from './auth.js';
@@ -99,7 +99,11 @@ export class Shard {
     sim.step();
     this.stats.ticks++;
     const evs = sim.takeEvents();
-    for (const e of evs) if (e.e === 'memorial') this.store.appendMemorial(e.record);
+    for (const e of evs) {
+      if (e.e === 'memorial') this.store.appendMemorial(e.record);
+      // a closed day of daily events, kept for good (for prizes paid later)
+      else if (e.e === 'daily_day') this.store.setMeta('dailyday:' + e.record.day, e.record);
+    }
 
     const snapNow = sim.tickN % SNAPSHOT_EVERY === 0;
     for (const s of this.sessions) {
@@ -447,7 +451,7 @@ export class Shard {
         }
         if (house && ((house.player && house.player !== player) || (house.account && house.account !== s.account))) house = heir = null;
       }
-      list.push(slotSummary(n, house, heir, house?.seenAt ?? null));
+      list.push(slotSummary(n, house, heir, house?.seenAt ?? null, house ? ribbonsOf(sim, house.id) : null));
     }
     return { q: 'slots', list };
   }

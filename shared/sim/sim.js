@@ -110,6 +110,7 @@ export class Sim {
     /** today's events and their boards (sim/daily.js), and yesterday's winners */
     /** @type {any} */ this.daily = null;
     /** @type {any} */ this.dailyPrev = null;
+    /** @type {any} */ this.dailyTally = null;
     /** @type {any} */
     this.bossSpawn = null;
     this.grid = new Grid(8);

@@ -9,7 +9,7 @@ import { heirName } from './sim/lineage.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
-import { dailyLine, dailyView } from './sim/daily.js';
+import { dailyLine, dailyView, ribbonsOf } from './sim/daily.js';
 import { wellView } from './sim/well.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys. */
@@ -175,7 +175,7 @@ export function invData(sim, p) {
     ways: h.ways || [],
     loadout: h.loadout,
     house: {
-      id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, look: h.look ?? 0, renown: Math.floor(h.renown),
+      id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, look: h.look ?? 0, renown: Math.floor(h.renown), dt: ribbonsOf(sim, h.id) || null,
       perks: h.perks, well: wellView(sim, h), home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge, grudgeName: h.grudge != null ? sim.houses.get(h.grudge)?.name ?? null : null,
     },
   };
@@ -193,20 +193,27 @@ export function townData(sim) {
 
 /**
  * What a roster card needs to draw another heir: side, the House's look (for
- * the portrait), calling, and whether they lead their party.
- * @returns {{ f: string, lk: number, a: string|null, lead: boolean }}
+ * the portrait), calling, whether they lead their party, and their House's
+ * daily event ribbons (dt: [firsts, seconds, thirds], when they have any).
+ * @returns {{ f: string, lk: number, a: string|null, lead: boolean, dt?: number[] }}
  */
 export function rosterOf(sim, o) {
-  return { f: o.faction, lk: o.house?.look ?? 0, a: o.affinity || null, lead: !!o.partyId && sim.parties.get(o.partyId)?.leader === o.id };
+  /** @type {{ f: string, lk: number, a: string|null, lead: boolean, dt?: number[] }} */
+  const r = { f: o.faction, lk: o.house?.look ?? 0, a: o.affinity || null, lead: !!o.partyId && sim.parties.get(o.partyId)?.leader === o.id };
+  const dt = o.bot ? undefined : ribbonsOf(sim, o.house?.id);
+  if (dt) r.dt = dt;
+  return r;
 }
 
 /**
  * One character slot on the Login tab: who lives there, for a roster card.
  * `house` and `heir` are a saved House and its heir state (or a live heir:
  * name, level, affinity and gen are read the same way). Empty slot: { n }.
- * @param {number} n @param {any} house @param {any} heir @param {number|null} [seen] ms time last played
+ * `dt` is the House's daily event ribbons, [firsts, seconds, thirds].
+ * @param {number} n @param {any} house @param {any} heir @param {number|null} [seen] ms time last played @param {number[]|null} [dt]
+ * @returns {Record<string, any>}
  */
-export function slotSummary(n, house, heir, seen = null) {
+export function slotSummary(n, house, heir, seen = null, dt = null) {
   if (!house || typeof house !== 'object') return { n };
   const gen = Number.isInteger(heir?.gen) ? heir.gen : Number.isInteger(house.gen) ? house.gen : 1;
   const given = typeof house.given === 'string' ? house.given : '';
@@ -215,6 +222,8 @@ export function slotSummary(n, house, heir, seen = null) {
     heir: typeof heir?.name === 'string' ? heir.name : typeof heir?.ledger?.heir === 'string' ? heir.ledger.heir : given ? heirName(given, gen) : '',
     l: Number.isFinite(heir?.level) ? heir.level : null, a: typeof heir?.affinity === 'string' ? heir.affinity : null,
     gen, renown: Math.floor(+house.renown || 0), seen: Number.isFinite(seen) ? seen : null,
+    // ribbons only when the House has some, so a slot without them stays as it was
+    ...(Array.isArray(dt) && dt.some((x) => x > 0) ? { dt: dt.slice(0, 3) } : {}),
   };
 }
 

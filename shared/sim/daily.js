@@ -9,6 +9,12 @@
 // shard's meta, so a restart or an update keeps the day's board. The day runs
 // on its own plain clock, apart from the season, so a change to how long a
 // season lasts never moves it.
+//
+// When a day closes, its final boards are written down for good (the top ten
+// of each event and every player's own place, in the shard's meta under
+// `dailyday:<day>`), so prizes can be paid out for past days if they come
+// later. Each House also keeps a tally of its ribbons: firsts, seconds and
+// thirds, shown as a chip wherever heirs see each other. Bots win no ribbons.
 import { RNG } from '../rng.js';
 import { MONSTERS } from '../data/monsters.js';
 import { RESOURCES } from '../data/items.js';
@@ -103,10 +109,13 @@ export function today(sim) {
   let D = sim.daily;
   if (!D || D.day !== d) {
     if (D && D.day < d) {
-      sim.dailyPrev = summary(D);
-      for (const e of sim.dailyPrev.evs) {
-        const w = e.top[0];
-        if (w && w.s > 0 && d - D.day === 1) sim.feedLine(`${w.n} won yesterday’s ${e.name} with ${w.s}`, 'feed');
+      const rec = closeDay(sim, D);
+      if (d - D.day === 1) {
+        sim.dailyPrev = prevOf(rec);
+        for (const e of sim.dailyPrev.evs) {
+          const w = e.top[0];
+          if (w && w.s > 0) sim.feedLine(`${w.n} won yesterday’s ${e.name} with ${w.s}`, 'feed');
+        }
       }
     }
     D = sim.daily = newDay(sim, d);
@@ -207,7 +216,8 @@ export function dailyLine(sim, p) {
   };
 }
 
-const rowOut = (r, i) => ({ p: i + 1, n: r.n, f: r.f, lk: r.lk, s: r.s, b: r.b || undefined });
+/** One board row for the wire: place, first name, portrait, score and the House's ribbons. */
+const rowOut = (sim, r, i) => ({ p: i + 1, n: r.n, f: r.f, lk: r.lk, s: r.s, b: r.b || undefined, t: r.b ? undefined : ribbonsOf(sim, r.key) });
 
 /** The ranking view: each event with its top rows and your own. Names and portraits only. */
 export function dailyView(sim, p) {
@@ -220,21 +230,71 @@ export function dailyView(sim, p) {
       const i = b.idx.get(key);
       return {
         k: b.e.k, cat: DAILY_KINDS[b.e.k].cat, name: eventName(b.e), blurb: DAILY_KINDS[b.e.k].blurb(b.e.a), unit: DAILY_KINDS[b.e.k].unit,
-        of: b.rows.length, top: b.rows.slice(0, DAILY_TOP).map(rowOut),
-        me: i === undefined ? null : { ...rowOut(b.rows[i], i), you: true },
+        of: b.rows.length, top: b.rows.slice(0, DAILY_TOP).map((r, j) => rowOut(sim, r, j)),
+        me: i === undefined ? null : { ...rowOut(sim, b.rows[i], i), you: true },
       };
     }),
     prev: sim.dailyPrev || null,
+    mine: key ? ribbonsOf(sim, key) || null : null,
   };
 }
 
-/** Yesterday, as kept: each event's name and its top three. */
-export function summary(D) {
-  const evs = D.evs.map((e) => {
-    const rows = [...e.rows.values()].sort((a, b) => b.s - a.s || (a.n < b.n ? -1 : 1));
-    return { name: eventName(e), top: rows.slice(0, 3).map(rowOut) };
+/** How many of each event's top rows the permanent record keeps (every player's own row is kept as well). */
+export const RECORD_TOP = 10;
+
+/** The day's rows for one event, final order. */
+function finalRows(e) {
+  return [...e.rows].map(([key, r]) => ({ key, ...r })).sort((a, b) => b.s - a.s || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0) || (a.key < b.key ? -1 : 1));
+}
+
+/**
+ * Close a finished day: write its final boards down for good and hand out
+ * ribbons to the players who placed in the top three. A day is only ever
+ * tallied once (the tally remembers the last day it counted), so closing it
+ * again after a restart never pays twice.
+ * @returns {{v:number, day:number, evs:{id:string, k:string, a:any, name:string, rows:[string, string, string, number, number, number, number][]}[]}}
+ *   rows: [House id, first name, people, look, score, place, bot 1/0]
+ */
+export function closeDay(sim, D) {
+  const T = tallyOf(sim);
+  const evs = D.evs.filter((e) => DAILY_KINDS[e.k]).map((e) => {
+    const rows = finalRows(e).map((r, i) => /** @type {[string, string, string, number, number, number, number]} */ ([r.key, r.n, r.f, r.lk, r.s, i + 1, r.b ? 1 : 0]));
+    return { id: e.id, k: e.k, a: e.a, name: eventName(e), rows: rows.filter((r) => r[5] <= RECORD_TOP || !r[6]) };
   });
-  return { day: D.day, evs };
+  const rec = { v: 1, day: D.day, evs };
+  if (D.day > T.last) {
+    for (const ev of evs) {
+      const cat = DAILY_KINDS[ev.k].cat;
+      for (const r of ev.rows) if (!r[6] && r[5] <= 3 && r[4] > 0) ribbon(T, r[0], r[5] - 1, cat);
+    }
+    T.last = D.day;
+  }
+  // the shard writes the record to its store; nobody in the valley is sent it
+  sim.emit({ e: 'daily_day', to: -1, record: rec });
+  return rec;
+}
+
+/** Yesterday's winners, from a closed day's record: each event's name and its top three. */
+export function prevOf(rec) {
+  return { day: rec.day, evs: rec.evs.map((e) => ({ name: e.name, top: e.rows.filter((r) => r[5] <= 3).map((r) => ({ p: r[5], n: r[1], f: r[2], lk: r[3], s: r[4], b: r[6] ? true : undefined })) })) };
+}
+
+/** The shard's ribbon tally: { last: the last day counted, h: { House id: { r: [firsts, seconds, thirds], c: { group: [..] } } } }. */
+export function tallyOf(sim) {
+  if (!sim.dailyTally || typeof sim.dailyTally !== 'object') sim.dailyTally = { last: -1, h: {} };
+  return sim.dailyTally;
+}
+
+function ribbon(T, id, place, cat) {
+  const t = (T.h[id] ||= { r: [0, 0, 0], c: {} });
+  t.r[place]++;
+  (t.c[cat] ||= [0, 0, 0])[place]++;
+}
+
+/** A House's ribbons for the wire: [firsts, seconds, thirds], or undefined for none. */
+export function ribbonsOf(sim, houseId) {
+  const t = sim.dailyTally?.h?.[houseId];
+  return t && t.r.some((n) => n > 0) ? [...t.r] : undefined;
 }
 
 // ── saving ─────────────────────────────────────────────────────────
@@ -247,6 +307,7 @@ export function dailyState(sim) {
     day: D.day,
     evs: D.evs.map((e) => ({ id: e.id, k: e.k, a: e.a, rows: [...e.rows].map(([key, r]) => [key, r.n, r.f, r.lk, r.s, r.b ? 1 : 0]) })),
     prev: sim.dailyPrev || null,
+    tally: tallyOf(sim),
   };
 }
 
@@ -261,14 +322,32 @@ export function restoreDaily(sim, s) {
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   /** @param {any} r */
   const cleanRow = (r) => ({ n: str(r?.n, 24), f: r?.f === 'hunter' ? 'hunter' : 'witch', lk: Math.max(0, Math.floor(num(r?.lk))), s: Math.max(0, Math.floor(num(r?.s))), b: r?.b ? true : undefined, p: Math.max(1, Math.floor(num(r?.p))) });
+  // ribbons first, so a stale day closed below never counts twice
+  if (s.tally && typeof s.tally === 'object') {
+    const T = { last: Number.isInteger(s.tally.last) ? s.tally.last : -1, h: /** @type {Record<string, any>} */ ({}) };
+    /** @param {any} v */
+    const trip = (v) => [0, 1, 2].map((i) => (Array.isArray(v) && Number.isInteger(v[i]) && v[i] > 0 ? v[i] : 0));
+    const h = s.tally.h && typeof s.tally.h === 'object' ? s.tally.h : {};
+    for (const id of Object.keys(h).slice(0, 5000)) {
+      const t = h[id];
+      if (!t || typeof t !== 'object') continue;
+      /** @type {Record<string, number[]>} */
+      const c = {};
+      for (const cat of ['hunt', 'gather', 'delve', 'lair', 'feud']) if (t.c && Array.isArray(t.c[cat])) c[cat] = trip(t.c[cat]);
+      T.h[id.slice(0, 40)] = { r: trip(t.r), c };
+    }
+    sim.dailyTally = T;
+  }
   if (s.prev && Array.isArray(s.prev.evs)) {
     sim.dailyPrev = { day: num(s.prev.day), evs: s.prev.evs.slice(0, 8).map((e) => ({ name: str(e?.name, 40), top: (Array.isArray(e?.top) ? e.top : []).slice(0, 3).map(cleanRow) })) };
   }
   if (s.day !== d || !Array.isArray(s.evs)) {
-    // the server slept through midnight: the saved day becomes yesterday
-    if (s.day === d - 1 && Array.isArray(s.evs)) {
+    // the server slept through midnight: close the saved day for good, and
+    // if it was yesterday it becomes yesterday's winners
+    if (Number.isInteger(s.day) && s.day < d && Array.isArray(s.evs)) {
       const D = { day: s.day, evs: s.evs.filter((e) => DAILY_KINDS[e?.k]).map((e) => ({ id: str(e.id, 20), k: e.k, a: e.a, rows: rowsOf(e.rows) })) };
-      sim.dailyPrev = summary(D);
+      const rec = closeDay(sim, D);
+      if (s.day === d - 1) sim.dailyPrev = prevOf(rec);
     }
     return;
   }

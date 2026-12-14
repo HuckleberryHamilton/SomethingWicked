@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Sim } from '../shared/sim/sim.js';
 import { buildSnapshot, newSession, answerQuery } from '../shared/protocol.js';
-import { drawEvents, today, boards, dailyLine, dailyView, dailyState, restoreDaily, onKill, onGather, onDelve, onLair, onPk, firstName, DAILY_KINDS, DAILY_TOP, cullTargets } from '../shared/sim/daily.js';
+import { drawEvents, today, boards, dailyLine, dailyView, dailyState, restoreDaily, onKill, onGather, onDelve, onLair, onPk, firstName, DAILY_KINDS, DAILY_TOP, cullTargets, closeDay, ribbonsOf, RECORD_TOP } from '../shared/sim/daily.js';
+import { invData, slotSummary } from '../shared/protocol.js';
+import { ribbonChip, ribbonWords, heirCard } from '../client/ui/roster.js';
 import { dayOf } from '../shared/sim/well.js';
 import { MONSTERS } from '../shared/data/monsters.js';
 import { openStore } from '../server/store.js';
@@ -121,7 +123,7 @@ test('the ranking view shows first names and portraits, the top ten, and your ow
   const ev = v.evs[0];
   assert.equal(ev.name, 'Gorb Cull');
   assert.equal(ev.top.length, DAILY_TOP);
-  assert.deepEqual(ev.top[0], { p: 1, n: 'Ha', f: 'witch', lk: 0, s: 20, b: undefined });
+  assert.deepEqual(ev.top[0], { p: 1, n: 'Ha', f: 'witch', lk: 0, s: 20, b: undefined, t: undefined });
   assert.equal(ev.me.p, 14);
   assert.equal(ev.me.you, true);
   assert.equal(ev.of, 14);
@@ -242,5 +244,146 @@ test('a shard saves the day’s boards and a restart on the same day keeps them'
   } else {
     assert.equal(shard2.sim.dailyPrev.evs[0].top[0].n, 'Piggy', 'midnight passed: yesterday’s winner');
   }
+  store2.close();
+});
+
+/** Fill today's first event with heirs and their scores (highest first). */
+function fillBoard(sim, rows) {
+  const e = today(sim).evs[0];
+  for (const [p, sc] of rows) e.rows.set(p.house.id, { n: firstName(p), f: p.faction, lk: p.house.look ?? 0, s: sc, b: !!p.bot });
+  today(sim).dirty = true;
+  return e;
+}
+
+test('midnight writes the day down for good and gives the top three ribbons, once', () => {
+  const { sim, clock } = setup();
+  const [a, b, c, d] = ['Ada', 'Bel', 'Cyr', 'Dov'].map((n) => heir(sim, n));
+  const bot = heir(sim, 'Bot');
+  bot.bot = true;
+  fillBoard(sim, [[bot, 99], [a, 9], [b, 7], [c, 5], [d, 3]]);
+  const day = today(sim).day;
+  sim.takeEvents();
+  clock.t += DAY;
+  for (let i = 0; i < 20; i++) sim.step();
+  // the record went out for the shard to keep, and reached no one
+  const recs = sim.takeEvents().filter((e) => e.e === 'daily_day');
+  assert.equal(recs.length, 1);
+  assert.equal(recs[0].to, -1);
+  const rec = recs[0].record;
+  assert.equal(rec.day, day);
+  assert.equal(rec.evs.length, 4);
+  assert.deepEqual(rec.evs[0].rows.map((r) => [r[1], r[4], r[5], r[6]]), [['Bot', 99, 1, 1], ['Ada', 9, 2, 0], ['Bel', 7, 3, 0], ['Cyr', 5, 4, 0], ['Dov', 3, 5, 0]]);
+  assert.equal(rec.evs[0].rows[1][0], a.house.id, 'each row names its House, for paying out later');
+  assert.ok(!JSON.stringify(rec).includes('token'));
+  // bots win nothing, so the top three heirs by place get second and third
+  assert.equal(ribbonsOf(sim, bot.house.id), undefined);
+  assert.deepEqual(ribbonsOf(sim, a.house.id), [0, 1, 0]);
+  assert.deepEqual(ribbonsOf(sim, b.house.id), [0, 0, 1]);
+  assert.equal(ribbonsOf(sim, c.house.id), undefined, 'fourth wins nothing');
+  assert.deepEqual(sim.dailyTally.h[a.house.id].c[DAILY_KINDS[rec.evs[0].k].cat], [0, 1, 0]);
+  // closing the same day again (a restart) never pays twice
+  closeDay(sim, { day, evs: [{ id: `${day}.0`, k: rec.evs[0].k, a: rec.evs[0].a, rows: new Map([[a.house.id, { n: 'Ada', f: 'witch', lk: 0, s: 50, b: false }]]) }] });
+  assert.deepEqual(ribbonsOf(sim, a.house.id), [0, 1, 0]);
+  // the ranking view shows each row's ribbons and your own
+  fillBoard(sim, [[a, 4], [d, 2]]);
+  const v = dailyView(sim, a);
+  assert.deepEqual(v.mine, [0, 1, 0]);
+  assert.deepEqual(v.evs[0].top[0].t, [0, 1, 0]);
+  assert.equal(v.evs[0].top[1].t, undefined);
+});
+
+test('the permanent record keeps the top ten and every heir, but not a crowd of bots', () => {
+  const { sim } = setup();
+  const e = today(sim).evs[0];
+  for (let i = 0; i < 40; i++) e.rows.set('bot' + i, { n: 'B' + i, f: 'witch', lk: 0, s: 100 + i, b: true });
+  const me = heir(sim, 'Ada');
+  e.rows.set(me.house.id, { n: 'Ada', f: 'witch', lk: 0, s: 1, b: false });
+  const rec = closeDay(sim, today(sim));
+  const rows = rec.evs[0].rows;
+  assert.equal(rows.length, RECORD_TOP + 1);
+  assert.deepEqual(rows.at(-1).slice(1, 7), ['Ada', 'witch', 0, 1, 41, 0], 'your own place is kept, however low');
+});
+
+test('ribbons survive a save, a restart and a stale save closed late, without counting twice', () => {
+  const { sim, clock } = setup();
+  const a = heir(sim, 'Ada');
+  fillBoard(sim, [[a, 5]]);
+  clock.t += DAY;
+  for (let i = 0; i < 20; i++) sim.step();
+  assert.deepEqual(ribbonsOf(sim, a.house.id), [1, 0, 0]);
+  fillBoard(sim, [[a, 3]]);
+  const saved = JSON.parse(JSON.stringify(dailyState(sim)));
+  assert.deepEqual(saved.tally.h[a.house.id].r, [1, 0, 0]);
+
+  // a restart the same day: the tally is back, today's board too
+  const same = new Sim({ seed: 7, bots: 0, rngSeed: 2, clock: () => clock.t });
+  restoreDaily(same, saved);
+  assert.deepEqual(ribbonsOf(same, a.house.id), [1, 0, 0]);
+
+  // the server slept through midnight: the saved day is closed on waking
+  const next = new Sim({ seed: 7, bots: 0, rngSeed: 3, clock: () => clock.t + DAY });
+  restoreDaily(next, saved);
+  assert.deepEqual(ribbonsOf(next, a.house.id), [2, 0, 0]);
+  assert.equal(next.takeEvents().filter((e) => e.e === 'daily_day').length, 1, 'and written down');
+  // restored from that older save once more, it still counts once
+  const again = new Sim({ seed: 7, bots: 0, rngSeed: 4, clock: () => clock.t + DAY });
+  restoreDaily(again, JSON.parse(JSON.stringify(dailyState(next))));
+  assert.deepEqual(ribbonsOf(again, a.house.id), [2, 0, 0]);
+
+  // a save from before ribbons (no tally) still loads, with none
+  const old = new Sim({ seed: 7, bots: 0, rngSeed: 5, clock: () => clock.t });
+  const { tally, ...before } = saved;
+  restoreDaily(old, before);
+  assert.equal(ribbonsOf(old, a.house.id), undefined);
+  assert.ok(boards(old)[0].rows.length === 1);
+  // a hostile tally is cleaned
+  const bad = new Sim({ seed: 7, bots: 0, rngSeed: 6, clock: () => clock.t });
+  restoreDaily(bad, { ...saved, tally: { last: 'x', h: { [a.house.id]: { r: [2, -5, 'x'], c: { hunt: [1, 0, 0], evil: [9] } }, junk: 5 } } });
+  assert.deepEqual(ribbonsOf(bad, a.house.id), [2, 0, 0]);
+  assert.equal(bad.dailyTally.last, -1);
+  assert.deepEqual(Object.keys(bad.dailyTally.h[a.house.id].c), ['hunt']);
+});
+
+test('ribbons show wherever heirs see each other: party, kin nearby, your own House and the login slots', () => {
+  const { sim, clock } = setup();
+  const a = heir(sim, 'Ada'), b = heir(sim, 'Bel');
+  b.x = a.x + 2; b.z = a.z;
+  fillBoard(sim, [[b, 5], [a, 2]]);
+  clock.t += DAY;
+  for (let i = 0; i < 20; i++) sim.step();
+  const near = answerQuery(sim, a, 'nearby').list.find((o) => o.n === b.name);
+  assert.deepEqual(near.dt, [1, 0, 0]);
+  assert.deepEqual(invData(sim, a).house.dt, [0, 1, 0]);
+  assert.deepEqual(slotSummary(1, b.house, b, null, ribbonsOf(sim, b.house.id)).dt, [1, 0, 0]);
+  assert.equal(slotSummary(1, b.house, b).dt, undefined, 'none without ribbons');
+  // and the card draws it in plain words
+  assert.equal(ribbonWords([2, 0, 1]), '2 firsts, 1 third');
+  assert.equal(ribbonChip(null), '');
+  assert.equal(ribbonChip([0, 0, 0]), '');
+  assert.match(heirCard({ name: 'Bel', faction: 'witch', level: 3, ribbons: [1, 0, 0] }), /hc-rib.*Daily event ribbons: 1 first/s);
+});
+
+test('a shard keeps each closed day in its store for good', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sw-daily-'));
+  temps.push(dir);
+  const quiet = () => {};
+  const store = await openStore(dir);
+  const shard = new Shard({ store, seed: 20261204, bots: 0, season: { length: 720 * 60 }, log: quiet });
+  const sim = shard.sim;
+  const h = sim.createHouse({ name: 'Wychwood', given: 'Piggy', faction: 'witch', human: true });
+  const p = sim.spawnHeir(h, { human: true });
+  const D = today(sim);
+  D.evs[0].rows.set(h.id, { n: firstName(p), f: 'witch', lk: 0, s: 12, b: false });
+  closeDay(sim, { ...D, day: D.day - 1 });
+  shard.tick();
+  shard.saveAll();
+  const rec = store.getMeta('dailyday:' + (D.day - 1));
+  assert.equal(rec.evs[0].rows[0][1], 'Piggy');
+  assert.equal(rec.evs[0].rows[0][5], 1);
+  store.close();
+  const store2 = await openStore(dir);
+  const shard2 = new Shard({ store: store2, seed: 20261204, bots: 0, season: { length: 720 * 60 }, log: quiet });
+  assert.deepEqual(ribbonsOf(shard2.sim, h.id), [1, 0, 0], 'the tally came back after a restart');
+  assert.equal(store2.getMeta('dailyday:' + (D.day - 1)).day, D.day - 1);
   store2.close();
 });
