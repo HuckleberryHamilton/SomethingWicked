@@ -10,13 +10,18 @@ import * as lairs from './lairs.js';
 import * as quests from './quests.js';
 import * as daily from './daily.js';
 import * as delves from './delves.js';
+import * as caves from './caves.js';
 import * as revenants from './revenants.js';
 import * as talk from './talk.js';
 import * as specials from './specials.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Coarse cells (32 m) used to decide which monsters are awake. */
+/**
+ * Coarse cells (32 m) used to decide which monsters are awake. The key stays
+ * one-to-one for any x (the z part is always 0..1023), so the Deeps far west
+ * of the valley (x down to about -7600) sleep and wake like the valley.
+ */
 const WAKE_CELL = 32;
 const wakeKey = (x, z) => (Math.floor(x / WAKE_CELL) + 64) * 1024 + (Math.floor(z / WAKE_CELL) + 512);
 
@@ -92,7 +97,7 @@ function moveToward(sim, m, x, z, speed, stop = 0) {
   const d0 = Math.hypot(x - m.x, z - m.z);
   if (d0 <= stop || d0 < 0.01) { m.moving = false; return; }
   // below ground, walk the passages instead of into the rock
-  if (m.inst != null) { const w = delves.steer(sim, m, x, z); if (w && (w.x !== x || w.z !== z)) { x = w.x; z = w.z; stop = 0; } }
+  if (m.inst != null || caves.below(m)) { const w = m.inst != null ? delves.steer(sim, m, x, z) : caves.steer(sim, m, x, z); if (w && (w.x !== x || w.z !== z)) { x = w.x; z = w.z; stop = 0; } }
   const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
   if (d < 0.01) { m.moving = false; return; }
   const s = Math.min(d - stop, speed * DT * sim.wade(m) * slowK(sim, m));
@@ -217,6 +222,7 @@ export function think(sim, m) {
         a.summoned = true;
         a.summoner = m.id;
         if (m.inst != null) { a.inst = m.inst; delves.clamp(sim, a, m.x, m.z); }
+        else if (caves.below(m)) caves.clamp(sim, a, m.x, m.z);
         a.target = tgt.id;
         a.home = { x: m.home.x, z: m.home.z };
       }
@@ -346,6 +352,7 @@ export function separate(sim) {
         const ox = m.x, oz = m.z;
         m.x += dx * push; m.z += dz * push;
         if (m.inst != null) delves.clamp(sim, m, ox, oz);
+        else if (caves.below(m)) caves.clamp(sim, m, ox, oz);
       }
     }
   }

@@ -12,7 +12,7 @@ import { zoneAt, relZone, deathRulingAt, isWarded } from '../zones.js';
 import { edgesWide, outsideWide, passAt, onBeckBridge, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
-import { upgradeHouse, upgradeHeir, sortBoons } from '../save.js';
+import { upgradeHouse, upgradeHeir, sortBoons, placeBelow } from '../save.js';
 import { xpToNext, MOVE_SPEED, cleanLoadout, RELIC_KEYS, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor } from '../data/progression.js';
 import * as talk from './talk.js';
 import * as revenants from './revenants.js';
@@ -25,6 +25,7 @@ import * as bots from './bots.js';
 import * as lairs from './lairs.js';
 import * as quests from './quests.js';
 import * as delves from './delves.js';
+import * as caves from './caves.js';
 import * as chat from './chat.js';
 import * as well from './well.js';
 import * as daily from './daily.js';
@@ -344,6 +345,8 @@ export class Sim {
       // an heir saved below ground wakes at the delve's mouth
       x: p.inst && p.instFrom ? p.instFrom.x : p.x, z: p.inst && p.instFrom ? p.instFrom.z : p.z, wounded: p.wounded, autoOn: p.autoOn, gatherOn: p.gatherOn, season: this.season.n,
       quests: p.quests, wg: WORLD_GEN, affinity: p.affinity || null, dye: p.dye ?? null,
+      // rev10: which of the Deeps, for an heir who logs out below
+      cave: caves.below(p) ? caves.netAt(this, p.x)?.id : undefined,
     };
   }
 
@@ -359,6 +362,7 @@ export class Sim {
     if (s.ledger) s.ledger.born = this.time + (s.ledger.born ?? 0);
     // a save from an older valley layout: keep the heir, wake them at the hearth
     if (s.wg !== WORLD_GEN) { delete s.x; delete s.z; }
+    placeBelow(s, this.world.caves, house?.faction ?? null);
     // drop anything in the bag or gear slots that is not a real item (an older
     // server let a crafted message put a non-item there, and it broke the tick)
     if (s.bag) s.bag.items = realItems(s.bag.items);
@@ -493,6 +497,8 @@ export class Sim {
       case 'rouse': res = lairs.rouse(this, p, cmd.id | 0); break;
       case 'delve': res = delves.enter(this, p, cmd.id | 0); break;
       case 'delve_exit': res = delves.leave(this, p); break;
+      case 'cave': res = caves.enter(this, p, String(cmd.id || '')); break;
+      case 'cave_exit': res = caves.leave(this, p); break;
       // rev10: light a fire stop or a brazier; the passes' and caves' own commands
       case 'fire': res = fires.light(this, p, cmd.id | 0); break;
       case 'area': res = specials.command(this, p, cmd); break;
@@ -825,14 +831,14 @@ export class Sim {
       const vx = p.moveTo.x - p.x, vz = p.moveTo.z - p.z, d = Math.hypot(vx, vz);
       if (d < 0.35) p.moveTo = null;
       else {
-        const w = p.inst ? delves.steer(this, p, p.moveTo.x, p.moveTo.z) : null;
+        const w = p.inst ? delves.steer(this, p, p.moveTo.x, p.moveTo.z) : caves.below(p) ? caves.steer(this, p, p.moveTo.x, p.moveTo.z) : null;
         const sx = w ? w.x - p.x : vx, sz = w ? w.z - p.z : vz, sd = Math.hypot(sx, sz) || 1;
         dx = sx / sd; dz = sz / sd; moving = true; p.manualT = this.time;
       }
     } else if (p.approach) {
       const vx = p.approach.x - p.x, vz = p.approach.z - p.z, d = Math.hypot(vx, vz);
       if (d > p.approach.stop) {
-        const w = p.inst ? delves.steer(this, p, p.approach.x, p.approach.z) : null;
+        const w = p.inst ? delves.steer(this, p, p.approach.x, p.approach.z) : caves.below(p) ? caves.steer(this, p, p.approach.x, p.approach.z) : null;
         const sx = w ? w.x - p.x : vx, sz = w ? w.z - p.z : vz, sd = Math.hypot(sx, sz) || 1;
         dx = sx / sd; dz = sz / sd; moving = true;
       }
@@ -865,6 +871,7 @@ export class Sim {
   /** Keep a player inside the valley walls and out of enemy wards. */
   clampPlayer(p, ox = p.x, oz = p.z) {
     if (p.inst) { delves.clamp(this, p, ox, oz); return; }
+    if (caves.below(p)) { caves.clamp(this, p, ox, oz); return; }
     const lim = VALLEY.half - 2;
     // Enemy havens are warded: you cannot walk in.
     if (p.faction === 'witch') p.z = Math.max(-lim, Math.min(VALLEY.havenEdge - 0.5, p.z));
@@ -899,6 +906,7 @@ export class Sim {
   /** Slide anything out of (and around) the rock outcrops and spires it walked into. */
   unblock(e, ox = e.x, oz = e.z) {
     if (e.inst) { delves.clamp(this, e, ox, oz); return; }
+    if (caves.below(e)) { caves.clamp(this, e, ox, oz); return; }
     const out = this.world.pushOut(e.x, e.z, (e.r || 0.5) * 0.8, e.x - ox, e.z - oz);
     if (out) { e.x = out[0]; e.z = out[1]; }
   }

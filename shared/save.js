@@ -21,6 +21,7 @@ import { MONSTERS } from './data/monsters.js';
 import { DELVE_KINDS } from './delves.js';
 import { BOONS } from './data/progression.js';
 import { EQUIP_SLOTS } from './sim/guard.js';
+import { inCaveSpace, caveOf, caveWalkable } from './caves.js';
 
 /** Keys that were renamed, old -> new, per kind of content. */
 export const RENAMED = {
@@ -210,4 +211,29 @@ export function saveKeys() {
     delves: Object.keys(DELVE_KINDS).sort(),
     boons: Object.keys(BOONS).sort(),
   };
+}
+
+/**
+ * rev10: an heir saved below in the Deeps. Their spot is kept while it is
+ * still cave floor they may stand on, in the network the save names (key
+ * `cave`, a network id); otherwise (the layout changed, the seal moved, the
+ * network is gone) they wake in the valley just outside the mouth they would
+ * use: their own side's home mouth, or the flank mouth for the other side.
+ * A save from before the Deeps has no cave spot and is left as it is.
+ * @param {any} st heir state @param {any[]} nets world.caves @param {string|null} faction
+ */
+export function placeBelow(st, nets, faction) {
+  if (!st || typeof st !== 'object') return st;
+  const cave = typeof st.cave === 'string' ? st.cave : null;
+  delete st.cave;
+  if (!Number.isFinite(st.x) || !Number.isFinite(st.z) || !inCaveSpace(st.x)) return st;
+  const net = (nets || []).find((n) => n.id === cave) || caveOf(nets || [], st.x);
+  if (!net) { delete st.x; delete st.z; return st; }
+  const sx = st.x - net.dx, r = 0.45;
+  const ok = caveOf(nets, st.x) === net && [[-r, -r], [r, -r], [-r, r], [r, r]].every(([a, b]) => caveWalkable(net, sx + a, st.z + b, faction));
+  if (ok) return st;
+  const m = net.mouths.find((x) => x.kind === (faction === net.owner ? 'home' : 'contested')) || net.mouths[0];
+  st.x = m.x + (net.side < 0 ? 1.8 : -1.8);
+  st.z = m.z;
+  return st;
 }
