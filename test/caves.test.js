@@ -32,11 +32,11 @@ test('an owner goes down by the home mouth and climbs back out', () => {
     const p = heir(sim, net.owner, 10, { x: m.x, z: m.z });
     sim.step();
     assert.ok(caves.mouthAt(sim, p), `${net.name}: the mouth is in reach`);
-    const r = sim.command(p, { c: 'cave', id: m.id });
+    const r = sim.command(p, { c: 'area', k: 'cave', id: m.id });
     assert.ok(r.ok, `${net.name}: ${r.msg}`);
     assert.ok(caves.below(p) && caves.netAt(sim, p.x) === net, `${net.name}: below in the right network`);
     assert.ok(caveFloor(net, p.x - net.dx, p.z), 'landed on the floor');
-    const out = sim.command(p, { c: 'cave_exit' });
+    const out = sim.command(p, { c: 'area', k: 'cave_exit' });
     assert.ok(out.ok, out.msg);
     assert.ok(!caves.below(p) && Math.hypot(p.x - m.x, p.z - m.z) < 4, 'back in the valley at the mouth');
     sim.removePlayer(p);
@@ -48,7 +48,7 @@ test('the other side cannot use a home mouth, but can go in by the flank', () =>
   const net = sim.world.caves.find((n) => n.owner === 'witch');
   const raider = heir(sim, 'hunter', 20, { x: mouth(net, 'contested').x, z: mouth(net, 'contested').z });
   sim.step();
-  assert.ok(sim.command(raider, { c: 'cave', id: mouth(net, 'contested').id }).ok);
+  assert.ok(sim.command(raider, { c: 'area', k: 'cave', id: mouth(net, 'contested').id }).ok);
   assert.ok(caves.below(raider));
   assert.ok(!caves.mouthAt(sim, { ...raider, x: mouth(net, 'home').x, z: mouth(net, 'home').z, faction: 'hunter' }), 'no home mouth for the enemy');
 });

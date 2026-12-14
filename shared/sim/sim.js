@@ -498,8 +498,6 @@ export class Sim {
       case 'rouse': res = lairs.rouse(this, p, cmd.id | 0); break;
       case 'delve': res = delves.enter(this, p, cmd.id | 0); break;
       case 'delve_exit': res = delves.leave(this, p); break;
-      case 'cave': res = caves.enter(this, p, String(cmd.id || '')); break;
-      case 'cave_exit': res = caves.leave(this, p); break;
       // rev10: light a fire stop or a brazier; the passes' and caves' own commands
       case 'fire': res = fires.light(this, p, cmd.id | 0); break;
       case 'area': res = specials.command(this, p, cmd); break;

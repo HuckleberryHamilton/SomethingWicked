@@ -297,6 +297,12 @@ export function onBlow(sim, src, byP, tgt, amt, o) { void sim; void src; void by
 /** @returns {Record<string, any>} */
 export function view(sim, p) { void sim; void p; return {}; }
 /** The 'area' command (cmd.k names what to do): a result, or null when it isn't this half's. @returns {any} */
-export function command(sim, p, cmd) { void sim; void p; void cmd; return null; }
+export function command(sim, p, cmd) {
+  switch (cmd.k) {
+    case 'cave': return enter(sim, p, String(cmd.id || ''));
+    case 'cave_exit': return leave(sim, p);
+  }
+  return null;
+}
 /** @returns {boolean} */
 export function botBrain(sim, p, B) { void sim; void p; void B; return false; }
