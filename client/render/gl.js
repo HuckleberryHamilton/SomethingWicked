@@ -463,7 +463,10 @@ export class Renderer {
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 12);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 32, 28);
     gl.bindVertexArray(null);
+    /** counted each frame for the frame meter: draw calls, vertices (three per triangle, shadow pass included), particle dots */
     this.drawCalls = 0;
+    this.verts = 0;
+    this.dots = 0;
     this.lost = false;
     /** while true, draw() renders into the shadow map instead */
     this.inShadow = false;
@@ -551,6 +554,7 @@ export class Renderer {
     gl.bindVertexArray(mesh.vao);
     gl.drawArrays(gl.TRIANGLES, 0, mesh.n);
     this.drawCalls++;
+    this.verts += mesh.n;
   }
 
   shadowEnd() {
@@ -662,7 +666,7 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    for (const m of meshes) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); this.drawCalls++; }
+    for (const m of meshes) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); this.drawCalls++; this.verts += m.n; }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.useProgram(this.cur.p);
@@ -679,6 +683,7 @@ export class Renderer {
     gl.bindVertexArray(mesh.vao);
     gl.drawArrays(gl.TRIANGLES, 0, mesh.n);
     this.drawCalls++;
+    this.verts += mesh.n;
   }
 
   /** Switch to alpha blending for shadows, rings, telegraphs. */
@@ -714,6 +719,7 @@ export class Renderer {
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.depthMask(false);
     gl.drawArrays(gl.POINTS, 0, n);
+    this.dots += n;
     gl.bindVertexArray(null);
     gl.useProgram(this.cur.p);
     this.drawCalls++;

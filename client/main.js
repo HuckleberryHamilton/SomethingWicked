@@ -9,6 +9,7 @@ import { FuryUI } from './ui/fury.js';
 import { Tutorial } from './ui/tutorial.js';
 import { Sheets } from './ui/sheets.js';
 import { Chat } from './ui/chat.js';
+import { FrameMeter } from './ui/meter.js';
 import { Input } from './input.js';
 import { Radial } from './ui/radial.js';
 import { LocalTransport } from './net/local.js';
@@ -57,6 +58,9 @@ class App {
     /** is the founding form open for a server-side name? */
     this.founding = false;
     this.perf = { ema: 0, slowFor: 0, fastFor: 0 };
+    // the frame meter: the Options switch, or ?meter=1 in the address for a playtest
+    this.meter = new FrameMeter();
+    this.meterFlag = new URLSearchParams(location.search).get('meter') === '1';
     this.sheets = new Sheets(this);
     this.radial = new Radial();
     this.chat = new Chat(this);
@@ -162,6 +166,7 @@ class App {
     setMusic(s.music !== false);
     if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; this.scene.cutaway = s.seeThru !== false; this.scene.setVariety(s.scenery ?? 1); }
     if (s.res !== 'auto') this.dynRes = 1;
+    this.meter.show(this.meterFlag || !!s.meter);
     if (this.hud) this.hud.settings = s;
     this.chat?.useKeyboard();
     this.resize();
@@ -810,6 +815,7 @@ class App {
       const fdt = Math.min(0.1, gap / 1000);
       lastDraw = now;
       this.autoRes(gap, minGap + 3, fdt);
+      const t0 = performance.now();
       const sc = this.scene;
       sc.interpolate(fdt);
       const self = sc.views.get(this.you);
@@ -819,6 +825,10 @@ class App {
       sc.frame(fdt);
       this.hud.frame(this.snap, this.you);
       this.fury?.frame(fdt, sc);
+      if (this.meter.on) {
+        const res = this.settings.res === 'auto' ? this.dynRes : +this.settings.res || 1;
+        this.meter.frame(now, gap, performance.now() - t0, { cap: this.settings.fps, res, calls: sc.r.drawCalls, verts: sc.r.verts, pts: sc.r.dots });
+      }
       if (sc.chunks.size >= 4 && !$('boot').classList.contains('gone')) $('boot').classList.add('gone');
     };
     requestAnimationFrame(tick);

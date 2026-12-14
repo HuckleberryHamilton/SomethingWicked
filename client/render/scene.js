@@ -59,6 +59,36 @@ export const NODE_GLINT = { timber: [1, 0.78, 0.42], stone: [0.82, 0.9, 1], herb
 /** Ambient motes by band: pollen at home, embers in the contested middle. */
 const MOTE = [[1, 0.95, 0.7], [0.9, 1, 0.7], [1, 0.55, 0.3], [0.9, 1, 0.7], [1, 0.95, 0.7]];
 
+/**
+ * Plain weapon shots (not abilities) are a small shape with a streak behind
+ * it and nothing else: no sparks. Abilities keep their particle trails.
+ * head: [size, halo size] of the glowing ball (bolt draws the bolt mesh);
+ * len/w: the streak's longest length and width; tc: the streak's colour.
+ */
+const SHOT_LOOK = {
+  hex: { head: [0.12, 0.26], len: 1.8, w: 0.09, tc: hex('#a070ff') },
+  bolt: { head: null, len: 2.2, w: 0.05, tc: [1, 0.78, 0.5] },
+  spit: { head: [0.14, 0.24], len: 1.0, w: 0.08, tc: hex('#7cc24a') },
+  drain: { head: [0.12, 0.24], len: 1.6, w: 0.07, tc: hex('#5fd8f0') },
+  bastion: { head: [0.18, 0.34], len: 2.4, w: 0.1, tc: hex('#ffc260') },
+};
+/** How long a melee slash shows (ms). */
+const SLASH_MS = 200;
+
+/** The slash mesh: a 150 degree band in front, fading from the blade's end back to its start. */
+function slashArc(col) {
+  const g = new Geo(), n = 14, a0 = -1.3, a1 = 1.3;
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, t1 = (i + 1) / n;
+    const pt = (t, r) => { const a = a0 + (a1 - a0) * t; return [Math.sin(a) * r, 0, Math.cos(a) * r]; };
+    // t = 0 is where the stroke ends (bright, wide); t = 1 where it began
+    const k = 1 - (t0 + t1) / 2, w0 = 0.08 + 0.3 * (1 - t0), w1 = 0.08 + 0.3 * (1 - t1);
+    const c = col.map((x) => x * (0.15 + 0.85 * k * k));
+    g.quad(pt(t0, 1), pt(t0, 1 - w0), pt(t1, 1 - w1), pt(t1, 1), c);
+  }
+  return g;
+}
+
 /** How long a melee swing takes on screen (ms). */
 const SWING_MS = 320;
 const REST = -0.3, RAISED = -0.95, STRUCK = 1.75, ROLL_UP = -0.35, ROLL_END = 0.6;
@@ -203,6 +233,8 @@ export class Scene {
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
     for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard', 'glowcap', 'jet']) m['n_' + k] = up(M.node(k));
     for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame']) m[k] = up(M.simple(k));
+    // a melee blow's slash: a thin arc in the side's colour, brightest where the blade ends
+    for (const f of /** @type {const} */ (['witch', 'hunter'])) m['arc_' + f] = R.mesh(slashArc(mix(FAC_COL[f], [1, 1, 1], 0.35)).data());
   }
 
   /** How far terrain is kept and drawn (grows with zoom, since fog does). */
@@ -359,6 +391,12 @@ export class Scene {
     switch (ev.e) {
       case 'hit':
         if (v) v.hitT = performance.now();
+        if (ev.b) {
+          // a plain weapon blow: the shot or the blade already showed it; the
+          // body flashes and one small spark marks the spot (a crit, a few)
+          this.spark(ev.x, y + 1, ev.z, ev.pl ? [1, 0.35, 0.3] : [1, 0.85, 0.5], ev.crit);
+          break;
+        }
         this.burst(ev.x, y + 1, ev.z, ev.crit ? 14 : 6, ev.pl ? [1, 0.35, 0.3] : [1, 0.85, 0.5], ev.crit ? 7 : 4, 0.4);
         if (ev.crit) this.burst(ev.x, y + 1.1, ev.z, 5, [1, 0.95, 0.6], 5, 0.35, 0.2, 2, true);
         break;
@@ -472,6 +510,13 @@ export class Scene {
       case 'portal': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 1.4, col: hex('#9fd0ff') }); this.burst(ev.x, y + 0.6, ev.z, 60, [0.6, 0.8, 1], 5, 1.5, 1.6, -3, true); break;
     }
     void v;
+  }
+
+  /** The mark a plain weapon blow leaves: one short star, a few on a crit. */
+  spark(x, y, z, col, crit = false) {
+    if (this.particles.length >= 1800) return;
+    this.particles.push({ x, y, z, vx: 0, vy: 0.2, vz: 0, life: 0.18, t: 0.18, col, size: crit ? 0.9 : 0.55, g: 0, star: true });
+    if (crit) this.burst(x, y + 0.1, z, 3, [1, 0.95, 0.6], 3, 0.25, 0.15, 0, true);
   }
 
   /** A streak of sparks from one point to another (a hook's line, a shot, a crow's flight). */
@@ -713,7 +758,8 @@ export class Scene {
     this.waterShallow = mix(mix([0.25, 0.42, 0.42], [0.32, 0.34, 0.2], marsh), this.env.fog, 0.2).map((v) => v * (1 - 0.5 * night));
 
     const R = this.r;
-    R.drawCalls = 0;
+    // counted for the frame meter
+    R.drawCalls = 0; R.verts = 0; R.dots = 0;
     this.updateFog();
     const m = mat4();
     trs(m, 0, 0, 0, 0);
@@ -1207,13 +1253,16 @@ export class Scene {
         R.draw(this.meshes.orb, m, [f.col[0], f.col[1], f.col[2], 1], 0.18, 0);
       }
     }
-    // projectiles (additive glow)
+    // projectiles (additive glow). A plain weapon shot is its small shape and
+    // a streak; an ability's shot keeps its sparks.
     R.transparent(true);
     for (const v of this.views.values()) {
       if (v.kind !== 'j') continue;
       const col = PROJ_COL[v.extra] || [1, 1, 1];
       const y = H(v.x, v.z) + 1.0;
-      if (v.extra === 'bolt' || v.extra === 'silver') {
+      const look = SHOT_LOOK[v.extra];
+      if (look) { this.drawShot(m, v, y, col, look); continue; }
+      if (v.extra === 'silver') {
         trs(m, v.x, y, v.z, Math.atan2(v.tx - v.fx, v.tz - v.fz), 1.2);
         R.draw(this.meshes.bolt, m, [col[0], col[1], col[2], 0.5], 1, 0);
       } else {
@@ -1223,8 +1272,53 @@ export class Scene {
       }
       if (Math.random() < 0.7) this.particles.push({ x: v.x, y, z: v.z, vx: 0, vy: 0.3, vz: 0, life: 0.35, t: 0.35, col, size: 0.35, g: 0 });
     }
+    // melee blows: a quick slash arc in front of the heir, no sparks
+    for (const v of this.views.values()) {
+      if (v.kind !== 'p') continue;
+      const age = now - v.swingT;
+      if (age < 0 || age > SLASH_MS || !this.near(v.x, v.z, 40)) continue;
+      const a = age / SLASH_MS, fac = v.extra === 'hunter' ? 'hunter' : 'witch';
+      const sy = standY(this.world, v.x, v.z, bodyOf('p', v.extra).tall);
+      // the arc sweeps a little across as it fades, tipped like a diagonal cut
+      trs(m, v.x, sy + 1.0 - a * 0.25, v.z, v.rot + 0.45 - a * 0.9, 1.05 + a * 0.15, 1, 1.05 + a * 0.15, 0, fac === 'hunter' ? -0.4 : 0.4);
+      R.draw(this.meshes['arc_' + fac], m, null, (1 - a) * 0.9, 0);
+    }
     R.opaque();
     void dt;
+  }
+
+  /**
+   * A plain weapon shot: a streak from where it has been to where it is,
+   * then its shape on the tip (a glowing ball, or the bolt).
+   */
+  drawShot(m, v, y, col, look) {
+    const R = this.r;
+    if (v.ox == null) { v.ox = v.fx; v.oz = v.fz; }
+    let dx = v.tx - v.fx, dz = v.tz - v.fz, d = Math.hypot(dx, dz);
+    // first frames: aim along where it came from
+    if (d < 1e-3) { dx = v.x - v.ox; dz = v.z - v.oz; d = Math.hypot(dx, dz); }
+    const ry = d > 1e-3 ? Math.atan2(dx, dz) : 0;
+    const len = Math.min(look.len, Math.hypot(v.x - v.ox, v.z - v.oz));
+    if (d > 1e-3 && len > 0.05) {
+      const ux = dx / d, uz = dz / d, half = len / 2;
+      const mx = v.x - ux * half, mz = v.z - uz * half;
+      const tc = look.tc;
+      trs(m, mx, y, mz, ry, look.w, look.w, half);
+      R.draw(this.meshes.orb, m, [tc[0], tc[1], tc[2], 1], 0.35, 0);
+      trs(m, mx + ux * half * 0.3, y, mz + uz * half * 0.3, ry, look.w * 0.4, look.w * 0.4, half * 0.7);
+      R.draw(this.meshes.orb, m, [Math.min(1, tc[0] + 0.4), Math.min(1, tc[1] + 0.4), Math.min(1, tc[2] + 0.4), 1], 0.55, 0);
+    }
+    if (look.head) {
+      const [core, halo] = look.head;
+      const pulse = 1 + 0.12 * Math.sin(this.time * 18 + v.id);
+      trs(m, v.x, y, v.z, 0, halo * pulse);
+      R.draw(this.meshes.orb, m, [col[0], col[1], col[2], 1], 0.4, 0);
+      trs(m, v.x, y, v.z, 0, core);
+      R.draw(this.meshes.orb, m, [Math.min(1, col[0] + 0.45), Math.min(1, col[1] + 0.45), Math.min(1, col[2] + 0.45), 1], 1, 0);
+    } else {
+      trs(m, v.x, y, v.z, ry, 0.85);
+      R.draw(this.meshes.bolt, m, [col[0], col[1], col[2], 0.5], 1, 0);
+    }
   }
 
   drawParticles(dt) {

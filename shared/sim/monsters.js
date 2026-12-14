@@ -267,7 +267,7 @@ export function think(sim, m) {
   } else {
     sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
     // ghouls mend on every bite they land
-    const done = damage(sim, m, tgt, m.dmg, { melee: true, drain: d.drain });
+    const done = damage(sim, m, tgt, m.dmg, { melee: true, drain: d.drain, basic: true });
     // thornlings snag your legs; greenteeth and gloomweavers hold on harder
     if (d.root && done > 0 && !tgt.dead && sim.rng.chance(d.rootChance ?? 0.3)) tgt.rootT = Math.max(tgt.rootT || 0, d.root);
   }
@@ -343,7 +343,7 @@ function thinkAlly(sim, m, d) {
   if (d.ranged) fire(sim, m, tgt, m.dmg, d.drain ? 'drain' : 'spit', {});
   else {
     sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
-    damage(sim, m, tgt, m.dmg, { melee: true });
+    damage(sim, m, tgt, m.dmg, { melee: true, basic: true });
   }
 }
 

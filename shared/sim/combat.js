@@ -268,7 +268,7 @@ export function autoAttack(sim, p) {
   if (p.kind === 'melee') {
     const o = outgoing(sim, p, tgt, base);
     sim.emit({ e: 'swing', id: p.id, x: p.x, z: p.z });
-    damage(sim, p, tgt, o.amt, { melee: true, crit: o.crit });
+    damage(sim, p, tgt, o.amt, { melee: true, crit: o.crit, basic: true });
   } else {
     fire(sim, p, tgt, base, p.faction === 'witch' ? 'hex' : 'bolt');
   }
@@ -343,13 +343,13 @@ export function tickProjectiles(sim) {
           if (bleedingFrom(sim, tgt, owner)) raw *= 1.25;
         }
         const o = outgoing(sim, owner, tgt, raw, !!pr.ability);
-        const done = damage(sim, owner, tgt, o.amt, { crit: o.crit });
+        const done = damage(sim, owner, tgt, o.amt, { crit: o.crit, basic: !pr.ability });
         if (pr.bleed && done > 0 && !tgt.dead) addBleed(sim, tgt, pr.bleed, pr.bleedDur, owner);
         if (pr.leech && done > 0) heal(sim, owner, done * pr.leech);
         if (pr.root && !tgt.dead) { tgt.rootT = Math.max(tgt.rootT || 0, pr.root); if (tgt.t === 'p') { tgt.dashT = 0; tgt.recallT = 0; } sim.emit({ e: 'fx', k: 'bolas', x: tgt.x, z: tgt.z }); }
         if (pr.kind === 'stake') sim.emit({ e: 'fx', k: 'stake', x: tgt.x, z: tgt.z });
       } else {
-        damage(sim, owner, tgt, pr.raw, { drain: pr.drain });
+        damage(sim, owner, tgt, pr.raw, { drain: pr.drain, basic: true });
       }
       continue;
     }
@@ -527,6 +527,8 @@ export function damage(sim, src, tgt, amt, o = {}) {
   /** @type {any} */
   const ev = { e: 'hit', id: tgt.id, amt: Math.round(amt + absorbed), crit: !!o.crit, dot: !!o.dot, x: tgt.x, z: tgt.z, pl: tgt.t === 'p', ...from };
   if (byP && byP !== tgt) ev.by = byP.id;
+  // a plain weapon blow (not an ability or a tick): the screen keeps it small
+  if (o.basic) ev.b = 1;
   sim.emit(ev);
   // Wrath and Zeal fill from blows landed and taken
   fury.onBlow(sim, src, byP, tgt, amt + absorbed, o);

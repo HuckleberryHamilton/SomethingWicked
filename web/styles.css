@@ -1013,6 +1013,9 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
 }
 @media (max-height: 480px) and (orientation: landscape) { #heir-house { display: block; } }
 /* the build revision (bump it in index.html with every push to main) */
+#meter { position: fixed; z-index: 70; left: calc(var(--sal) + 3px); bottom: calc(var(--sab) + 14px); padding: 3px 5px; border-radius: 4px; background: rgba(0, 0, 0, .45); color: #cfe9c8; font: 10px/1.25 ui-monospace, Menlo, Consolas, monospace; white-space: pre; pointer-events: none; user-select: none; }
+#meter.meh { color: #ffd77a; }
+#meter.bad { color: #ff8a7a; }
 #rev { position: fixed; z-index: 70; left: calc(var(--sal) + 3px); bottom: calc(var(--sab) + 2px); font-size: 10px; line-height: 1; opacity: .45; color: #fff; pointer-events: none; user-select: none; }
 
 /* ════════════════════════════════════════════════════════════════════

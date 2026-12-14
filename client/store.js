@@ -43,6 +43,8 @@ export const DEFAULT_SETTINGS = {
   /** tall scenery between the camera and you dissolves */
   seeThru: true,
   kbd: 'game',
+  /** the frame meter in the corner (fps, frame time, slow frames), for playtests */
+  meter: false,
   v: 2,
 };
 
