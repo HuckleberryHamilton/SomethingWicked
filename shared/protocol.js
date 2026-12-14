@@ -9,6 +9,7 @@ import { heirName } from './sim/lineage.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
+import { dailyLine, dailyView } from './sim/daily.js';
 import { wellView } from './sim/well.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys. */
@@ -56,7 +57,7 @@ function flagsOf(e, viewer, now) {
  * has, so names and houses are sent once.
  */
 export function newSession() {
-  return { known: new Set(), lastInv: -1, snapN: 0, dvVer: -1 };
+  return { known: new Set(), lastInv: -1, snapN: 0, dvVer: -1, dySig: '' };
 }
 
 /**
@@ -146,6 +147,12 @@ export function buildSnapshot(sim, p, session, events) {
   };
   // open delves: only when the list changed since this client last heard it
   if (session.dvVer !== sim.delveVer) { session.dvVer = sim.delveVer; snap.dvs = delveList(sim); }
+  // today's events and your place in each: only when that changed (and now and then, for the countdown)
+  if (session.snapN % 2 === 0) {
+    const dy = dailyLine(sim, p);
+    const sig = JSON.stringify(dy.ev);
+    if (sig !== session.dySig || session.snapN % 100 === 0) { session.dySig = sig; snap.dy = dy; }
+  }
   if (p.invDirty || session.snapN % 20 === 1) {
     p.invDirty = false;
     snap.inv = invData(sim, p);
@@ -242,6 +249,8 @@ export function answerQuery(sim, p, q) {
       const grudge = g && !g.inst && !p.inst && Math.hypot(g.x - p.x, g.z - p.z) < GRUDGE_NEAR ? { x: r1(g.x), z: r1(g.z), n: g.name, h: g.house.name, l: g.level } : null;
       return { q, allies, foes, boss: !!boss, grudge };
     }
+    case 'daily':
+      return dailyView(sim, p);
     default:
       return { q, error: 'unknown' };
   }

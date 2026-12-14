@@ -17,7 +17,7 @@ import { portraitSVG } from './portrait.js';
 import { heirCard, slotCard } from './roster.js';
 import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '../../shared/player.js';
 import { LocalTransport } from '../net/local.js';
-import { esc, fmtTime, fmtLong, gearScore, DECOR_ICON } from './hud.js';
+import { esc, fmtTime, fmtLong, gearScore, DECOR_ICON, DAILY_ICON, ordinal } from './hud.js';
 import { sfx } from '../audio.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -767,6 +767,7 @@ export class Sheets {
         break;
       }
       case 'travel': this.closeModal(); await this.app.cmd({ c: 'travel', id: +(/** @type {string} */ (b.dataset.id)) }); break;
+      case 'dyev': this.daily(+(/** @type {string} */ (b.dataset.i)), true); break;
     }
   }
 
@@ -1109,6 +1110,45 @@ export class Sheets {
       ${ios ? '<p class="lead">On iPhone, Safari only hides its bars for installed web apps.</p><p>Tap the Share button, choose <b>Add to Home Screen</b>, then open Something Wicked from your home screen.</p>' : '<p class="lead">Use the full screen button in the top right corner.</p><p>To install it like an app, open the browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</p>'}
       <p class="note">Installed, it opens with no browser chrome, locked to portrait.</p>
       <div class="row-btns"><button class="btn" data-m="close" style="flex:1">Got it</button></div>`, 'install');
+  }
+
+  /**
+   * Today's events and their rankings, opened from the unrolled standing
+   * banner the way the map opens from its own. One board at a time, picked by
+   * the tabs; each row is a first name and a portrait, never an account.
+   * @param {number} [pick] which event's board @param {boolean} [same] keep the answer already read
+   */
+  async daily(pick, same = false) {
+    let d = same ? this.modalData?.daily : null;
+    if (!d) {
+      if (this.modalOpen !== 'daily') this.modal('<h2>Today\u2019s events</h2><p class="note">Reading the boards…</p>', 'daily');
+      d = await this.app.query('daily');
+      if (this.modalOpen !== 'daily') return;
+      if (!d || !Array.isArray(d.evs)) { this.modal('<h2>Today\u2019s events</h2><p class="note">The boards did not answer. Try again in a moment.</p><div class="row-btns"><button class="btn" data-m="close" style="flex:1">Close</button></div>', 'daily'); this.modalOpen = 'daily'; return; }
+    }
+    // open on the event you place best in, else the first
+    if (pick == null || !d.evs[pick]) {
+      const mine = d.evs.map((e, i) => [i, e.me ? e.me.p : 1e9]).sort((a, b) => a[1] - b[1]);
+      pick = mine[0] && mine[0][1] < 1e9 ? mine[0][0] : 0;
+    }
+    const ev = d.evs[pick];
+    const row = (r) => `<li class="dy-row${r.you ? ' you' : ''}${r.p <= 3 ? ' m' + r.p : ''}"><span class="pl">${r.p}</span><span class="pt">${portraitSVG(r.f, r.lk)}</span><span class="nm">${esc(r.n)}${r.you ? ' <small>you</small>' : ''}</span><b>${r.s}</b></li>`;
+    const tabs = d.evs.map((e, i) => `<button class="dy-tab${i === pick ? ' on' : ''}" data-m="dyev" data-i="${i}" aria-pressed="${i === pick}"><svg><use href="#i-${DAILY_ICON[e.cat] || 'star'}"/></svg><span>${esc(e.name)}</span><small>${e.me ? ordinal(e.me.p) : '—'}</small></button>`).join('');
+    const top = ev.top.map((r) => row(ev.me && r.p === ev.me.p ? { ...r, you: true } : r)).join('');
+    const mine = ev.me && ev.me.p > ev.top.length ? `<li class="dy-gap">…</li>${row(ev.me)}` : '';
+    const board = ev.top.length
+      ? `<ol class="dy-board">${top}${mine}</ol>`
+      : '<p class="note dy-empty">No one has scored yet today. The first to try takes the top.</p>';
+    const you = ev.me ? `You are <b>${ordinal(ev.me.p)}</b> of ${ev.of} with ${ev.me.s} ${esc(ev.unit)}.` : 'You are not on this board yet.';
+    const prev = d.prev && Array.isArray(d.prev.evs) && d.prev.evs.some((e) => e.top?.length)
+      ? `<div class="sec">Yesterday\u2019s winners</div><ul class="dy-prev">${d.prev.evs.filter((e) => e.top?.length).map((e) => `<li><span class="pt">${portraitSVG(e.top[0].f, e.top[0].lk)}</span><span><b>${esc(e.top[0].n)}</b> won ${esc(e.name)}</span><small>${e.top[0].s}</small></li>`).join('')}</ul>`
+      : '';
+    this.modal(`<h2>Today\u2019s events</h2><p class="note">New events in <b>${fmtLong((d.in || 0) / 1000)}</b>, at midnight.</p>
+      <div class="dy-tabs" role="tablist">${tabs}</div>
+      <div class="dy-head"><h3>${esc(ev.name)}</h3><p>${esc(ev.blurb)}</p><p class="dy-you">${you}</p></div>
+      ${board}${prev}
+      <div class="row-btns" style="margin-top:12px"><button class="btn" data-m="close" style="flex:1">Close</button></div>`, 'daily');
+    this.modalData = { daily: d };
   }
 
   async map() {

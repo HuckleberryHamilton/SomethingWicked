@@ -8,6 +8,7 @@ import { damage, fire, tickDots, heal, allyHostile, beguile } from './combat.js'
 import * as eco from './economy.js';
 import * as lairs from './lairs.js';
 import * as quests from './quests.js';
+import * as daily from './daily.js';
 import * as delves from './delves.js';
 import * as revenants from './revenants.js';
 import * as talk from './talk.js';
@@ -381,6 +382,7 @@ export function onDeath(sim, m, killer) {
     const up = 1 + Math.min(0.5, Math.max(0, -gap) * 0.1);
     sim.grantXp(pl, xpBase * gray * up * share * (1 + (pl.house.warmth || 0)));
     quests.onKill(sim, pl, m);
+    daily.onKill(sim, pl, m);
   }
 
   p.ledger.kills[d.family] = (p.ledger.kills[d.family] || 0) + 1;

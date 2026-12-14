@@ -3,6 +3,7 @@
 // interest-managed snapshots, reconnect/linger, bot backfill and saving.
 import { Sim } from '../shared/sim/sim.js';
 import { addBot } from '../shared/sim/bots.js';
+import { dailyState, restoreDaily } from '../shared/sim/daily.js';
 import { DT, SNAPSHOT_EVERY, FACTIONS, WORLD_GEN } from '../shared/constants.js';
 import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
 import { Accounts, Tries, passProblem } from './auth.js';
@@ -47,6 +48,9 @@ export class Shard {
     // (an update), as long as it is the same season in the same valley
     const world = saved ? this.store.getMeta('world') : null;
     if (world && world.season === sim.season.n && world.wg === WORLD_GEN && world.seed === o.seed) restoreWorld(sim, world);
+    // today's events and their boards carry over a restart on the same day; a
+    // save from yesterday keeps only yesterday's winners
+    restoreDaily(sim, this.store.getMeta('daily'));
     sim.memorial = this.store.recentMemorial(200);
     /** @type {Set<any>} */ this.sessions = new Set();
     this.stats = { ticks: 0, slowTicks: 0, lastTickMs: 0, maxTickMs: 0, errors: 0, msgErrors: 0, lastTickAt: Date.now() };
@@ -470,6 +474,7 @@ export class Shard {
     const s = sim.season;
     this.store.setMeta('season', { n: s.n, elapsed: sim.time - s.start, score: s.score, nextRaidIn: s.nextRaid - sim.time });
     this.store.setMeta('world', worldState(sim));
+    this.store.setMeta('daily', dailyState(sim));
     if (sim.lastSeason) this.store.setMeta('lastSeason', sim.lastSeason);
   }
 

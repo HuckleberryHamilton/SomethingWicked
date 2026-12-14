@@ -25,6 +25,7 @@ import * as quests from './quests.js';
 import * as delves from './delves.js';
 import * as chat from './chat.js';
 import * as well from './well.js';
+import * as daily from './daily.js';
 import { own, EQUIP_SLOTS } from './guard.js';
 import { cleanLook } from '../data/looks.js';
 
@@ -106,6 +107,9 @@ export class Sim {
     /** @type {any[]} */ this.feed = [];
     /** @type {any} */
     this.lastSeason = null;
+    /** today's events and their boards (sim/daily.js), and yesterday's winners */
+    /** @type {any} */ this.daily = null;
+    /** @type {any} */ this.dailyPrev = null;
     /** @type {any} */
     this.bossSpawn = null;
     this.grid = new Grid(8);
@@ -664,6 +668,7 @@ export class Sim {
     mon.tickRespawns(this);
     revenants.tick(this);
     obj.tick(this);
+    if (this.tickN % 20 === 0) daily.today(this);
   }
 
   tickPlayer(p) {
@@ -1011,6 +1016,7 @@ export class Sim {
       }
       markKill(killerP.equip.weapon, killerP.name, ruling === 'slain' ? `slew ${victim.name} of House ${victim.house.name}` : null);
       quests.onPk(this, killerP, victim);
+      daily.onPk(this, killerP, victim);
       killerP.recentPk.push({ t, name: victim.name, level: victim.level });
       killerP.recentKills.push(t);
       const gap = victim.level - killerP.level;

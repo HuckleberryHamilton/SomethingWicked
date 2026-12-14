@@ -141,6 +141,12 @@ Every level-up offers three random boons; pick one. They stack and die with the 
 - **The Gorb Mother** waits in the Warren: level 25, telegraphed 5.5 m slams, summons gorblets, enrages below 30%. Killing her scores 120, drops rare gear and sends a *Mother's Eye* trophy to the killer's home. Both factions can fight her (and each other) there.
 - **Season end:** every living heir retires with *"Lived to fight another day"*, honors are named, and a new season starts with the next heir of every House.
 
+## Daily events
+
+- Every day at the server's midnight (the House Well's clock, apart from the season) the valley draws four events from the day number and the valley seed: a **hunt** (a cull of one common monster, a family purge, or Big Game where each kill scores its level), a **gathering** (one resource, or every node), one **below ground** (monsters slain below, cleared delves, sometimes a featured delve kind), and **Lair Breakers** or a **Blood Feud** (enemy heirs beaten).
+- Each event ranks every heir who scored, by the first name of their House's line and their portrait; party members share kills. Summoned adds and creatures score nothing. The day's boards (top 300 each) are saved in the shard's meta `daily` and survive restarts; at midnight yesterday's winners are kept and named in the feed.
+- The unrolled standing banner shows one event at a time with your place; a tap on it opens the full rankings. No prizes yet: the board is the reward.
+
 ## Home, crafting and decor
 
 - Homes sit on a 6x6 plot in town. Hovel (6 decor slots), Cottage (12), Manor (20). Everyone's home is visible to everyone.

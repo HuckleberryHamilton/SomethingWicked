@@ -7,6 +7,7 @@ import { DT, TICK_HZ } from '../../shared/constants.js';
 import { buildSnapshot, newSession, townData, answerQuery, slotSummary, S } from '../../shared/protocol.js';
 import { store } from '../store.js';
 import { playerKey } from '../../shared/player.js';
+import { dailyState, restoreDaily } from '../../shared/sim/daily.js';
 
 /** Before player names there was one save per device, under this key. */
 const OLD_KEY = 'local.v1';
@@ -44,6 +45,7 @@ export class LocalTransport {
       sim.season.nextRaid = sim.time + Math.max(20, saved.season?.nextRaidIn ?? sim.seasonCfg.firstRaid);
       sim.memorial = saved.memorial || [];
       sim.lastSeason = saved.lastSeason || null;
+      restoreDaily(sim, saved.daily);
       const st = saved.heir && saved.heir.season === seasonN ? sim.restoreHeirState(saved.heir) : null;
       this.p = sim.spawnHeir(house, { human: true, state: st });
     } else {
@@ -165,6 +167,7 @@ export class LocalTransport {
       season: { n: s.n, elapsed: sim.time - s.start, score: s.score, nextRaidIn: s.nextRaid - sim.time },
       memorial: sim.memorial.slice(-80),
       lastSeason: sim.lastSeason || null,
+      daily: dailyState(sim),
       saved: Date.now(),
     });
   }

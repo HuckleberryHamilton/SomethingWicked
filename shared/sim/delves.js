@@ -16,6 +16,7 @@ import { xpToNext } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import * as eco from './economy.js';
 import * as quests from './quests.js';
+import * as daily from './daily.js';
 import * as talk from './talk.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -329,6 +330,7 @@ function reward(sim, p, inst) {
   p.house.renown += 2;
   p.invDirty = true;
   quests.onDelve(sim, p, inst);
+  daily.onDelve(sim, p, inst);
   sim.emit({ e: 'chest', to: p.id, lair: inst.name, gold, res, item: it, delve: true });
 }
 

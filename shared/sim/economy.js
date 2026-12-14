@@ -7,6 +7,7 @@ import { BOONS, PERKS, AFFINITIES, gatherTime, gatherBoon } from '../data/progre
 import { PLOT_W, PLOT_D } from '../world.js';
 import { recalc, heal, loadoutOf } from './combat.js';
 import * as quests from './quests.js';
+import * as daily from './daily.js';
 import { own, EQUIP_SLOTS, finite } from './guard.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -217,6 +218,7 @@ export function tickGather(sim, p) {
     const amt = sim.rng.int(2, 4) + (n.k === 'moonshard' ? -1 : 0) + gatherBoon(p.boons, n.k);
     p.bag.res[n.k] = (p.bag.res[n.k] || 0) + amt;
     quests.onGather(sim, p, n.k, amt, n);
+    daily.onGather(sim, p, n.k, amt);
     n.ready = false;
     n.at = sim.time + 45;
     sim.nodesDown.add(n);
