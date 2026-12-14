@@ -14,10 +14,10 @@ export function worldPrint(w) {
     ways: h(w.ways),
     camps: h(w.camps),
     lairs: h(w.lairs),
-    landmarks: h(w.landmarks),
-    // the valley's own nodes (rev10 appends the caves' and the flanks' after these)
+    landmarks: h(w.landmarks.slice(0, w.landmarksCore ?? w.landmarks.length)),
+    // the valley's own lists (rev10 appends the caves', the flanks' and the passes' after these)
     nodes: h(w.nodes.slice(0, w.nodesCore ?? w.nodes.length)),
-    spawns: h(w.spawns),
+    spawns: h(w.spawns.slice(0, w.spawnsCore ?? w.spawns.length)),
     delveSites: h(w.delveSites.map((d) => [d.id, d.x, d.z, d.side])),
     blockers: h(w.blockers.slice(0, w.blockersCore ?? w.blockers.length)),
     // the valley's own props (rev10 appends new ones after these)

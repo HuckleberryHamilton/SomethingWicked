@@ -26,6 +26,7 @@
 // used to draw only while the brew moved, which froze the cloth between
 // bubbles and then jumped it ahead to catch up.
 import { sfx } from '../audio.js';
+import { drawFrost } from './frost.js';
 
 /** @typedef {{ liquid: string, deep: string, glow: string, ghost: string, shield?: string }} Palette */
 
@@ -144,6 +145,8 @@ export class Vessel {
     this.gleam = -1; this.gleamNext = false;
     /** stand-in for Math.random, so tests can pin the dice */
     this.rand = Math.random;
+    /** rev10: the pass's chill, 0..1 */
+    this.chill = 0;
     this.dirty = true;
     this.dpr = 1; this.w = 0; this.h = 0;
     this.resize();
@@ -514,7 +517,13 @@ export class Vessel {
       for (const k of [0.35, 0.68]) { g.beginPath(); g.moveTo(cx - cw / 2 + 2, corkTop + ch * k); g.lineTo(cx + cw / 2 - 2, corkTop + ch * k + 0.6); g.stroke(); }
     }
 
+    drawFrost(g, G, (gg) => this.path(gg, G), this.chill || 0, this.t);
     this.drawRibbon(g, G);
+  }
+
+  /** rev10: the pass's chill meter, 0..1 (frost on the glass). */
+  setChill(c) {
+    if (Math.abs(c - (this.chill || 0)) > 0.004) { this.chill = c; this.dirty = true; }
   }
 
   /** The XP ribbon: tied in a bow at the neck, hanging in waves down the front. */

@@ -65,15 +65,16 @@ const plural = (s) => (/s$/.test(s) ? s : /y$/.test(s) && !/[aeiou]y$/.test(s) ?
 export function cullTargets(world) {
   /** @type {Map<string, number>} */
   const n = new Map();
-  for (const s of world?.spawns || []) n.set(s.type, (n.get(s.type) || 0) + 1);
+  // the old valley's own creatures (rev10's passes and caves leave the day's draw as it was)
+  for (const s of (world?.spawns || []).slice(0, world?.spawnsCore ?? world?.spawns?.length)) n.set(s.type, (n.get(s.type) || 0) + 1);
   const out = [...n].filter(([t, c]) => c >= 10 && MONSTERS[t] && MONSTERS[t].family !== 'boss').map(([t]) => t).sort();
   return out.length ? out : ['gorb', 'ashwolf'];
 }
 
 /** The resources a harvest can name: those the valley's nodes hold. */
 export function harvestTargets(world) {
-  // rev10: the Deeps' glowcaps and jet are too few for a harvest day: the valley's own nodes only
-  const ks = new Set((world?.nodes || []).slice(0, world?.nodesCore ?? Infinity).map((x) => x.k));
+  // rev10: the passes' and the Deeps' nodes are too few for a harvest day: the valley's own nodes only
+  const ks = new Set((world?.nodes || []).slice(0, world?.nodesCore ?? world?.nodes?.length).map((x) => x.k));
   const out = [...ks].filter((k) => RESOURCES[k]).sort();
   return out.length ? out : ['timber', 'herb'];
 }

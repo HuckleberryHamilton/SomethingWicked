@@ -7,7 +7,8 @@ import { MONSTERS } from '../data/monsters.js';
 import { RESOURCES } from '../data/items.js';
 import { LAIR_KINDS } from '../data/lairs.js';
 import { xpToNext } from '../data/progression.js';
-import { levelAt, wardAt, relZone } from '../zones.js';
+import { levelAtXZ, wardAt, relZone } from '../zones.js';
+import { PASSES } from '../shape.js';
 import { DELVE_KINDS } from '../delves.js';
 import { regionAt, REGION_BY_ID } from '../regions.js';
 import { ITEMS, lootable } from '../data/items.js';
@@ -32,6 +33,9 @@ const HUNTS = [
   { t: 'greenteeth', lo: 7, hi: 16, verb: 'Drag out', noun: 'greenteeth', n: [3, 5] },
   { t: 'black_shuck', lo: 9, hi: 18, verb: 'Run down', noun: 'black shucks', n: [2, 3] },
   { t: 'spriggan', lo: 5, hi: 14, verb: 'Chase off', noun: 'spriggans', n: [5, 8] },
+  // rev10: the passes
+  { t: 'frost_wolf', lo: 11, hi: 18, verb: 'Hunt down', noun: 'frost wolves', n: [4, 6] },
+  { t: 'frostling', lo: 10, hi: 17, verb: 'Melt', noun: 'frostlings', n: [4, 7] },
 ];
 const GATHERS = [
   { k: 'timber', lo: 1, hi: 25, n: [6, 10], why: 'for the palisade' },
@@ -39,6 +43,7 @@ const GATHERS = [
   { k: 'stone', lo: 1, hi: 25, n: [5, 9], why: 'for the well' },
   { k: 'ore', lo: 5, hi: 25, n: [5, 9], why: 'for the smith' },
   { k: 'moonshard', lo: 13, hi: 25, n: [2, 4], why: 'for the ward-stones' },
+  { k: 'frostwort', lo: 11, hi: 25, n: [4, 7], why: 'for the winter salves' },
 ];
 
 /** What a region calls its resources, by biome: "reeds from the Mirefen". */
@@ -55,18 +60,36 @@ const WARES = {
   ridge: { stone: 'black stone', moonshard: 'gallows-glass' },
   hollows: { herb: 'hagmoss', moonshard: 'hollow-glass' },
   reach: { timber: 'reach oak', ore: 'reach iron' },
+  alpine: { herb: 'saxifrage', timber: 'krummholz', stone: 'scree', ore: 'fell iron' },
 };
+
+/**
+ * rev10: deeds on your own pass. 'fires' is an errand of its own; the rest are
+ * the Lost Shepherd's steps (shared/sim/pass.js calls onDeed when one is done).
+ * place: which spot of world.passKit[pass].places the marker points at.
+ */
+const DEEDS = {
+  fires: { lo: 8, need: 3, title: 'Keep the fires', desc: (P) => `Light 3 of the fire stops on ${P.name}.`, place: null },
+  gate: { lo: 9, need: 1, title: 'The open gate', desc: (P) => `The fold gate stands open on the Shieling of ${P.name}. Shut it and look for tracks.`, place: 'gate' },
+  ned: { lo: 9, need: 1, title: 'A frozen shepherd', desc: (P) => `Tracks lead up into the Weeping Scree of ${P.name}. Find who made them.`, place: 'ned' },
+  crook: { lo: 9, need: 1, title: "Old Greymuzzle's den", desc: (P) => `Ned's crook was dragged off to the Eyrie of ${P.name}. Put down Old Greymuzzle and take it back.`, place: 'den' },
+  stone: { lo: 9, need: 1, title: 'A stone for Ned', desc: (P) => `Carry a stone to the summit cairn of ${P.name} for Ned Harrow.`, place: 'cairn' },
+};
+/** A heir's own pass. */
+const ownPass = (p) => PASSES.find((P) => P.faction === p.faction);
 
 /**
  * Errand chains: three linked errands, one after another, ending in a named
  * piece of gear with its own story. Each step is a kind the board can make.
- * @type {{id:string, name:string, lo:number, hi:number, steps:string[], prize:{slot:string, noun:string}, line:string}[]}
+ * @type {{id:string, name:string, lo:number, hi:number, steps:string[], prize:{slot:string, noun:string, item?:string}, line:string}[]}
  */
 export const CHAINS = [
   { id: 'lantern', name: 'The Drowned Lantern', lo: 3, hi: 14, steps: ['region', 'delve', 'hunt'], prize: { slot: 'trinket', noun: 'Lantern' }, line: 'A lantern-keeper went into the wet country and did not come back.' },
   { id: 'oath', name: 'The Broken Oath', lo: 5, hi: 25, steps: ['explore', 'lair', 'delve'], prize: { slot: 'weapon', noun: 'Oathblade' }, line: 'Someone swore on the old stones, and broke it.' },
   { id: 'hearthstone', name: 'Stones for the Hearth', lo: 1, hi: 12, steps: ['gather', 'region', 'explore'], prize: { slot: 'armor', noun: 'Hearthmantle' }, line: 'The elders want the hearth rebuilt with stone from every corner.' },
   { id: 'hunt', name: 'The Long Hunt', lo: 8, hi: 25, steps: ['hunt', 'delve', 'lair'], prize: { slot: 'weapon', noun: 'Huntsbane' }, line: 'Something old is walking the valley. Track it to its den.' },
+  // rev10: four steps on your own pass, ending in one fixed piece
+  { id: 'shepherd', name: 'The Lost Shepherd', lo: 9, hi: 16, steps: ['deed:gate', 'deed:ned', 'deed:crook', 'deed:stone'], prize: { slot: 'hat', noun: 'Shepherd Hood', item: 'shepherd_hood' }, line: 'Ned Harrow took his flock up the pass at the first snow and never came down.' },
 ];
 
 export function blank() {
@@ -74,8 +97,8 @@ export function blank() {
 }
 
 const reward = (sim, p, k, mult = 1) => ({
-  xp: Math.round(xpToNext(Math.min(p.level, 24)) * { hunt: 0.22, gather: 0.18, explore: 0.25, lair: 0.35, bounty: 0.5, delve: 0.4, region: 0.22 }[k] * mult),
-  gold: Math.round((14 + p.level * 5) * { hunt: 1, gather: 0.8, explore: 0.9, lair: 1.4, bounty: 2, delve: 1.6, region: 1 }[k] * mult),
+  xp: Math.round(xpToNext(Math.min(p.level, 24)) * { hunt: 0.22, gather: 0.18, explore: 0.25, lair: 0.35, bounty: 0.5, delve: 0.4, region: 0.22, deed: 0.3 }[k] * mult),
+  gold: Math.round((14 + p.level * 5) * { hunt: 1, gather: 0.8, explore: 0.9, lair: 1.4, bounty: 2, delve: 1.6, region: 1, deed: 1.2 }[k] * mult),
   gear: k === 'lair' || k === 'bounty' || k === 'delve' || sim.rng.chance(0.2),
 });
 
@@ -84,7 +107,7 @@ function reachable(p, x, z, lvlSlack) {
   const w = wardAt(x, z);
   if (w && w !== p.faction) return false;
   if (relZone(p.faction, z) >= 3) return false;
-  return levelAt(z) <= p.level + lvlSlack;
+  return levelAtXZ(x, z) <= p.level + lvlSlack;
 }
 
 /** Make one quest offer suited to the heir, avoiding duplicates. */
@@ -94,6 +117,7 @@ function makeOffer(sim, p, taken, want = null) {
   const L = p.level;
   const kinds = ['hunt', 'hunt', 'gather', 'explore', 'explore', 'lair', 'lair', 'delve', 'region', 'region'];
   if (L >= 14) kinds.push('bounty');
+  if (L >= DEEDS.fires.lo && sim.world.passKit) kinds.push('deed:fires');
   for (let tries = 0; tries < 12; tries++) {
     const k = want || rng.pick(kinds);
     let q = null;
@@ -151,10 +175,15 @@ function makeOffer(sim, p, taken, want = null) {
       if (taken.has('bounty')) continue;
       const n = rng.int(1, 3);
       q = { k, key: 'bounty', need: n, title: 'A bounty on their heads', desc: `Defeat ${n} enemy heir${n === 1 ? '' : 's'} your level or above, anywhere.` };
+    } else if (k.startsWith('deed:')) {
+      const id = k.slice(5), D = DEEDS[id], P = ownPass(p), kit = P && sim.world.passKit?.[P.id];
+      if (!D || !kit || taken.has(k)) { if (want) return null; continue; }
+      const at = D.place ? kit.places[D.place] : kit.fires[0];
+      q = { k: 'deed', key: k, deed: id, need: D.need, title: D.title, desc: D.desc(P), x: at?.x, z: at?.z };
     }
     if (!q) continue;
     taken.add(q.key);
-    return { id: p.quests.nextId++, have: 0, lvl: L, rw: reward(sim, p, k, k === 'region' ? 1 + 0.15 * (q.band || 0) : 1), ...q };
+    return { id: p.quests.nextId++, have: 0, lvl: L, rw: reward(sim, p, q.k, k === 'region' ? 1 + 0.15 * (q.band || 0) : 1), ...q };
   }
   return null;
 }
@@ -191,7 +220,7 @@ function chainStart(sim, p, taken) {
 
 /** Step `i` of a chain, made like any errand and labelled as part of it. */
 function chainStep(sim, p, c, i, taken) {
-  const o = makeOffer(sim, p, taken, c.steps[i]) || makeOffer(sim, p, taken);
+  const o = makeOffer(sim, p, taken, c.steps[i]) || (c.steps[i].startsWith('deed:') ? null : makeOffer(sim, p, taken));
   if (!o) return null;
   o.chain = { id: c.id, name: c.name, step: i, of: c.steps.length };
   o.title = `${c.name} (${i + 1}/${c.steps.length}): ${o.title}`;
@@ -328,11 +357,15 @@ function chainNext(sim, p, q) {
 }
 
 function chainPrize(sim, p, c) {
+  if (c.prize.item && ITEMS[c.prize.item]) return givePrize(sim, p, c, eco.makeItem(sim, c.prize.item, p.level, 2));
   const want = Object.entries(ITEMS).filter(([, d]) => lootable(d) && d.slot === c.prize.slot && (!d.fac || d.fac === p.faction));
   const tier = p.level <= 8 ? 1 : p.level <= 16 ? 2 : 3;
   const pool = want.filter(([, d]) => d.tier === tier);
   const [k] = sim.rng.pick(pool.length ? pool : want);
-  const it = eco.makeItem(sim, k, p.level, 2);
+  return givePrize(sim, p, c, eco.makeItem(sim, k, p.level, 2));
+}
+
+function givePrize(sim, p, c, it) {
   it.hn = `${p.house.name}’s ${c.prize.noun}`;
   it.lore = `Earned by ${p.name} at the end of ${c.name}.`;
   // a prize is never salvaged for a full bag: it waits in the stash instead
@@ -368,4 +401,6 @@ export function onDelveGone(sim, d) {
 void REGION_BY_ID;
 export function onVisit(sim, p, lm) { bump(sim, p, (q) => q.k === 'explore' && q.lm === lm.id); }
 export function onLair(sim, p, L) { bump(sim, p, (q) => q.k === 'lair' && q.lair === L.id); }
+/** rev10: a deed done on the pass ('fires', 'gate', 'ned', 'crook', 'stone'). */
+export function onDeed(sim, p, deed) { bump(sim, p, (q) => q.k === 'deed' && q.deed === deed); }
 export function onPk(sim, p, victim) { if (victim.level >= p.level - 1) bump(sim, p, (q) => q.k === 'bounty'); }

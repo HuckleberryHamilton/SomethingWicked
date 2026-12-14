@@ -17,7 +17,7 @@ function heir(sim, faction = 'witch') {
   return sim.spawnHeir(h, { human: true });
 }
 
-test('the old valley keeps its rulings; above the snowline and under the mountain death is final', () => {
+test('the old valley keeps its rulings; above the snowline and under your own ground you fall, not die; under the middle death is final', () => {
   for (const z of [-600, -300, 0, 300, 600]) for (const f of ['witch', 'hunter']) assert.equal(deathRulingAt(f, 0, z), deathRuling(f, z));
   for (const P of PASSES) {
     const foot = P.named.foot, top = P.named.summit;
@@ -28,6 +28,9 @@ test('the old valley keeps its rulings; above the snowline and under the mountai
     assert.ok(levelAtXZ(top.x, top.z) > levelAtXZ(foot.x, foot.z), 'the pass gets harder as it climbs');
   }
   assert.equal(deathRulingAt('witch', -4500, -600), 'fallen', 'under the mountain, even below your own haven');
+  assert.equal(deathRulingAt('witch', -4500, -300), 'fallen', 'under your own frontier');
+  assert.equal(deathRulingAt('witch', -4500, 0), 'slain', 'under the contested middle, final');
+  assert.equal(deathRulingAt('hunter', -4500, 600), 'fallen', 'the hunters below their own haven');
   for (const z of [-500, 0, 500]) assert.equal(levelAtXZ(0, z), levelAt(z));
 });
 

@@ -196,6 +196,8 @@ export function think(sim, m) {
     }
     if (best) { m.target = best.id; tgt = best; talk.onSpot(sim, m, best); }
   }
+  // a keeper struck before it saw you still has its say
+  if (tgt && !m.said && (m.keeper || m.boss || d.elite)) talk.onSpot(sim, m, tgt);
 
   if (!tgt) {
     if (t > m.wanderAt) {
