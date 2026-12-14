@@ -1,0 +1,27 @@
+// @ts-check
+// Fingerprint of everything buildWorld(seed) places, for checking that a map
+// change left the old valley exactly where it was (rev10: flanks, passes and
+// caves were added on their own random streams).
+import { createHash } from 'node:crypto';
+
+const r1 = (v) => Math.round(v * 10) / 10;
+const h = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+
+/** @param {any} w world from buildWorld */
+export function worldPrint(w) {
+  return {
+    towns: h(w.towns),
+    ways: h(w.ways),
+    camps: h(w.camps),
+    lairs: h(w.lairs),
+    landmarks: h(w.landmarks),
+    nodes: h(w.nodes),
+    spawns: h(w.spawns),
+    delveSites: h(w.delveSites.map((d) => [d.id, d.x, d.z, d.side])),
+    blockers: h(w.blockers.slice(0, w.blockersCore ?? w.blockers.length)),
+    // the valley's own props (rev10 appends new ones after these)
+    props: h(w.props.slice(0, w.propsCore ?? w.props.length).map((p) => [p.k, r1(p.x), r1(p.z), r1(p.s), p.g ?? 0, p.hid ?? 0])),
+    trunks: h(w.trunks.slice(0, w.trunksCore ?? w.trunks.length)),
+    regions: h(w.regions.slice(0, w.regionsCore ?? w.regions.length)),
+  };
+}

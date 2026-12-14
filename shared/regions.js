@@ -8,7 +8,7 @@
 // running in straight Voronoi lines. Hinterland lobes are always their own
 // region, whatever the anchors say.
 import { VALLEY, WITCH, HUNTER } from './constants.js';
-import { centerX, coreHalf, LOBES, hinterlandAt, edges } from './shape.js';
+import { centerX, coreHalf, LOBES, hinterlandAt, edges, outsideCore, passAt, flankOf, FLANKS, PASSES, SNOWLINE } from './shape.js';
 
 /**
  * Biomes set the ground palette, the props, the shape of the land and the
@@ -28,6 +28,8 @@ export const BIOMES = {
   ridge: { ground: '#5e5866', ground2: '#77706a', rough: 2.2, hills: 2.0, fog: '#554c5a', mote: [1, 0.55, 0.3] },
   hollows: { ground: '#4d7c5a', ground2: '#3f6f60', rough: 1.4, hills: 1.3, fog: '#6f8f86', mote: [0.6, 1, 0.8] },
   reach: { ground: '#9a7a52', ground2: '#8a6a50', rough: 1.5, hills: 1.5, fog: '#b09676' },
+  // rev10: the snow on the high passes
+  alpine: { ground: '#dfe5ea', ground2: '#c3ccd6', rough: 1.2, hills: 1.0, fog: '#c8d2dc', mote: [0.9, 0.95, 1] },
 };
 
 /** @param {number} k fraction of the half-width (−1 west wall, +1 east wall) */
@@ -70,7 +72,37 @@ export const HINTER_REGIONS = {
   hunter: { id: 'reach', name: 'The Gallow Reach', biome: 'reach', side: HUNTER, line: 'Warded country. Only hunters walk here.' },
 };
 
-export const REGION_BY_ID = Object.fromEntries([...REGIONS, ...Object.values(HINTER_REGIONS)].map((r) => [r.id, r]));
+/**
+ * rev10 ground past the old walls: the two flanks of the wider middle, and
+ * each pass (crags low down, snow from the snowline up). These only ever
+ * name ground outside the old outline, so nothing the generator placed
+ * changes region.
+ */
+export const FLANK_REGIONS = Object.fromEntries(FLANKS.map((F) => [F.id, { id: F.id, name: F.name, biome: F.biome, side: null, line: F.side < 0 ? 'A shelf of cinders under the west wall. Cave mouths on either hand.' : 'The ground smoulders here. Cave mouths on either hand.' }]));
+export const PASS_REGIONS = Object.fromEntries(PASSES.flatMap((P) => [
+  [P.id, { id: P.id, name: P.name, biome: 'crags', side: P.faction, line: 'A trail cut into the mountain. It only gets colder.' }],
+  [P.id + '_snow', { id: P.id + '_snow', name: P.snowName, biome: 'alpine', side: P.faction, line: 'Snow, wind, and the whole valley below.' }],
+]));
+
+export const REGION_BY_ID = Object.fromEntries([...REGIONS, ...Object.values(HINTER_REGIONS), ...Object.values(FLANK_REGIONS), ...Object.values(PASS_REGIONS)].map((r) => [r.id, r]));
+
+/** Region pair for ground past the old walls, or null for the old valley. */
+function outerPair(x, z, core) {
+  const oc = outsideCore(x, z);
+  if (oc <= 0) return null;
+  const P = passAt(x, z);
+  if (P && P.d < 30) {
+    const lo = PASS_REGIONS[P.pass.id], hi = PASS_REGIONS[P.pass.id + '_snow'];
+    const k = Math.max(0, Math.min(1, (P.climb - (SNOWLINE - 0.07)) / 0.14));
+    return k < 0.5 ? { a: lo, b: hi, t: k } : { a: hi, b: lo, t: 1 - k };
+  }
+  const F = flankOf(x, z);
+  if (F) {
+    const c = core();
+    return { a: FLANK_REGIONS[F.id], b: c.a, t: 0.5 * Math.max(0, 1 - oc / 12) };
+  }
+  return null;
+}
 
 // cheap smooth warp so region borders meander
 const warpX = (x, z) => x + 14 * Math.sin(z * 0.031 + 1.7) + 8 * Math.sin(x * 0.05 + z * 0.02);
@@ -81,6 +113,13 @@ const warpZ = (x, z) => z + 12 * Math.sin(x * 0.027 + 0.3) + 6 * Math.sin(z * 0.
  * lies: t = 0 deep in `a`, 0.5 on the line.
  */
 export function regionPair(x, z) {
+  const hl = hinterlandAt(x, z);
+  if (hl) { const r = HINTER_REGIONS[hl]; return { a: r, b: r, t: 0 }; }
+  return outerPair(x, z, () => regionPairCore(x, z)) || regionPairCore(x, z);
+}
+
+/** The old valley's regions only (what the world generator sees). */
+export function regionPairCore(x, z) {
   const hl = hinterlandAt(x, z);
   if (hl) { const r = HINTER_REGIONS[hl]; return { a: r, b: r, t: 0 }; }
   const wx = warpX(x, z), wz = warpZ(x, z);

@@ -8,7 +8,7 @@ import { RESOURCES, ITEMS, gearStats } from '../../shared/data/items.js';
 import { PERKS } from '../../shared/data/progression.js';
 import { relZone, zoneAt } from '../../shared/zones.js';
 import { F } from '../../shared/protocol.js';
-import { edges, hinterlandAt, outlinePoly } from '../../shared/shape.js';
+import { edges, edgesWide, hinterlandAt, outlinePoly, passAt, PASSES, SNOWLINE } from '../../shared/shape.js';
 import { roadX } from '../../shared/world.js';
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { dyeOf } from '../../shared/data/looks.js';
@@ -41,20 +41,30 @@ export function valleyImage() {
   const img = g.createImageData(W, H);
   const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const bands = BAND.map(rgb), hl = { witch: rgb(HL_COL.witch), hunter: rgb(HL_COL.hunter) };
+  const snow = rgb('#dde3ea'), scree = rgb('#7c7a6a');
   for (let row = 0; row < H; row++) {
     const z = VALLEY.half - row - 0.5;
-    const [l, r] = edges(z);
+    const [l, r] = edgesWide(z);
+    const [cl, cr] = edges(z);
     const zi = zoneAt(z);
     const rx = roadX(z);
+    const passRow = PASSES.some((P) => z >= P.box.z0 && z <= P.box.z1);
     for (let col = 0; col < W; col++) {
       const x = col - VALLEY.maxX + 0.5;
       const o = (row * W + col) * 4;
+      // the rev10 passes: trails past the wall, snow above the snowline
+      const P = passRow && (x < l + 1.5 || x > r - 1.5) ? passAt(x, z) : null;
+      if (P && P.d < 1.5 && (x < cl || x > cr)) {
+        const c3 = P.climb >= SNOWLINE ? snow : scree, k = P.d > -1.5 ? 0.55 : 1;
+        img.data[o] = c3[0] * k; img.data[o + 1] = c3[1] * k; img.data[o + 2] = c3[2] * k; img.data[o + 3] = 255;
+        continue;
+      }
       if (x < l - 1.5 || x > r + 1.5 || Math.abs(z) > VALLEY.half - 2) { img.data[o + 3] = 0; continue; }
       let c3 = bands[zi];
       const h = hinterlandAt(x, z);
       if (h) c3 = hl[h];
       if (Math.abs(x - rx) < 1.6) c3 = [140, 118, 86];
-      const edge = x < l + 1.5 || x > r - 1.5;
+      const edge = (x < l + 1.5 || x > r - 1.5) && !(P && P.d < -1.5);
       const k = edge ? 0.55 : 1;
       img.data[o] = c3[0] * k; img.data[o + 1] = c3[1] * k; img.data[o + 2] = c3[2] * k; img.data[o + 3] = 255;
     }

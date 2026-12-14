@@ -6,10 +6,12 @@
 import { RNG, fbm, vnoise, hash2 } from './rng.js';
 import { VALLEY, TOWN_Z, WITCH, HUNTER } from './constants.js';
 import { zoneAt, levelAt } from './zones.js';
-import { centerX, coreHalf, edges, outside, smooth, LOBES, HINTERLANDS, hinterlandAt, lobeAt } from './shape.js';
+import { centerX, coreHalf, edges, outsideCore, outsideWide, passAt, smooth, LOBES, HINTERLANDS, hinterlandAt, lobeAt } from './shape.js';
 import { LAIR_KINDS } from './data/lairs.js';
-import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, RIVERS, riverZ, bridgeOf } from './regions.js';
-import { giantSizes } from './scenery.js';
+import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, regionPairCore, RIVERS, riverZ, bridgeOf } from './regions.js';
+import { giantSizes, coreOf, SOLID_GAP } from './scenery.js';
+import { FLANKS, PASSES, flankAt, flankOf, edgesWide, outsideWide as outsideWideG, wallSideX } from './shape.js';
+import { buildCaves } from './caves.js';
 
 /** Winding road from haven to haven, following the valley's spine. */
 export const roadX = (z) => {
@@ -198,11 +200,21 @@ export function makeTerrain(seed) {
     const pd = poolDepth(x, z, rp);
     if (pd > 0) h = lerp(h, WATER_Y - 0.7, Math.min(1, pd * 1.4));
     else if (rp.a.biome === 'marsh' && rp.t < 0.25) h = Math.min(h, WATER_Y + 0.35 + Math.abs(h) * 0.2);
-    // the walls of the valley
-    const out = outside(x, z) + 3;
+    // the walls of the valley (and of the flanks that widen its middle)
+    const out = outsideWide(x, z) + 3;
     if (out > 0) {
-      const wallK = rp.a.biome === 'crags' || rp.a.biome === 'tors' || rp.a.biome === 'ridge' ? 1.25 : rp.a.biome === 'marsh' ? 0.8 : 1;
-      h += (Math.pow(out, 1.55) * 0.75 + vnoise(x * 0.3, z * 0.3, seed + 9) * out * 0.5) * wallK;
+      const wallK = rp.a.biome === 'crags' || rp.a.biome === 'tors' || rp.a.biome === 'ridge' || rp.a.biome === 'alpine' ? 1.25 : rp.a.biome === 'marsh' ? 0.8 : 1;
+      const wall = (o) => (Math.pow(o, 1.55) * 0.75 + vnoise(x * 0.3, z * 0.3, seed + 9) * o * 0.5) * wallK;
+      const base = h;
+      h += wall(out);
+      // a pass is a trail cut into the mountain: its own floor climbing to the
+      // summit, with walls rising either side, wherever that is lower
+      const P = passAt(x, z);
+      if (P) {
+        const po = P.d + 3;
+        const hp = P.h + base * 0.25 + (fbm(x * 0.11, z * 0.11, seed + 41, 2) - 0.5) * 0.9 + (po > 0 ? wall(po) : 0);
+        if (hp < h) h = hp;
+      }
     }
     return h;
   }
@@ -329,7 +341,7 @@ function samplePoint(rng, aMin, aMax, inset, side = 0) {
   for (let i = 0; i < 40; i++) {
     const z = rng.range(zMin, zMax);
     const x = rng.range(-VALLEY.maxX, VALLEY.maxX);
-    if (outside(x, z) < -inset) return { x, z };
+    if (outsideCore(x, z) < -inset) return { x, z };
   }
   const z = rng.range(zMin, zMax);
   const [l, r] = edges(z);
@@ -430,7 +442,7 @@ export function buildWorld(seed) {
   const BLOCK_RATE = { tors: 0.9, crags: 1.1, ridge: 1.2, ashen: 0.3, heath: 0.25, forest: 0.12, pinewood: 0.15, hollows: 0.25, reach: 0.4, meadow: 0.06, farmland: 0.03, marsh: 0.04 };
   for (let i = 0; i < 2600 && blockers.length < 520; i++) {
     const { x, z } = samplePoint(rng, -H + 30, H - 30, 9);
-    const rp = regionPair(x, z);
+    const rp = regionPairCore(x, z);
     const rate = BLOCK_RATE[rp.a.biome] ?? 0.1;
     if (!rng.chance(rate)) continue;
     if (blocked(x, z, 6) || wet(x, z) || waterAt(x + 4, z) > 0 || waterAt(x - 4, z) > 0) continue;
@@ -526,7 +538,7 @@ export function buildWorld(seed) {
   for (let i = 0; i < 32000 && props.length < 21000; i++) {
     const { x, z } = samplePoint(rng, -H + 2, H - 2, 2);
     if (blocked(x, z, 1)) continue;
-    const rp = regionPair(x, z);
+    const rp = regionPairCore(x, z);
     const biome = rp.t > 0.35 && rng.chance(rp.t) ? rp.b.biome : rp.a.biome;
     const dens = BIOME_DENSITY[biome] ?? 1;
     if (!rng.chance(Math.min(1, dens * 0.5))) continue;
@@ -548,7 +560,7 @@ export function buildWorld(seed) {
   for (const R of RIVERS) {
     for (let x = -VALLEY.maxX; x < VALLEY.maxX; x += 1.3) {
       const zc = riverZ(R, x);
-      if (outside(x, zc) > -1) continue;
+      if (outsideCore(x, zc) > -1) continue;
       for (const sgn of [-1, 1]) {
         if (!rng.chance(0.55)) continue;
         const z = zc + sgn * (R.w + rng.range(-0.6, 1.6));
@@ -564,7 +576,7 @@ export function buildWorld(seed) {
     const side = rng.chance(0.5) ? -1 : 1;
     const x = side < 0 ? l + rng.range(-5, 6) : r + rng.range(-6, 5);
     if (blocked(x, z, 1) || wet(x, z)) continue;
-    const biome = regionPair(x, z).a.biome;
+    const biome = regionPairCore(x, z).a.biome;
     let k = pickProp(biome);
     if (k === 'grass' || k === 'flowers' || k === 'wheat' || k === 'fence' || k === 'lily' || k === 'reeds') k = biome === 'ashen' || biome === 'ridge' ? 'rock' : biome === 'pinewood' || biome === 'crags' ? 'pine' : 'tree';
     props.push({ k, x, z, s: rng.range(0.75, 1.35) * 1.25, r: rng.range(0, Math.PI * 2) });
@@ -589,7 +601,7 @@ export function buildWorld(seed) {
         if (blocked(x, z, 1.5) || wet(x, z) || pushOut(x, z, 1.5)) continue;
         if (nodes.some((n) => Math.abs(n.z - z) < 6 && Math.hypot(n.x - x, n.z - z) < 6)) continue;
         // biomes lean their nodes: timber in the woods, ore in the crags, herbs in the fen
-        const b = regionPair(x, z).a.biome;
+        const b = regionPairCore(x, z).a.biome;
         let k = rng.pick(kinds);
         if ((b === 'forest' || b === 'pinewood') && rng.chance(0.35)) k = 'timber';
         else if ((b === 'crags' || b === 'tors' || b === 'ridge') && rng.chance(0.35)) k = kinds.includes('moonshard') && rng.chance(0.3) ? 'moonshard' : 'ore';
@@ -627,7 +639,7 @@ export function buildWorld(seed) {
         const lvl = Math.max(1, Math.min(25, Math.round(levelAt(z) + bonus + rng.range(-0.8, 0.8))));
         let type = pick.t, n = rng.int(pick.n[0], pick.n[1]);
         // the land's own creatures take a share of the spawns
-        const fav = BIOME_MONSTERS[regionPair(x, z).a.biome];
+        const fav = BIOME_MONSTERS[regionPairCore(x, z).a.biome];
         if (fav && lvl >= (BIOME_MONSTER_MIN[fav] || 1) && rng.chance(0.35)) { type = fav; n = fav === 'skeleton' ? rng.int(2, 3) : rng.int(1, 2); }
         spawns.push({ id: spawns.length, type, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, lvl, n });
         placed++;
@@ -664,7 +676,7 @@ export function buildWorld(seed) {
 
   // the later arrivals take a share of their biomes' spawns
   for (const s of spawns) {
-    const fav = BIOME_MONSTERS_2[regionPair(s.x, s.z).a.biome];
+    const fav = BIOME_MONSTERS_2[regionPairCore(s.x, s.z).a.biome];
     if (!fav || s.lvl < fav[1] || s.type === 'barrow_wight') continue; // wights are few enough already
     const roll = hash2(Math.round(s.x * 10), Math.round(s.z * 10), seed ^ 0x2ea5);
     if (roll >= BIOME_MONSTERS_2_SHARE) continue;
@@ -673,7 +685,7 @@ export function buildWorld(seed) {
     s.n = lo + Math.floor((roll / BIOME_MONSTERS_2_SHARE) * (hi - lo + 1));
   }
   for (const s of spawns) {
-    const fav = BIOME_MONSTERS_3[regionPair(s.x, s.z).a.biome];
+    const fav = BIOME_MONSTERS_3[regionPairCore(s.x, s.z).a.biome];
     if (!fav || s.lvl < fav[1] || s.type === 'barrow_wight') continue;
     const roll = hash2(Math.round(s.x * 10), Math.round(s.z * 10), seed ^ 0x4c07);
     if (roll >= BIOME_MONSTERS_3_SHARE) continue;
@@ -757,7 +769,142 @@ export function buildWorld(seed) {
     }
   }
   world.trunks = giants.trunks;
+  addRev10(world, seed, props, blockers, bgrid, keepOut);
   return world;
+}
+
+/**
+ * rev10: dress the new ground (the flanks of the wider middle and the two
+ * mountain passes) and hand over the caves. Its own random stream, and run
+ * after everything else, so every lair, landmark, node, spawn, rock and prop
+ * of the old valley stays exactly where it was. What it adds goes after the
+ * old lists (world.*Core counts mark where the old ones end).
+ */
+function addRev10(world, seed, props, blockers, bgrid, keepOut) {
+  const xr = new RNG((seed ^ 0x10a3b5) >>> 0);
+  world.propsCore = props.length;
+  world.blockersCore = blockers.length;
+  world.trunksCore = world.trunks.length;
+  world.regionsCore = world.regions.length;
+  const caves = buildCaves(seed);
+  const mouths = caves.flatMap((n) => n.mouths);
+  const nearMouth = (x, z, r) => mouths.some((m) => Math.abs(m.z - z) < r && Math.hypot(m.x - x, m.z - z) < r);
+  const nearRock = (x, z, r) => blockers.some((b) => Math.abs(b.z - z) < b.r + r && Math.hypot(b.x - x, b.z - z) < b.r + r);
+  // the old valley's giants and its places keep their room: a new rock never crowds them
+  const solids = [];
+  for (const p of props) if (p.g) solids.push([p.x, p.z, coreOf(p, p.g) + SOLID_GAP]);
+  for (const n of world.nodes) solids.push([n.x, n.z, 2.2]);
+  for (const s of world.spawns) solids.push([s.x, s.z, 4]);
+  for (const l of world.landmarks) solids.push([l.x, l.z, 3]);
+  const nearSolid = (x, z, r) => solids.some((c) => Math.abs(c[1] - z) < c[2] + r + 0.2 && Math.hypot(c[0] - x, c[1] - z) < c[2] + r + 0.2);
+  const addBlocker = (b) => {
+    blockers.push(b);
+    const R = b.r + 1.5;
+    for (let cx = Math.floor((b.x - R) / BCELL); cx <= Math.floor((b.x + R) / BCELL); cx++) {
+      for (let cz = Math.floor((b.z - R) / BCELL); cz <= Math.floor((b.z + R) / BCELL); cz++) {
+        const k = (cx + 256) * 4096 + (cz + 2048);
+        let a = bgrid.get(k);
+        if (!a) bgrid.set(k, (a = []));
+        a.push(b);
+      }
+    }
+  };
+  const pick = (table) => {
+    let r = xr.next(), k = table[0][0];
+    for (const [name, w] of table) { if (r < w) { k = name; break; } r -= w; }
+    return k;
+  };
+  const FE = VALLEY.frontierEdge;
+  /** @type {{x:number,z:number,flank:string}[]} */
+  const flankSpots = [];
+  for (const F of FLANKS) {
+    const table = BIOME_PROPS[F.biome];
+    const inFlank = (x, z, inset) => flankOf(x, z) === F && outsideWideG(x, z) < -inset;
+    const sample = (inset) => {
+      for (let t = 0; t < 60; t++) {
+        const z = xr.range(-FE, FE);
+        const [l, r] = edgesWide(z), w = flankAt(F, z);
+        if (w < inset * 2 + 2) continue;
+        const x = F.side < 0 ? xr.range(l, l + w + 4) : xr.range(r - w - 4, r);
+        if (inFlank(x, z, inset)) return { x, z };
+      }
+      return null;
+    };
+    // spires and outcrops: cover for the fights over the cave mouths
+    for (let i = 0, n = 0; i < 400 && n < 16; i++) {
+      const p = sample(8);
+      if (!p || nearMouth(p.x, p.z, 14)) continue;
+      const r = xr.range(1.6, 3.2);
+      if (nearRock(p.x, p.z, r + 3.4) || nearSolid(p.x, p.z, r)) continue;
+      addBlocker({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, r: Math.round(r * 10) / 10, k: F.biome === 'ridge' || xr.chance(0.4) ? 'spire' : 'outcrop', s: xr.range(0.85, 1.25), rot: xr.range(0, 6.28) });
+      n++;
+    }
+    // the ground's own litter
+    for (let i = 0; i < 900; i++) {
+      const p = sample(1.5);
+      if (!p || nearMouth(p.x, p.z, 7) || nearRock(p.x, p.z, 0.8)) continue;
+      if (!xr.chance(0.4)) continue;
+      let k = pick(table);
+      if (k === 'grass') k = 'rock';
+      props.push({ k, x: p.x, z: p.z, s: xr.range(0.75, 1.35), r: xr.range(0, 6.28) });
+    }
+    // a fringe of dead trees and rock along the new wall
+    for (let z = -FE + 4; z < FE - 4; z += 1.6) {
+      if (flankAt(F, z) < 3 || !xr.chance(0.7)) continue;
+      const wx = wallSideX(F.side, z);
+      const x = wx - F.side * xr.range(-5, 5);
+      if (nearMouth(x, z, 8)) continue;
+      props.push({ k: xr.chance(0.55) ? 'rock' : 'deadtree', x, z, s: xr.range(0.75, 1.35) * 1.25, r: xr.range(0, 6.28) });
+    }
+    // open spots for whatever the middle's new ground holds (monsters, nodes)
+    for (let i = 0; i < 300 && flankSpots.filter((s) => s.flank === F.id).length < 30; i++) {
+      const p = sample(5);
+      if (!p || nearMouth(p.x, p.z, 10) || nearRock(p.x, p.z, 3)) continue;
+      if (flankSpots.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 10)) continue;
+      flankSpots.push({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, flank: F.id });
+    }
+  }
+  // the passes: scree and pines low down, bare rock and snow higher up, and
+  // crags on the walls either side of the trail
+  /** @type {{x:number,z:number,pass:string,s:number,climb:number,h:number}[]} */
+  const passSpots = [];
+  for (const P of PASSES) {
+    for (const g of P.segs) {
+      for (let k = 0; k < g.len; k += 2.2) {
+        const t = k / g.len, cx = g.ax + (g.bx - g.ax) * t, cz = g.az + (g.bz - g.az) * t;
+        const climb = Math.max(0, (g.h0 + (g.h1 - g.h0) * t - 1.2) / 32.8);
+        const nx = -(g.bz - g.az) / g.len, nz = (g.bx - g.ax) / g.len;
+        for (const sgn of [-1, 1]) {
+          if (!xr.chance(0.55)) continue;
+          const off = 4.2 + xr.range(0, 7);
+          const x = cx + nx * sgn * off, z = cz + nz * sgn * off;
+          if (outsideWideG(x, z) < 2) continue; // not down in the valley itself
+          const pa = passAt(x, z);
+          if (pa && pa.d < 0.4) continue; // keep the trail clear
+          const k2 = climb < 0.3 ? (xr.chance(0.5) ? 'pine' : 'rock') : climb < 0.6 ? (xr.chance(0.3) ? 'pine' : xr.chance(0.5) ? 'spire' : 'rock') : (xr.chance(0.55) ? 'spire' : 'rock');
+          props.push({ k: k2, x, z, s: xr.range(0.8, 1.4) * (k2 === 'spire' ? 1.6 : 1.2), r: xr.range(0, 6.28) });
+        }
+      }
+      // a spot every 12 m along the trail for whatever the climb holds
+      for (let k = 6; k < g.len; k += 12) {
+        const t = k / g.len, x = g.ax + (g.bx - g.ax) * t, z = g.az + (g.bz - g.az) * t, h = g.h0 + (g.h1 - g.h0) * t;
+        if (outsideWideG(x, z) < 0) continue;
+        passSpots.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, pass: P.id, s: Math.round(g.s0 + k), climb: Math.round(((h - 1.2) / 32.8) * 100) / 100, h: Math.round(h * 10) / 10 });
+      }
+    }
+  }
+  // names on the map
+  for (const F of FLANKS) {
+    const z = F.z, x = wallSideX(F.side, z) - F.side * flankAt(F, z) * 0.45;
+    world.regions.push({ id: F.id, name: F.name, x: Math.round(x), z, faction: null, biome: F.biome, side: null });
+  }
+  for (const P of PASSES) world.regions.push({ id: P.id, name: P.name, x: Math.round(P.named.summit.x), z: P.named.summit.z, faction: P.faction, biome: 'alpine', side: P.faction });
+  world.flanks = FLANKS;
+  world.passes = PASSES;
+  world.caves = caves;
+  world.flankSpots = flankSpots;
+  world.passSpots = passSpots;
+  void keepOut;
 }
 
 void hash2;

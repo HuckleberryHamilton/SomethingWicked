@@ -1,0 +1,58 @@
+{
+ "1": {
+  "towns": "58737d498d0b7480",
+  "ways": "64b230c887fb118d",
+  "camps": "96287484bee95098",
+  "lairs": "c5e664be78892857",
+  "landmarks": "70b04490ffaabb22",
+  "nodes": "01c0152033bb92a0",
+  "spawns": "e4206d8aa6109e35",
+  "delveSites": "a3fb9802e7f24f83",
+  "blockers": "36f0edf97d2f8b30",
+  "props": "8e3fcd7518ca4a7f",
+  "trunks": "be48a86c205937be",
+  "regions": "b9016f3ed2a1232b"
+ },
+ "7": {
+  "towns": "58737d498d0b7480",
+  "ways": "64b230c887fb118d",
+  "camps": "96287484bee95098",
+  "lairs": "034b444a595b7b48",
+  "landmarks": "864965a402e35757",
+  "nodes": "45ff3033ede79f0f",
+  "spawns": "7a05e74b0a9547af",
+  "delveSites": "27f66050736288dc",
+  "blockers": "a5b734b5ff22b6ad",
+  "props": "38714f303ae2d58f",
+  "trunks": "33868ffc47a47f61",
+  "regions": "b9016f3ed2a1232b"
+ },
+ "20261204": {
+  "towns": "58737d498d0b7480",
+  "ways": "64b230c887fb118d",
+  "camps": "96287484bee95098",
+  "lairs": "7909633087bf0a19",
+  "landmarks": "1724ea235ab2900c",
+  "nodes": "a02f760ac5981d13",
+  "spawns": "225d98ba62bc6c32",
+  "delveSites": "5e9c3de365a9a16d",
+  "blockers": "72c0f7c047c0a37b",
+  "props": "18a812a34c235210",
+  "trunks": "3d9c91d98b0ee4fc",
+  "regions": "b9016f3ed2a1232b"
+ },
+ "20261207": {
+  "towns": "58737d498d0b7480",
+  "ways": "64b230c887fb118d",
+  "camps": "96287484bee95098",
+  "lairs": "b869ef7ac4ab0b75",
+  "landmarks": "bd72217e521b5bec",
+  "nodes": "e23a36f4ce0e8011",
+  "spawns": "00bcdded306f9a65",
+  "delveSites": "01e3fc1a209d41ac",
+  "blockers": "0c56c950a3bd7fe7",
+  "props": "365a93eee6b29268",
+  "trunks": "0fac6dee46f4c5ca",
+  "regions": "b9016f3ed2a1232b"
+ }
+}

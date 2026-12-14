@@ -4,7 +4,7 @@
 import { Geo, hex, shade, mix } from './geo.js';
 import { VALLEY } from '../../shared/constants.js';
 import { roadX, WATER_Y, DECK_Y } from '../../shared/world.js';
-import { edges, outside, hinterlandAt, HINTERLANDS, wardX } from '../../shared/shape.js';
+import { edges, edgesWide, outside, hinterlandAt, HINTERLANDS, wardX, PASSES } from '../../shared/shape.js';
 import { fbm, hash2, vnoise } from '../../shared/rng.js';
 import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
 import { sceneryScale, sceneryTint, propWidth, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT } from './scenery.js';
@@ -1124,8 +1124,13 @@ export function buildChunk(world, x0, z0, x1, z1, props, extras, opts = {}) {
 export function chunkVisible(x0, z0, x1, z1) {
   if (z1 < -VALLEY.half - WALL_DEPTH || z0 > VALLEY.half + WALL_DEPTH) return false;
   for (let z = z0; z <= z1; z += 6) {
-    const [l, r] = edges(Math.max(-VALLEY.half, Math.min(VALLEY.half, z)));
+    const [l, r] = edgesWide(Math.max(-VALLEY.half, Math.min(VALLEY.half, z)));
     if (x1 >= l - WALL_DEPTH && x0 <= r + WALL_DEPTH) return true;
+  }
+  // the passes climb out past the walls
+  for (const P of PASSES) {
+    if (x1 < P.box.x0 || x0 > P.box.x1 || z1 < P.box.z0 || z0 > P.box.z1) continue;
+    for (let z = z0; z <= z1; z += 6) for (let x = x0; x <= x1; x += 6) if (outside(x, z) < WALL_DEPTH) return true;
   }
   return false;
 }

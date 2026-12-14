@@ -9,7 +9,7 @@ import { setRally } from './raids.js';
 import { RNG, token } from '../rng.js';
 import { buildWorld } from '../world.js';
 import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
-import { edges, HINTERLANDS, wardX } from '../shape.js';
+import { edgesWide, outsideWide, passAt, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { upgradeHouse, upgradeHeir, sortBoons } from '../save.js';
@@ -851,8 +851,20 @@ export class Sim {
     // Enemy havens are warded: you cannot walk in.
     if (p.faction === 'witch') p.z = Math.max(-lim, Math.min(VALLEY.havenEdge - 0.5, p.z));
     else p.z = Math.max(-VALLEY.havenEdge + 0.5, Math.min(lim, p.z));
-    const [l, r] = edges(p.z);
-    p.x = Math.max(l + 0.6, Math.min(r - 0.6, p.x));
+    // the valley and its flanks hold you between their walls; a pass trail
+    // holds you on the trail (slide along its edge, as along a wall)
+    const onTrail = (x, z) => { const P = passAt(x, z); return !!P && P.d <= -0.6; };
+    if (!onTrail(p.x, p.z)) {
+      const P0 = passAt(ox, oz);
+      if (outsideWide(p.x, p.z) > -0.6 && P0 && P0.d <= 0.5) {
+        if (onTrail(p.x, oz)) p.z = oz;
+        else if (onTrail(ox, p.z)) p.x = ox;
+        else { p.x = ox; p.z = oz; }
+      } else {
+        const [l, r] = edgesWide(p.z);
+        p.x = Math.max(l + 0.6, Math.min(r - 0.6, p.x));
+      }
+    }
     // So are enemy hinterlands: slide along the ward line instead of crossing it.
     if (this.inEnemyHinterland(p, p.x, p.z)) {
       if (!this.inEnemyHinterland(p, p.x, oz)) p.z = oz;
