@@ -214,12 +214,13 @@ export class Hud {
     ctl.classList.toggle('called', !!A);
     if (A) ctl.style.setProperty('--acc', A.color); else ctl.style.removeProperty('--acc');
     seal.hidden = !A;
-    if (A) { seal.querySelector('use')?.setAttribute('href', '#i-' + A.icon); seal.title = A.name; }
+    // rev13: the calling's crest is the seal now (it replaces the wax disc)
+    if (A) { seal.querySelector('use')?.setAttribute('href', '#i-' + (A.crest || A.icon)); seal.title = A.name; }
   }
 
   /** A calling chosen: a moment for it, and its two abilities fly into the arc. */
   callingChosen(A) {
-    this.splash({ title: A.name, sub: 'Your calling', icon: A.icon, color: A.color, big: true, lines: [esc(A.tag || ''), (A.abilities || []).map((a) => `<em style="color:${A.color}">${esc(a.name)}</em>`).join(' · ')] });
+    this.splash({ title: A.name, sub: 'Your calling', icon: A.crest || A.icon, crest: !!A.crest, color: A.color, big: true, lines: [esc(A.tag || ''), (A.abilities || []).map((a) => `<em style="color:${A.color}">${esc(a.name)}</em>`).join(' · ')] });
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const seal = document.getElementById('arc-seal');
     seal?.animate([{ transform: 'scale(2.6) rotate(-30deg)', opacity: 0 }, { transform: 'scale(.8)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 700, delay: 1500, easing: 'cubic-bezier(.2,1.6,.4,1)', fill: 'backwards' });
@@ -386,7 +387,7 @@ export class Hud {
     if (this.vals.get('quick') !== key) {
       this.vals.set('quick', key);
       this.lastCd[3] = 0;
-      b.querySelector('use')?.setAttribute('href', '#i-' + (a ? a.icon : 'dodge'));
+      b.querySelector('use')?.setAttribute('href', '#i-' + (a ? a.icon : 'hud-dash'));
       b.setAttribute('aria-label', `${a ? a.name : 'Dash'}. Hold for more`);
       /** @type {HTMLElement} */ (b.querySelector('.apc')).hidden = !a;
     }
@@ -1035,7 +1036,7 @@ export class Hud {
   /**
    * A small celebration card in the middle of the screen: crafting, levels,
    * lair chests, errands. Queued so two never overlap; tap to skip.
-   * @param {{title:string, sub?:string, icon?:string, color?:string, kind?:string, lines?:string[], big?:boolean}} o
+   * @param {{title:string, sub?:string, icon?:string, crest?:boolean, color?:string, kind?:string, lines?:string[], big?:boolean}} o
    */
   splash(o) {
     this.splashQ.push(o);
@@ -1051,7 +1052,7 @@ export class Hud {
     const el = document.createElement('div');
     el.className = 'spl ' + (o.kind || '') + (o.big ? ' big' : '');
     if (o.color) el.style.setProperty('--c', o.color);
-    el.innerHTML = `<div class="rays"></div><div class="ic">${o.icon ? `<svg><use href="#i-${o.icon}"/></svg>` : ''}</div>
+    el.innerHTML = `<div class="rays"></div><div class="ic${o.crest ? ' crest' : ''}">${o.icon ? `<svg><use href="#i-${o.icon}"/></svg>` : ''}</div>
       <div class="tx"><small>${esc(o.kind === 'level' ? 'Level up' : o.sub || '')}</small><b class="t">${esc(o.title)}</b>${(o.lines || []).map((l) => `<span>${l}</span>`).join('')}</div>`;
     root.appendChild(el);
     const done = () => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => { el.remove(); this.nextSplash(); }, 260); };
@@ -1259,7 +1260,8 @@ export class Hud {
       lamp.classList.toggle('on', on);
       lamp.dataset.on = on ? '1' : '0';
       const t = on ? 'Lamp out' : 'Light lamp';
-      if (lamp.textContent !== t) lamp.textContent = t;
+      const lt = lamp.querySelector('span');
+      if (lt && lt.textContent !== t) lt.textContent = t;
     }
     btn.dataset.act = act;
     btn.classList.toggle('dim', act === 'none');

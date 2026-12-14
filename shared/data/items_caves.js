@@ -6,22 +6,22 @@
 /** @type {Record<string, {name:string, icon:string}>} */
 export const RESOURCES_CAVES = {
   // a pale mushroom: you glow a little after picking one (and the moths notice)
-  glowcap: { name: 'Glowcap', icon: 'star' },
+  glowcap: { name: 'Glowcap', icon: 'mat-glowcap' },
   // mourning stone from seams near the deep halls
-  jet: { name: 'Jet', icon: 'crystal' },
+  jet: { name: 'Jet', icon: 'mat-jet' },
 };
 /** @type {Record<string, any>} */
 export const ITEMS_CAVES = {
-  owlglass_hood: { name: 'Owlglass Hood', slot: 'hat', fac: 'witch', wit: 0.1, hp: 10, dark: 2, tier: 2, icon: 'hood' },
-  miners_helm: { name: "Miner's Helm", slot: 'hat', fac: 'hunter', wit: 0.06, crit: 0.03, hp: 14, dark: 3, tier: 2, icon: 'hat' },
+  owlglass_hood: { name: 'Owlglass Hood', slot: 'hat', fac: 'witch', wit: 0.1, hp: 10, dark: 2, tier: 2, icon: 'wg-owlglass-hood' },
+  miners_helm: { name: "Miner's Helm", slot: 'hat', fac: 'hunter', wit: 0.06, crit: 0.03, hp: 14, dark: 3, tier: 2, icon: 'hg-miners-helm' },
   // the canary goes quiet near bad air
-  canary_cage: { name: "Miner's Canary", slot: 'trinket', hp: 16, tier: 1, icon: 'lantern', canary: true },
-  mourning_brooch: { name: 'Jet Mourning Brooch', slot: 'trinket', crit: 0.05, hp: 32, leech: 0.03, tier: 3, icon: 'ring' },
+  canary_cage: { name: "Miner's Canary", slot: 'trinket', hp: 16, tier: 1, icon: 'tr-miners-canary', canary: true },
+  mourning_brooch: { name: 'Jet Mourning Brooch', slot: 'trinket', crit: 0.05, hp: 32, leech: 0.03, tier: 3, icon: 'tr-mourning-brooch' },
   // trophies of the deep halls' keepers
-  knucker_scale: { name: 'Knucker Scale', slot: 'trinket', hp: 36, thorns: 0.12, swift: 0.03, tier: 3, icon: 'shield', trophy: 'knucker' },
-  hobs_ear: { name: "Hob's Ear", slot: 'trinket', crit: 0.05, swift: 0.04, dark: 3, tier: 3, icon: 'fang', trophy: 'old_hob' },
+  knucker_scale: { name: 'Knucker Scale', slot: 'trinket', hp: 36, thorns: 0.12, swift: 0.03, tier: 3, icon: 'tr-knucker-scale', trophy: 'knucker' },
+  hobs_ear: { name: "Hob's Ear", slot: 'trinket', crit: 0.05, swift: 0.04, dark: 3, tier: 3, icon: 'tr-hobs-ear', trophy: 'old_hob' },
   // the prize at the end of The Last Shift (never loot: it is the crew's own lamp)
-  vanes_pit_lamp: { name: "Vane's Pit Lamp", slot: 'trinket', crit: 0.03, hp: 22, dark: 3, tier: 2, icon: 'lantern', trophy: 'foremans_bones' },
+  vanes_pit_lamp: { name: "Vane's Pit Lamp", slot: 'trinket', crit: 0.03, hp: 22, dark: 3, tier: 2, icon: 'tr-pit-lamp', trophy: 'foremans_bones' },
 };
 /** @type {Record<string, any>} */
 export const DECOR_CAVES = {

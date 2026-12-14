@@ -5,29 +5,29 @@
 /** @type {Record<string, {name:string, icon:string}>} */
 export const RESOURCES_PASS = {
   // a pale, furred herb that grows only above the snowline
-  frostwort: { name: 'Frostwort', icon: 'herb' },
+  frostwort: { name: 'Frostwort', icon: 'mat-frostwort' },
   // fallen star-iron, found only on the Tor of each pass
-  skyiron: { name: 'Sky-iron', icon: 'ore' },
+  skyiron: { name: 'Sky-iron', icon: 'mat-skyiron' },
 };
 
 /** @type {Record<string, any>} */
 export const ITEMS_PASS = {
   // warm gear: warmth slows the cold (capped at 0.6 in all), grip keeps your feet on ice
-  sheepskin_cowl: { name: 'Sheepskin Cowl', slot: 'hat', fac: 'witch', wit: 0.1, hp: 12, warm: 0.35, tier: 2, icon: 'hood' },
-  trappers_cap: { name: "Trapper's Cap", slot: 'hat', fac: 'hunter', crit: 0.03, wit: 0.08, hp: 12, warm: 0.35, tier: 2, icon: 'hood' },
-  felted_boots: { name: 'Felted Boots', slot: 'boots', fac: 'witch', arm: 1.4, hp: 6, warm: 0.2, grip: 1, nimble: 0.06, tier: 2, icon: 'boot' },
-  crampons: { name: 'Hobnail Crampons', slot: 'boots', fac: 'hunter', arm: 1.8, hp: 6, warm: 0.15, grip: 1, nimble: 0.06, tier: 2, icon: 'boot' },
-  goatwool_robe: { name: 'Goatwool Robe', slot: 'armor', fac: 'witch', arm: 5.6, hp: 22, warm: 0.3, tier: 2, icon: 'robe' },
-  sheepskin_coat: { name: 'Sheepskin Coat', slot: 'armor', fac: 'hunter', arm: 6.2, hp: 20, warm: 0.3, tier: 2, icon: 'coat' },
-  hearthcoal: { name: 'Hearthcoal Locket', slot: 'trinket', hp: 16, warm: 0.25, tier: 2, icon: 'ring' },
+  sheepskin_cowl: { name: 'Sheepskin Cowl', slot: 'hat', fac: 'witch', wit: 0.1, hp: 12, warm: 0.35, tier: 2, icon: 'wg-sheepskin-cowl' },
+  trappers_cap: { name: "Trapper's Cap", slot: 'hat', fac: 'hunter', crit: 0.03, wit: 0.08, hp: 12, warm: 0.35, tier: 2, icon: 'hg-trappers-cap' },
+  felted_boots: { name: 'Felted Boots', slot: 'boots', fac: 'witch', arm: 1.4, hp: 6, warm: 0.2, grip: 1, nimble: 0.06, tier: 2, icon: 'wg-felted-boots' },
+  crampons: { name: 'Hobnail Crampons', slot: 'boots', fac: 'hunter', arm: 1.8, hp: 6, warm: 0.15, grip: 1, nimble: 0.06, tier: 2, icon: 'hg-crampons' },
+  goatwool_robe: { name: 'Goatwool Robe', slot: 'armor', fac: 'witch', arm: 5.6, hp: 22, warm: 0.3, tier: 2, icon: 'wg-goatwool-robe' },
+  sheepskin_coat: { name: 'Sheepskin Coat', slot: 'armor', fac: 'hunter', arm: 6.2, hp: 20, warm: 0.3, tier: 2, icon: 'hg-sheepskin-coat' },
+  hearthcoal: { name: 'Hearthcoal Locket', slot: 'trinket', hp: 16, warm: 0.25, tier: 2, icon: 'tr-hearthcoal-locket' },
   // the summit keepers' trophies (never crafted, never found anywhere else)
-  winterstone: { name: 'Winterstone', slot: 'trinket', crit: 0.05, hp: 30, warm: 0.5, tier: 3, icon: 'crystal', trophy: 'cailleach' },
-  mistbound_brooch: { name: 'Mistbound Brooch', slot: 'trinket', crit: 0.04, hp: 30, swift: 0.05, warm: 0.5, tier: 3, icon: 'eye', trophy: 'grey_man' },
+  winterstone: { name: 'Winterstone', slot: 'trinket', crit: 0.05, hp: 30, warm: 0.5, tier: 3, icon: 'tr-winterstone', trophy: 'cailleach' },
+  mistbound_brooch: { name: 'Mistbound Brooch', slot: 'trinket', crit: 0.04, hp: 30, swift: 0.05, warm: 0.5, tier: 3, icon: 'tr-mistbound-brooch', trophy: 'grey_man' },
   // sky-iron weapons: a tier-3 road that runs through the mountain instead of the moonshard
-  thunderstone_rod: { name: 'Thunderstone Rod', slot: 'weapon', fac: 'witch', kind: 'ranged', pow: 10.6, crit: 0.03, tier: 3, icon: 'wand' },
-  skyiron_arbalest: { name: 'Sky-iron Arbalest', slot: 'weapon', fac: 'hunter', kind: 'ranged', pow: 11.4, swift: -0.03, tier: 3, icon: 'bow' },
+  thunderstone_rod: { name: 'Thunderstone Rod', slot: 'weapon', fac: 'witch', kind: 'ranged', pow: 10.6, crit: 0.03, tier: 3, icon: 'wg-thunderstone-rod' },
+  skyiron_arbalest: { name: 'Sky-iron Arbalest', slot: 'weapon', fac: 'hunter', kind: 'ranged', pow: 11.4, swift: -0.03, tier: 3, icon: 'hg-skyiron-arbalest' },
   // the Lost Shepherd's prize
-  shepherd_hood: { name: "Thorne's Shepherd Hood", slot: 'hat', crit: 0.03, wit: 0.12, hp: 16, warm: 0.4, tier: 2, icon: 'hood', trophy: 'lost_shepherd' },
+  shepherd_hood: { name: "Thorne's Shepherd Hood", slot: 'hat', crit: 0.03, wit: 0.12, hp: 16, warm: 0.4, tier: 2, icon: 'hg-shepherd-hood', trophy: 'lost_shepherd' },
 };
 
 /** Hats and boots of the pass, as drawn on the heir (merged into looks.js). */

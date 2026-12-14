@@ -41,7 +41,7 @@ const WORN = ['weapon', 'armor', 'trinket', 'hat', 'boots'];
 function matsHtml(cost, have) {
   return Object.entries(cost || {}).map(([k, n]) => {
     const h = have(k);
-    const ic = k === 'gold' ? 'coin' : RESOURCES[k]?.icon || 'stone';
+    const ic = k === 'gold' ? 'mat-gold' : RESOURCES[k]?.icon || 'stone';
     const name = k === 'gold' ? 'Gold' : RESOURCES[k]?.name || k;
     return `<span class="mat ${h >= n ? 'ok' : 'lack'}" title="${esc(name)}: you have ${h}, it takes ${n}">${icon(ic)}<span><b>${Math.min(h, 9999)}</b>/${n}</span></span>`;
   }).join('');
@@ -217,7 +217,7 @@ export class Sheets {
       const s = inv.stash;
       const decor = Object.entries(s.decor || {}).filter(([, n]) => n > 0);
       return `<p class="note">${home ? 'Your stash is safe. Tap a piece to compare it with what you wear, and equip it straight from here.' : 'The stash stays at home. You can look and compare, but equipping from it waits until you are home or at camp.'}</p>
-        <div class="res"><div>${icon('coin')}Gold<b>${s.gold}</b></div>${Object.entries(s.res).filter(([, n]) => n > 0).map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>
+        <div class="res"><div>${icon('mat-gold')}Gold<b>${s.gold}</b></div>${Object.entries(s.res).filter(([, n]) => n > 0).map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>
         <div class="sec">Gear in the stash · ${s.items.length}</div>
         ${s.items.length ? `<div class="grid">${this.sortItems(s.items).map((it) => this.slotHtml(it, 'stash')).join('')}</div>` : '<p class="note">Nothing stored yet. Crafted gear lands here.</p>'}
         ${decor.length ? `<div class="sec">Decor waiting to be placed</div><div class="chips">${decor.map(([k, n]) => `<span class="chip">${icon(DECOR_ICON[k] || 'house')}${esc(DECOR[k].name)} ×${n}</span>`).join('')}</div>` : ''}`;
@@ -250,12 +250,12 @@ export class Sheets {
         <div class="stat"><b>${st.apr ? `+${pct(st.apr)}%` : '+0%'}</b>AP back</div><div class="stat"><b>${st.dgm ?? '—'}s</b>Dodge</div><div class="stat"><b>${me.dr}</b>Draughts</div>
       </div>
       ${me.bo ? '<button class="btn wide gold" data-act="boon">Choose your boon</button>' : ''}
-      <div class="sec">Carried <span class="cap${full ? ' full' : ''}">${inv.bag.items.length}/${cap}</span> <span class="cap">${icon('coin')}${inv.bag.gold}</span></div>
+      <div class="sec">Carried <span class="cap${full ? ' full' : ''}">${inv.bag.items.length}/${cap}</span> <span class="cap">${icon('mat-gold')}${inv.bag.gold}</span></div>
       ${inv.bag.items.length ? `<div class="grid">${this.sortItems(inv.bag.items).map((it) => this.slotHtml(it, 'bag')).join('')}</div>` : '<p class="note">Loot from kills lands here. Walk into your Haven or a camp to bank it.</p>'}
       ${full ? '<p class="note warn">Your bag is full: new gear stays on the ground. Salvage or bank something.</p>' : ''}
       ${res.length ? `<div class="sec">Materials</div><div class="res mats">${res.map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>` : ''}
       <div class="sec">Boons of this heir</div>
-      ${boons.length ? `<div class="chips">${boons.map(([k, n]) => `<span class="chip" title="${esc(BOONS[k].desc)}">${esc(BOONS[k].name)}${n > 1 ? ' ×' + n : ''}<small>${esc(BOONS[k].desc)}</small></span>`).join('')}</div>` : '<p class="note">Each level offers a choice of three boons. They die with the heir.</p>'}`;
+      ${boons.length ? `<div class="chips">${boons.map(([k, n]) => `<span class="chip" title="${esc(BOONS[k].desc)}">${BOONS[k].icon ? icon(BOONS[k].icon) : ''}${esc(BOONS[k].name)}${n > 1 ? ' ×' + n : ''}<small>${esc(BOONS[k].desc)}</small></span>`).join('')}</div>` : '<p class="note">Each level offers a choice of three boons. They die with the heir.</p>'}`;
   }
 
   /** Upgrades first, then by slot and item level. */
@@ -324,7 +324,7 @@ export class Sheets {
     return `<div class="ipanel" style="--q:${q.color}">
       <div class="ip-head"><div class="ip-ic">${icon(d.icon)}</div><div><h3>${it.hn ? esc(it.hn) : `${q.name} ${esc(d.name)}`}</h3>
         <p>${it.hn ? `${q.name} ${esc(d.name)} · ` : ''}${d.slot}${d.kind ? ' · ' + d.kind : ''} · tier ${d.tier} · ${where === 'bag' ? 'in your bag' : where === 'stash' ? 'in the stash' : 'worn'}${it.hl ? ` · heirloom of ${it.hl + 1}` : ''}</p></div>
-        <button class="ip-x" data-act="unsel" aria-label="Close">${icon('close')}</button></div>
+        <button class="ip-x" data-act="unsel" aria-label="Close">${icon('hud-close')}</button></div>
       <div class="ip-verdict">${verdict}${cur ? `<small>vs your ${esc(itemName(cur))}</small>` : ''}</div>
       <table class="cmp">${where === 'equip' || !cur ? '' : '<tr class="hd"><th></th><td>This</td><td class="was">Yours</td><td></td></tr>'}${rows}</table>
       ${kindNote}${carriers.length ? `<p class="note">Carried before you by ${carriers.join(', ')}.</p>` : ''}${story ? `<p class="note lore">${story}</p>` : ''}
@@ -352,7 +352,7 @@ export class Sheets {
       const found = a.relic && relics.includes(a.key) && (a.lvl || 1) > me.l;
       const btn = locked ? `<span class="lockd">${icon('lock')}Level ${a.lvl}${a.relic ? ' or a page' : ''}</span>`
         : at === slot ? '<span class="pill up">In this slot</span>'
-          : `<button class="btn${at >= 0 ? ' ghost' : ''}" data-act="ready" data-k="${a.key}">${at >= 0 ? `${icon('swap')}Swap` : 'Ready'}</button>`;
+          : `<button class="btn${at >= 0 ? ' ghost' : ''}" data-act="ready" data-k="${a.key}">${at >= 0 ? `${icon('hud-swap')}Swap` : 'Ready'}</button>`;
       return `<div class="item ab-row${locked ? ' locked' : ''}${at >= 0 ? ' inuse' : ''}">${icon(a.icon)}<div><h4>${esc(a.name)}${at >= 0 ? `<small class="slotno">slot ${at + 1}</small>` : ''}</h4><p>${esc(a.desc)}</p><p class="abmeta">${a.cd}s cooldown · ${apCost(a)} AP${found ? ' · your House found its page' : a.lvl > 1 ? ` · from level ${a.lvl}` : ''}</p></div>${btn}</div>`;
     };
     const calling = A
@@ -382,7 +382,7 @@ export class Sheets {
     this.modal(`<h2>Choose a calling</h2>
       <p class="lead">${me.aff ? `Walking a new path costs ${cost} gold, and the old path's boons fall away.` : 'Every heir walks one path. It brings a gift, two abilities for your arc, and boons of its own.'}</p>
       <div class="affs">${Object.entries(AFFINITIES).filter(([, A]) => A.faction === this.app.faction).map(([k, A]) => `<button class="affc${me.aff === k ? ' on' : ''}" style="--c:${A.color}" data-m="aff" data-k="${k}">
-        <div class="h">${icon(A.icon)}<div><b>${esc(A.name)}</b><small>${esc(ROLE_WORD[A.role] || '')} · ${esc(A.tag)}</small></div></div>
+        <div class="h">${icon(A.crest || A.icon)}<div><b>${esc(A.name)}</b><small>${esc(ROLE_WORD[A.role] || '')} · ${esc(A.tag)}</small></div></div>
         <p>${esc(A.passive)}</p>
         <ul>${A.abilities.map((a) => `<li><b>${esc(a.name)}</b> (lvl ${a.lvl}): ${esc(a.desc)}</li>`).join('')}</ul></button>`).join('')}</div>
       <div class="row-btns" style="margin-top:10px"><button class="btn ghost" data-m="close" style="flex:1">${me.aff ? 'Keep my path' : 'Later'}</button></div>`, 'affinity');
@@ -400,7 +400,7 @@ export class Sheets {
     if (this.craftFilter === 'ready') list = list.filter(canPay);
     const card = (r) => {
       const ok = canPay(r);
-      let name = r.name, desc = '', ic = 'flask', col = '#8ff09a', extra = '';
+      let name = r.name, desc = '', ic = (r.out.draughts || 0) > 2 ? 'tr-healing-draughts' : 'tr-healing-draught', col = '#8ff09a', extra = '';
       if (r.out.item) {
         const d = ITEMS[r.out.item];
         name = d.name; ic = d.icon; col = TIER_COL[d.tier];
@@ -433,7 +433,7 @@ export class Sheets {
       }
     } else rows = `<div class="list">${list.sort((a, b) => +canPay(b) - +canPay(a)).map(card).join('')}</div>`;
     const where = home
-      ? `<div class="bench on">${icon('craft')}<div><b>${me.camp ? 'At the camp bench' : 'At the workbench'}</b><span>${sub === 'brew' ? 'Brews go straight into your bag.' : sub === 'decor' ? 'Decor waits in the stash until you place it under House.' : 'Gear goes to your stash: equip it from Bag › Stash.'}</span></div></div>`
+      ? `<div class="bench on">${icon('hud-craft')}<div><b>${me.camp ? 'At the camp bench' : 'At the workbench'}</b><span>${sub === 'brew' ? 'Brews go straight into your bag.' : sub === 'decor' ? 'Decor waits in the stash until you place it under House.' : 'Gear goes to your stash: equip it from Bag › Stash.'}</span></div></div>`
       : `<div class="bench">${icon('lock')}<div><b>Away from the bench</b><span>Craft in your Haven or at your hinterland camp. You can still plan here.</span></div>${me.rel > 0 ? '<button class="btn ghost" data-act="recall">Recall</button>' : ''}</div>`;
     return `${where}
       <div class="chips filt"><button class="chip${this.craftFilter === 'all' ? ' on' : ''}" data-act="cf" data-k="all">All</button><button class="chip${this.craftFilter === 'ready' ? ' on' : ''}" data-act="cf" data-k="ready">Can make now · ${ready}</button></div>
@@ -512,7 +512,7 @@ export class Sheets {
         }
       }
     }
-    cells += `<div class="cell house t${tier}" style="grid-column:${fx0 + 1}/${fx1 + 2};grid-row:${6 - fz1}/${7 - fz0}">${icon('house')}<span>${T.name}</span></div>`;
+    cells += `<div class="cell house t${tier}" style="grid-column:${fx0 + 1}/${fx1 + 2};grid-row:${6 - fz1}/${7 - fz0}">${icon('hud-house')}<span>${T.name}</span></div>`;
     const warm = Math.round(warmthBonus(h.comfort) * 100);
     const sel = this.plotSel != null ? h.home.decor[this.plotSel] : null;
     const selBar = sel ? `<div class="plotbar">${icon(DECOR_ICON[sel.k] || 'house')}<div><b>${esc(DECOR[sel.k].name)}</b><span>${this.plotMove ? 'Tap an empty square to move it' : `+${DECOR[sel.k].comfort} comfort${DECOR[sel.k].join ? ' · joins fences beside it' : ''}`}</span></div>
@@ -527,12 +527,12 @@ export class Sheets {
     const pal = decorStash.map(([k, n]) => `<button class="dtile${this.decorPick === k ? ' on' : ''}" data-act="pick" data-k="${k}">${icon(DECOR_ICON[k] || 'house')}<b>${esc(DECOR[k].name)}</b><small>×${n} · +${DECOR[k].comfort}</small></button>`).join('');
     const hint = !home ? 'Decorating happens at home, in your Haven.' : this.plotMove ? 'Tap an empty square to move the piece there.' : full ? 'Every slot is used. Build a bigger home for more room, or tap a piece to turn or move it.' : this.decorPick ? `Tap a glowing square to place the ${esc(DECOR[this.decorPick].name.toLowerCase())}.` : decorStash.length ? 'Pick a piece above, then tap a square. Tap a placed piece to turn, move or put it away.' : h.home.decor.length ? 'Tap a placed piece to turn, move or put it away. Make more under Craft › Decor.' : 'Make decor under Craft › Decor, then place it here. Comfort warms every future heir.';
     return `<div class="homehead">
-        <div class="hh-ic">${icon('house')}</div>
+        <div class="hh-ic">${icon('hud-house')}</div>
         <div class="hh-main"><b>${T.name} of House ${esc(h.name)}</b>
           <div class="meter"><i style="width:${Math.min(100, (h.home.decor.length / T.slots) * 100)}%"></i><span>${h.home.decor.length}/${T.slots} decor slots</span></div>
           <div class="meter warm"><i style="width:${Math.min(100, (warm / 45) * 100)}%"></i><span>+${warm}% XP warmth · ${h.comfort} comfort${warm >= 45 ? ' · at its peak' : ''}</span></div>
         </div></div>
-      ${next ? `<div class="rcp${Object.entries(next.cost).every(([k, n]) => this.have(k) >= n) ? ' ready' : ''}" style="--c:#e8c35a"><div class="rc-ic">${icon('house')}</div><div class="rc-main"><h4>Build a ${next.name}</h4><p>${next.slots} decor slots (+${next.slots - T.slots}) and a grander home in town</p><div class="mats">${matsHtml(next.cost, (k) => this.have(k))}</div></div><button class="btn" data-act="upgrade" ${home && Object.entries(next.cost).every(([k, n]) => this.have(k) >= n) ? '' : 'disabled'}>Build</button></div>` : ''}
+      ${next ? `<div class="rcp${Object.entries(next.cost).every(([k, n]) => this.have(k) >= n) ? ' ready' : ''}" style="--c:#e8c35a"><div class="rc-ic">${icon('hud-house')}</div><div class="rc-main"><h4>Build a ${next.name}</h4><p>${next.slots} decor slots (+${next.slots - T.slots}) and a grander home in town</p><div class="mats">${matsHtml(next.cost, (k) => this.have(k))}</div></div><button class="btn" data-act="upgrade" ${home && Object.entries(next.cost).every(([k, n]) => this.have(k) >= n) ? '' : 'disabled'}>Build</button></div>` : ''}
       <div class="sec">Decorate</div>
       ${pal ? `<div class="dpal">${pal}</div>` : ''}
       <p class="note">${hint}</p>
@@ -551,7 +551,7 @@ export class Sheets {
       const pct = Math.round((q.have / q.need) * 100);
       const rw = `+${q.rw.xp} XP · +${q.rw.gold} gold${q.rw.gear ? ' · gear' : ''}`;
       const where = q.x != null ? ` · ${Math.round(Math.hypot(q.x - me.x, q.z - me.z))}m away` : '';
-      return `<div class="item quest">${icon('quest')}<div><h4>${esc(q.title)}</h4><p>${esc(q.desc)}${where}</p>
+      return `<div class="item quest">${icon('hud-errands')}<div><h4>${esc(q.title)}</h4><p>${esc(q.desc)}${where}</p>
         ${act === 'drop' && q.need > 1 ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}<p class="rw">${rw}</p></div>
         ${act === 'take' ? `<button class="btn" data-act="qtake" data-id="${q.id}" ${Q.active.length >= 3 ? 'disabled' : ''}>Take</button>` : `<button class="btn ghost" data-act="qdrop" data-id="${q.id}">Drop</button>`}</div>`;
     };
@@ -589,7 +589,7 @@ export class Sheets {
     }
     const members = snap.party.map((m) => heirCard({ name: m.n, faction: m.f || this.app.faction, look: m.lk, level: m.l, house: m.h, calling: m.a, lead: m.lead, ribbons: m.dt,
       state: m.dead ? 'fallen' : 'alive', hp: m.hp, mh: m.mh, tags: [m.dead ? '' : `${m.hp} / ${m.mh} health`] })).join('');
-    const inv = me.inv ? `<div class="item">${icon('party')}<div><h4>${esc(me.inv.n)} invites you</h4><p>Join their party?</p></div><div class="row-btns"><button class="btn" data-act="accept">Join</button><button class="btn ghost" data-act="decline">No</button></div></div>` : '';
+    const inv = me.inv ? `<div class="item">${icon('hud-party')}<div><h4>${esc(me.inv.n)} invites you</h4><p>Join their party?</p></div><div class="row-btns"><button class="btn" data-act="accept">Join</button><button class="btn ghost" data-act="decline">No</button></div></div>` : '';
     const list = (nearby || []).map((o) => heirCard({ name: o.n, faction: o.f || this.app.faction, look: o.lk, level: o.l, house: o.h, calling: o.a, lead: o.lead, ribbons: o.dt,
       hp: o.hp, mh: o.mh, tags: [`${o.d} m away`, o.same ? 'In your party' : o.party ? 'In a party' : ''],
       action: `<button class="btn" data-act="invite" data-id="${o.id}" ${o.same || o.party ? 'disabled' : ''}>${o.same ? 'With you' : o.party ? 'Busy' : 'Invite'}</button>` })).join('');
@@ -1046,8 +1046,8 @@ export class Sheets {
     this.modal(`<h2>Found your House</h2>
       <p class="lead">Each heir is one life. When one falls, the next of the line takes up the name: ${esc('Aric I, Aric II, Aric III…')}</p>
       <div class="facs">
-        <button class="fac w on" data-m="fac" data-f="witch"><b>Witch</b><span>Manakind. Hexfire, bramble snares and wards. A home that grows stranger.</span></button>
-        <button class="fac h" data-m="fac" data-f="hunter"><b>Hunter</b><span>The Helsings. Silver bolts, iron traps and tonics. A lodge of trophies.</span></button>
+        <button class="fac w on" data-m="fac" data-f="witch">${icon('cr-witch')}<b>Witch</b><span>Manakind. Hexfire, bramble snares and wards. A home that grows stranger.</span></button>
+        <button class="fac h" data-m="fac" data-f="hunter">${icon('cr-hunter')}<b>Hunter</b><span>The Helsings. Silver bolts, iron traps and tonics. A lodge of trophies.</span></button>
       </div>
       <div class="field">The look of your line<div id="f-looks" class="looks">${this.lookButtons('witch', 0)}</div></div>
       <label class="field">Given name, carried by every heir<input id="f-given" maxlength="14" autocomplete="off" value="${esc(this.randomGiven('witch'))}"></label>
@@ -1066,7 +1066,7 @@ export class Sheets {
   well(w) {
     if (!w) return;
     const label = (b) => b.keep ? 'A keepsake' : b.renown ? `${b.renown} renown` : b.draughts ? `${b.draughts} draughts` : [b.gold ? `${b.gold} gold` : '', ...Object.entries(b.res || {}).map(([k, n]) => `${n} ${RESOURCES[k]?.name.toLowerCase() || k}`)].filter(Boolean).join(', ');
-    const icon = (b) => b.keep ? 'house' : b.renown ? 'crown' : b.draughts ? 'flask' : b.gold ? 'coin' : RESOURCES[Object.keys(b.res || {})[0]]?.icon || 'well';
+    const icon = (b) => b.keep ? 'house' : b.renown ? 'crown' : b.draughts ? 'tr-healing-draught' : b.gold ? 'mat-gold' : RESOURCES[Object.keys(b.res || {})[0]]?.icon || 'well';
     const cells = BUCKETS.map((b, i) => {
       const cls = i < w.s ? 'got' : i === w.s ? (w.r ? 'now' : 'next') : '';
       return `<div class="bk ${cls}${i === 6 ? ' big' : ''}"><i>${i + 1}</i><svg><use href="#i-${i < w.s ? 'check' : icon(b)}"/></svg><small>${esc(label(b))}</small></div>`;
@@ -1083,7 +1083,7 @@ export class Sheets {
   boons(offer) {
     if (!offer) return;
     this.modal(`<h2>Choose a boon</h2><p>It lasts as long as this heir does.</p>
-      <div class="boons">${offer.map((k) => `<button class="boon" data-m="boon" data-k="${k}"><b>${esc(BOONS[k].name)}</b><span>${esc(BOONS[k].desc)}</span>${BOONS[k].fac ? `<i>${FACTION_INFO[BOONS[k].fac].single} only</i>` : ''}</button>`).join('')}</div>
+      <div class="boons">${offer.map((k) => `<button class="boon" data-m="boon" data-k="${k}">${BOONS[k].icon ? icon(BOONS[k].icon) : ''}<b>${esc(BOONS[k].name)}</b><span>${esc(BOONS[k].desc)}</span>${BOONS[k].fac ? `<i>${FACTION_INFO[BOONS[k].fac].single} only</i>` : ''}</button>`).join('')}</div>
       <div class="row-btns" style="margin-top:10px"><button class="btn ghost" data-m="close">Later</button></div>`, 'boon');
   }
 
@@ -1124,8 +1124,8 @@ export class Sheets {
     if (tab === 'game') {
       body = `<div class="pause-acts">
           <button class="btn ghost" data-m="map">${icon('map')}Valley map</button>
-          <button class="btn ghost" data-m="install">${icon('full')}Full screen</button>
-          ${local ? `<button class="btn ghost" data-m="export">${icon('bag')}Download save</button><button class="btn ghost" data-m="import">${icon('ledger')}Load a save…</button>` : ''}
+          <button class="btn ghost" data-m="install">${icon('hud-full')}Full screen</button>
+          ${local ? `<button class="btn ghost" data-m="export">${icon('hud-bag')}Download save</button><button class="btn ghost" data-m="import">${icon('hud-ledger')}Load a save…</button>` : ''}
         </div>
         <p class="note">${local ? 'Offline valley: the world waits while this menu is open.' : 'Shard server: the valley keeps moving while this menu is open. Find somewhere safe.'}</p>`;
     } else if (tab === 'login') {

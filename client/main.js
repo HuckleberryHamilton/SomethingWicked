@@ -408,7 +408,7 @@ class App {
       case 'made': this.onMade(ev); break;
       case 'quest': {
         sfx('level'); this.tut.note('quest');
-        hud.splash({ title: ev.title, sub: 'Errand done', icon: 'quest', color: '#e8c35a', lines: [ev.prize ? `You earned ${esc(ev.prize)}` : `+${ev.xp} XP · +${ev.gold} gold${ev.item ? ' · gear' : ''}`] });
+        hud.splash({ title: ev.title, sub: 'Errand done', icon: 'hud-errands', color: '#e8c35a', lines: [ev.prize ? `You earned ${esc(ev.prize)}` : `+${ev.xp} XP · +${ev.gold} gold${ev.item ? ' · gear' : ''}`] });
         break;
       }
       case 'chest': {
@@ -512,11 +512,11 @@ class App {
       const up = this.upgradeHint(it);
       hud.splash({ title: `${q.name} ${d.name}`, sub: 'Crafted', icon: d.icon, color: q.color, lines: [`Item level ${it.il} · ${stat}`, up ? `<em class="up">${esc(up)}</em>` : 'Waiting in your stash'] });
     } else if (ev.kind === 'brew') {
-      hud.splash({ title: `${ev.n} ${ev.name}s`, sub: 'Brewed', icon: 'flask', color: '#8ff09a', lines: [`${ev.total} in your bag`] });
+      hud.splash({ title: `${ev.n} ${ev.name}s`, sub: 'Brewed', icon: 'tr-healing-draught', color: '#8ff09a', lines: [`${ev.total} in your bag`] });
     } else if (ev.kind === 'decor') {
       hud.splash({ title: ev.name, sub: 'Made for your home', icon: DECOR_ICON[ev.k] || 'house', color: '#e8c35a', lines: [`Comfort +${DECOR[ev.k]?.comfort ?? 0} once placed · House › Home`] });
     } else if (ev.kind === 'home') {
-      hud.splash({ title: `A ${ev.name}`, sub: 'Your home grows', icon: 'house', color: '#e8c35a', big: true, lines: [`${ev.slots} decor slots`] });
+      hud.splash({ title: `A ${ev.name}`, sub: 'Your home grows', icon: 'hud-house', color: '#e8c35a', big: true, lines: [`${ev.slots} decor slots`] });
     } else if (ev.kind === 'perk') {
       hud.splash({ title: `${ev.name} ${['', 'I', 'II', 'III', 'IV', 'V'][ev.rank] || ev.rank}`, sub: 'In the blood', icon: 'crown', color: '#e8c35a', lines: [esc(ev.desc)] });
     }
@@ -704,7 +704,7 @@ class App {
     const me = this.snap?.me;
     if (!me) return [];
     return [
-      { key: 'dodge', name: 'Dash', icon: 'dodge', cd: Math.max(0, me.dg) },
+      { key: 'dodge', name: 'Dash', icon: 'hud-dash', cd: Math.max(0, me.dg) },
       ...me.sp.map(([key, cd, , ap]) => ({ key, name: ABILITY_BY_KEY[key].name, icon: ABILITY_BY_KEY[key].icon, cd, ap, poor: me.ap < ap })),
     ];
   }
@@ -713,7 +713,7 @@ class App {
   spareChoices() {
     const cur = this.quickKey();
     const list = this.quickChoices().filter((c) => c.key !== cur);
-    if (this.snap?.me.rel > 0) list.push({ key: 'home', name: 'Home', icon: 'recall' });
+    if (this.snap?.me.rel > 0) list.push({ key: 'home', name: 'Home', icon: 'hud-home' });
     return list;
   }
 

@@ -10,8 +10,8 @@ import { store } from '../store.js';
 import { F } from '../../shared/protocol.js';
 
 const LOOK = {
-  witch: { name: 'Wrath', icon: 'fire', spark: [1, 0.42, 0.2], spark2: [0.75, 0.25, 1] },
-  hunter: { name: 'Zeal', icon: 'star', spark: [1, 0.35, 0.3], spark2: [1, 0.9, 0.7] },
+  witch: { name: 'Wrath', icon: 'ws-wrath', spark: [1, 0.42, 0.2], spark2: [0.75, 0.25, 1] },
+  hunter: { name: 'Zeal', icon: 'hs-zeal', spark: [1, 0.35, 0.3], spark2: [1, 0.9, 0.7] },
 };
 
 const CSS = `
@@ -45,7 +45,7 @@ export class FuryUI {
     }
     const b = document.createElement('button');
     b.id = 'btn-fury'; b.className = 'fury-seal witch'; b.hidden = true;
-    b.innerHTML = '<svg><use href="#i-fire"/></svg><b>Wrath</b>';
+    b.innerHTML = '<svg><use href="#i-ws-wrath"/></svg><b>Wrath</b>';
     b.addEventListener('click', (e) => { e.stopPropagation(); this.o.unleash(); });
     document.getElementById('controls')?.appendChild(b);
     this.btn = b;
