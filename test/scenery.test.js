@@ -222,6 +222,23 @@ test('the cutaway lives only in its own shader variant', () => {
   assert.match(SHADERS.FS, /in float vCut;/);
 });
 
+test('the see-through hole is a shape for your side: moons for witches, ankhs for hunters', () => {
+  const cut = SHADERS.FS_CUT;
+  assert.match(cut, /uniform float uCutShape;/);
+  assert.match(cut, /float sdMoon\(/);
+  assert.match(cut, /float sdAnkh\(/);
+  // the small shapes sit on a grid pinned to the world, so they slide past as you walk
+  assert.match(cut, /floor\(w \/ 5\.5\)/);
+  // the old speckled noise is gone, so the hole costs no more than it did
+  assert.doesNotMatch(cut, /float vn\(/);
+  // GLSL leaves smoothstep undefined when its edges run backwards
+  for (const m of cut.matchAll(/smoothstep\(uCutR \+ [\d.]+, uCutR - /g)) assert.fail(`reversed smoothstep: ${m[0]}`);
+  const src = gl.toString();
+  assert.match(src, /this\.cutShape = 0;/);
+  assert.match(src, /gl\.uniform1f\(u\.uCutShape, this\.cutShape\)/);
+  const sceneSrc = readFileSync(new URL('../client/render/scene.js', import.meta.url), 'utf8');
+  assert.match(sceneSrc, /R\.cutShape = this\.faction === 'hunter' \? 1 : 0;/);
+});
 
 test('the texture pass is cheap, faded by distance, and off for bodies', () => {
   assert.match(SHADERS.FS, /uniform float uDetail;/);

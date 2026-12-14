@@ -88,38 +88,88 @@ uniform vec3 uCutCol;
 out vec4 o;
 #ifdef CUT
 // Cutaway: marked scenery inside a cone from the camera to the player, and
-// nearer than the player, burns away in a drifting noise pattern with a soft
-// glowing edge. Discard keeps depth honest (no sorting), and only the draws
-// that touch the cone use this variant of the shader.
-float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float vn(vec3 x){
-  vec3 i = floor(x), f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+// nearer than the player, is cut away in a shape: a big crescent moon with
+// small moons around it for witches, a big ankh with small ankhs for hunters
+// (Ham, Dec 14). The shapes are signed distances in the plane through the
+// player that faces the camera (metres, x to the right of the screen, y up
+// it), so they read the same however tall the tree. The small ones sit on a
+// grid pinned to the world: as you walk they slide past, growing in as they
+// come inside the circle and popping out as they leave it. Discard keeps
+// depth honest (no sorting), and only the draws that touch the cone use this
+// variant of the shader.
+uniform float uCutShape;
+float sdBox(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+// a crescent: a disc of radius r at the origin with a disc of radius rb at
+// bite taken out of it
+float sdMoon(vec2 p, float r, vec2 bite, float rb){ return max(length(p) - r, rb - length(p - bite)); }
+// an ankh about 2 units tall, the crossing at the origin: stem below, arms
+// out to the sides, an open loop on top
+float sdAnkh(vec2 p){
+  float stem = sdBox(p - vec2(0.0, -0.5), vec2(0.24, 0.55));
+  float arms = sdBox(p, vec2(0.66, 0.18));
+  vec2 l = (p - vec2(0.0, 0.5)) * vec2(1.25, 1.0);
+  float loop = abs(length(l) - 0.33) - 0.12;
+  return min(min(stem, arms), loop);
 }
+// the big shape, round the circle's centre (r = the circle's radius)
+float bigShape(vec2 p, float r){
+  if (uCutShape > 0.5) {
+    // the crossing sits just above you, so you stand in the stem with the
+    // arms opening out either side of your head
+    float k = r * 0.78;
+    return sdAnkh((p - vec2(0.0, -0.4)) / k) * k;
+  }
+  // you stand in the fat of the moon, its horns curling up and right
+  return sdMoon(p - vec2(-0.6, -0.4), r * 0.86, vec2(r * 0.5, r * 0.46), r * 0.62);
+}
+float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+// one small shape per grid cell, scaled by g (0 = gone, 1 = full size)
+float smallShape(vec2 p, float g, float seed){
+  if (uCutShape > 0.5) { float k = 1.15 * g; return sdAnkh(p / max(k, 0.01)) * k; }
+  float a = (seed - 0.5) * 1.2;
+  p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+  float r = 1.6 * g;
+  return sdMoon(p, r, vec2(r * 0.55, r * 0.35), r * 0.8);
+}
+// Signed distance (m) to the edge of the hole: below 0 is cut away. Large
+// when this fragment is not in the cone at all.
 float cutaway(){
-  if (vCut < 0.5 || uFocus.w <= 0.0) return 0.0;
+  if (vCut < 0.5 || uFocus.w <= 0.0) return 99.0;
   vec3 toP = uFocus.xyz - uCam;
   float dP = length(toP);
   vec3 dir = toP / dP;
   vec3 toF = vW - uCam;
   float t = dot(toF, dir);
-  if (t <= 0.0 || t > dP - 0.5) return 0.0;
+  if (t <= 0.0 || t > dP - 0.5) return 99.0;
   // where this point lands at the player's depth, from the player: a circle
   // on screen, its centre lifted CUT_LIFT up the screen (toward the camera
   // along the sight line) so the player sits just below its middle
   vec3 up = normalize(vec3(0.0, 1.0, 0.0) - dir * dir.y);
-  vec3 q = toF * (dP / t) - toP;
-  float perp = length(q - up * ${CUT_LIFT.toFixed(2)});
-  // a burning rim about 3 m wide, so the bigger circle keeps a crisp edge
-  float a = 1.0 - smoothstep(uCutR - 3.0, uCutR, perp);
+  vec3 rt = cross(dir, up);
+  vec3 q = toF * (dP / t) - toP - up * ${CUT_LIFT.toFixed(2)};
+  vec2 p = vec2(dot(q, rt), dot(q, up));
+  float perp = length(p);
+  if (perp > uCutR + 1.0) return 99.0;
   // ease in just in front of the player (so a crown right over them still
   // goes), and leave the ground and anything below their knees alone
-  // (bridges, plots, stumps)
-  a *= 1.0 - smoothstep(dP - 1.2, dP - 0.2, t);
-  a *= smoothstep(uFocus.y - 0.75, uFocus.y - 0.4, vW.y);
-  return a * uFocus.w;
+  // (bridges, plots, stumps): the shapes shrink away rather than fade
+  float f = (1.0 - smoothstep(dP - 1.2, dP - 0.2, t)) * smoothstep(uFocus.y - 0.75, uFocus.y - 0.4, vW.y) * uFocus.w;
+  if (f <= 0.01) return 99.0;
+  float d = bigShape(p, uCutR);
+  // the small shapes: a grid of 5.5 m cells pinned to the world, about two
+  // in three of them holding a shape, grown by how far inside the circle
+  // their cell sits (none in the middle, where the big shape is)
+  vec2 w = p + vec2(dot(uFocus.xyz, rt), dot(uFocus.xyz, up));
+  vec2 id = floor(w / 5.5);
+  vec2 cc = (id + 0.5) * 5.5 - (w - p);
+  float seed = h2(id);
+  float dc = length(cc);
+  float g = (1.0 - smoothstep(uCutR - 2.5, uCutR + 1.0, dc)) * smoothstep(uCutR * 0.45, uCutR * 0.7, dc) * step(0.33, seed);
+  // none that would only bump the big shape's edge
+  g *= smoothstep(0.8, 2.6, bigShape(cc, uCutR));
+  g *= 0.92 + 0.08 * sin(uTime * 1.7 + seed * 6.28);
+  if (g > 0.05) d = min(d, smallShape(p - cc + (vec2(h2(id + 7.1), h2(id + 3.3)) - 0.5) * 1.6, g, seed));
+  return d + (1.0 - f) * uCutR * 0.6;
 }
 #endif
 // Surface detail: there are no textures, so the world's flat colours get a
@@ -184,14 +234,10 @@ vec3 tone(vec3 c){
 }
 void main(){
 #ifdef CUT
-  float cut = cutaway();
-  float edge = 0.0;
-  if (cut > 0.0) {
-    float nz = vn(vW * 2.1 + vec3(0.0, uTime * 0.35, 0.0)) * 0.65 + vn(vW * 5.3) * 0.35;
-    float th = cut * 1.1 - 0.05;
-    if (nz < th) discard;
-    edge = (1.0 - smoothstep(0.0, 0.06, nz - th)) * smoothstep(0.02, 0.2, cut);
-  }
+  // cut away inside the shape, with a thin glowing rim just outside it
+  float cutD = cutaway();
+  if (cutD < 0.0) discard;
+  float edge = 1.0 - smoothstep(0.0, 0.45, cutD);
 #endif
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
@@ -220,7 +266,7 @@ void main(){
   float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
   c = mix(c, uFog, f * f);
 #ifdef CUT
-  // the burning rim of the hole
+  // the glowing rim of the hole
   c = mix(c, uCutCol, edge * 0.7) + uCutCol * edge * 0.15;
 #endif
   o = vec4(c, uAlpha);
@@ -391,6 +437,8 @@ export class Renderer {
     // of ground around you (Ham asked for twice the old 5.5 m, Dec 13)
     this.cutR = 11;
     this.cutCol = new Float32Array([1, 0.7, 0.35]);
+    /** the cutaway's shape: 0 crescent moons (witches), 1 ankhs (hunters) */
+    this.cutShape = 0;
     this.pts = program(gl, PVS, PFS);
     this.sdw = program(gl, SVS, SFS);
     this.water = program(gl, WVS, WFS);
@@ -558,6 +606,7 @@ export class Renderer {
       gl.uniform4fv(u.uFocus, this.focus);
       gl.uniform1f(u.uCutR, this.cutR);
       gl.uniform3fv(u.uCutCol, this.cutCol);
+      gl.uniform1f(u.uCutShape, this.cutShape);
     }
   }
 
