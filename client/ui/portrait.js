@@ -3,7 +3,7 @@
 // (shared/data/looks.js) so it matches the heir walking about in the world.
 // Plain markup, so the HUD card, the founding screen and the quick panel can
 // all show it with no images to fetch.
-import { lookOf } from '../../shared/data/looks.js';
+import { lookOf, DYES, HAT_LOOK } from '../../shared/data/looks.js';
 
 let uid = 0;
 
@@ -24,11 +24,14 @@ const KIN = {
 /**
  * The portrait as an SVG string, 100 x 100, round.
  * @param {'witch'|'hunter'|string} faction @param {number} look
- * @param {{ frame?: boolean }} [o] frame: draw the brass ring as well
+ * @param {{ frame?: boolean, dye?: number, hat?: string }} [o] frame: draw the brass ring as well;
+ *   dye: the robe's dye (shared/data/looks.js DYES); hat: the worn hat's key
  */
 export function portraitSVG(faction, look, o = {}) {
   const f = faction === 'hunter' ? 'hunter' : 'witch';
-  const K = KIN[f];
+  const D = o.dye != null ? DYES[o.dye] : null;
+  const H = o.hat && Object.hasOwn(HAT_LOOK, o.hat) ? HAT_LOOK[o.hat] : null;
+  const K = { ...KIN[f], ...(D ? { robe: D.a, robe2: D.b } : {}), ...(H ? { hat: H.c } : {}) };
   const L = lookOf(f, look);
   const id = 'pt' + (++uid);
   const skin = L.skin, hair = L.hair;
@@ -117,19 +120,39 @@ export function portraitSVG(faction, look, o = {}) {
   }
   if (L.style === 'bun') s += `<path d="M35 45 C34 33 41 28 50 28 C59 28 66 33 65 45 C61 39 56 36.5 50 36.5 C44 36.5 39 39 35 45 Z" fill="url(#${id}hr)"/>`;
 
-  // hats
-  if (f === 'witch') {
-    s += `<ellipse cx="50" cy="34" rx="33" ry="7" fill="${dark(K.hat, 0.3)}"/><ellipse cx="50" cy="33" rx="31.5" ry="6" fill="url(#${id}ht)"/>`;
-    s += `<path d="M36 33 C38 22 42 12 50 6 C54 3 60 2 66 5 C60 6 57 10 58 16 C60 22 62 28 64 33 Z" fill="url(#${id}ht)"/>`;
-    s += `<path d="M37 29.5 C45 31.5 56 31.5 63.6 29.5 L64 33 C56 35 45 35 36 33 Z" fill="${L.band}"/>`;
+  // hats: the faction's own, or the worn hat's shape and colours
+  const band = H ? H.band : L.band;
+  const shape = H ? H.shape : f === 'witch' ? 'cone' : 'plain';
+  const brim = (rx, ry) => `<ellipse cx="50" cy="34" rx="${rx}" ry="${ry + 1}" fill="${dark(K.hat, 0.3)}"/><ellipse cx="50" cy="33" rx="${rx - 1.5}" ry="${ry}" fill="url(#${id}ht)"/>`;
+  const plume = (col) => `<path d="M60 26 C66 14 74 8 82 6 C78 12 72 20 64 29 Z" fill="${col}"/><path d="M61 27 C67 17 74 11 80 8" stroke="${dark(col, 0.3)}" stroke-width=".8" fill="none"/>`;
+  if (shape === 'cone') {
+    const tall = H?.h ? (H.h - 0.55) * 30 : 0;
+    s += brim(33, 6);
+    s += `<path d="M36 33 C38 22 42 ${12 - tall} 50 ${6 - tall} C54 ${3 - tall} 60 ${2 - tall} 66 ${5 - tall} C60 ${6 - tall} 57 10 58 16 C60 22 62 28 64 33 Z" fill="url(#${id}ht)"/>`;
+    s += `<path d="M37 29.5 C45 31.5 56 31.5 63.6 29.5 L64 33 C56 35 45 35 36 33 Z" fill="${band}"/>`;
     s += `<rect x="47.5" y="29.4" width="5" height="4.6" rx=".8" fill="none" stroke="url(#${id}br)" stroke-width="1.3"/>`;
     s += `<path d="M45 12 C42 18 40 24 39 30" stroke="${light(K.hat, 0.3)}" stroke-width="1.1" fill="none" opacity=".6"/>`;
+    if (H?.star) s += `<circle cx="66" cy="${5 - tall}" r="3.4" fill="#bfe6ff"/><circle cx="66" cy="${5 - tall}" r="6" fill="#bfe6ff" opacity=".25"/>`;
+  } else if (shape === 'hood') {
+    s += `<path d="M28 60 C26 36 36 22 50 22 C64 22 76 30 80 18 C80 30 74 36 72 44 C73 52 72 60 70 66 C66 50 62 40 50 40 C38 40 34 50 30 66 Z" fill="url(#${id}ht)"/>`;
+    s += `<path d="M31 64 C33 48 40 40 50 40 C60 40 67 48 69 64" stroke="${band}" stroke-width="2" fill="none"/>`;
+  } else if (shape === 'cap') {
+    s += `<path d="M34 35 C34 24 42 18 52 18 C62 18 70 16 84 10 C78 18 72 26 66 35 Z" fill="url(#${id}ht)"/>`;
+    s += `<path d="M33 35 C42 31 58 31 67 35 L66 38 C57 34.5 43 34.5 34 38 Z" fill="${band}"/>`;
+    s += plume(H?.f || '#c8382c');
+  } else if (shape === 'tricorn') {
+    s += `<path d="M14 30 C30 38 70 38 86 30 C80 36 70 40 50 40 C30 40 20 36 14 30 Z" fill="${dark(K.hat, 0.3)}"/>`;
+    s += `<path d="M38 33 L39 19 C43 16 57 16 61 19 L62 33 Z" fill="url(#${id}ht)"/>`;
+    s += `<path d="M12 28 C24 36 38 30 50 26 C62 30 76 36 88 28 C84 36 70 40 50 39 C30 40 16 36 12 28 Z" fill="url(#${id}ht)" stroke="${band}" stroke-width="1.2"/>`;
   } else {
-    s += `<ellipse cx="50" cy="34" rx="34" ry="7.5" fill="${dark(K.hat, 0.35)}"/><ellipse cx="50" cy="33" rx="32.5" ry="6.4" fill="url(#${id}ht)"/>`;
-    s += `<path d="M37 33 L38.5 17 C42 14 58 14 61.5 17 L63 33 Z" fill="url(#${id}ht)"/>`;
-    s += `<path d="M38.6 15.6 C43 13.4 57 13.4 61.4 15.6 C57 17.2 43 17.2 38.6 15.6 Z" fill="${light(K.hat, 0.1)}"/>`;
-    s += `<path d="M37.6 27 C45 29 55 29 62.4 27 L62.8 31.5 C55 33.4 45 33.4 37.2 31.5 Z" fill="${L.band}" opacity=".95"/>`;
-    s += `<rect x="47" y="27.2" width="6" height="5" rx=".8" fill="none" stroke="#5a5f66" stroke-width="1.2"/>`;
+    // brim (with or without a feather), plain and tall
+    const top = shape === 'tall' ? 6 : 17;
+    s += brim(shape === 'tall' ? 31 : 34, shape === 'tall' ? 6 : 6.4);
+    s += `<path d="M37 33 L38.5 ${top} C42 ${top - 3} 58 ${top - 3} 61.5 ${top} L63 33 Z" fill="url(#${id}ht)"/>`;
+    s += `<path d="M38.6 ${top - 1.4} C43 ${top - 3.6} 57 ${top - 3.6} 61.4 ${top - 1.4} C57 ${top + 0.2} 43 ${top + 0.2} 38.6 ${top - 1.4} Z" fill="${light(K.hat, 0.1)}"/>`;
+    s += `<path d="M37.6 27 C45 29 55 29 62.4 27 L62.8 31.5 C55 33.4 45 33.4 37.2 31.5 Z" fill="${band}" opacity=".95"/>`;
+    s += `<rect x="47" y="27.2" width="6" height="5" rx=".8" fill="none" stroke="${shape === 'tall' ? '#cfd4da' : '#5a5f66'}" stroke-width="1.2"/>`;
+    if (H?.f) s += plume(H.f);
   }
 
   // light: a warm key from the upper left, a rim of the faction's colour on the right

@@ -12,6 +12,7 @@ import { standingFor } from './sim/standings.js';
 import { dailyLine, dailyView, ribbonsOf } from './sim/daily.js';
 import { wellView } from './sim/well.js';
 import { calendarWire } from './sim/calendar.js';
+import { dyeOf } from './data/looks.js';
 import { seasonLeft } from './sim/objectives.js';
 import { rallyView } from './sim/raids.js';
 import { furyView } from './sim/fury.js';
@@ -95,7 +96,7 @@ export function buildSnapshot(sim, p, session, events) {
       if (e.dead && e !== p) continue;
       // the other side cannot see you under the veil unless they are on top of you
       if (e.faction !== p.faction && e.veilUntil > sim.time && Math.hypot(e.x - p.x, e.z - p.z) > 2) continue;
-      ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '', e.equip.hat ? e.equip.hat.k : '', e.equip.boots ? e.equip.boots.k : '']);
+      ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '', gearLook(e)]);
       if (!session.known.has(e.id)) {
         session.known.add(e.id);
         meta[e.id] = { n: e.name, h: e.house.name, f: e.faction, bot: e.bot, lk: e.house.look ?? 0 };
@@ -181,12 +182,23 @@ export function buildSnapshot(sim, p, session, events) {
   return snap;
 }
 
+/**
+ * What an heir's gear looks like to others: [hat, boots, robe dye, trinket,
+ * trinket item level]. Keys are '' for an empty slot.
+ * @returns {[string, string, number, string, number]}
+ */
+export function gearLook(p) {
+  const q = p.equip || {};
+  return [q.hat ? q.hat.k : '', q.boots ? q.boots.k : '', dyeOf(p.faction, p.dye, q.armor?.k), q.trinket ? q.trinket.k : '', q.trinket ? q.trinket.il : 0];
+}
+
 /** Private inventory, house and ledger state for the HUD and sheets. */
 export function invData(sim, p) {
   const h = p.house;
   return {
     name: p.name,
     equip: p.equip,
+    dye: p.dye ?? null,
     bag: p.bag,
     stash: h.stash,
     boons: p.boons,

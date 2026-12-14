@@ -30,7 +30,7 @@ import * as well from './well.js';
 import * as daily from './daily.js';
 import * as fury from './fury.js';
 import { own, EQUIP_SLOTS } from './guard.js';
-import { cleanLook } from '../data/looks.js';
+import { cleanLook, cleanDye } from '../data/looks.js';
 
 /** Uniform grid for radius queries. Rebuilt every tick (cheap at this scale). */
 class Grid {
@@ -286,6 +286,8 @@ export class Sim {
         boots: null,
       },
       bag: st?.bag ?? { gold: 0, res: {}, items: [], draughts: 3 },
+      // the robe's colour if the player picked one; null wears the armor's own
+      dye: cleanDye(st?.dye),
       target: null, manual: false, approach: null, moveTo: null, manualT: -9,
       aggressors: {}, dmgLog: {}, recentKills: [], recentPk: [],
       autoOn: st?.autoOn ?? true,
@@ -335,7 +337,7 @@ export class Sim {
       ledger: { ...p.ledger, born: p.ledger.born - this.time },
       // an heir saved below ground wakes at the delve's mouth
       x: p.inst && p.instFrom ? p.instFrom.x : p.x, z: p.inst && p.instFrom ? p.instFrom.z : p.z, wounded: p.wounded, autoOn: p.autoOn, gatherOn: p.gatherOn, season: this.season.n,
-      quests: p.quests, wg: WORLD_GEN, affinity: p.affinity || null,
+      quests: p.quests, wg: WORLD_GEN, affinity: p.affinity || null, dye: p.dye ?? null,
     };
   }
 
@@ -492,6 +494,7 @@ export class Sim {
       case 'affinity': res = this.chooseAffinity(p, String(cmd.key)); break;
       case 'equip': res = eco.equip(this, p, cmd.u); break;
       case 'unequip': res = eco.unequip(this, p, cmd.slot); break;
+      case 'dye': p.dye = cleanDye(cmd.i); p.invDirty = true; res = { ok: true }; break;
       case 'use': res = eco.useDraught(this, p); break;
       case 'salvage': res = eco.salvage(this, p, cmd.u); break;
       case 'craft': res = eco.craft(this, p, cmd.id); break;

@@ -11,6 +11,7 @@ import { F } from '../../shared/protocol.js';
 import { edges, hinterlandAt, outlinePoly } from '../../shared/shape.js';
 import { roadX } from '../../shared/world.js';
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
+import { dyeOf } from '../../shared/data/looks.js';
 import { scaleOf } from '../../shared/data/monsters.js';
 import { bodyOf, standY } from '../render/bodies.js';
 import { AFFINITIES } from '../../shared/data/progression.js';
@@ -76,7 +77,7 @@ const TOAST_ICON = { good: 'star', warn: 'skull', info: '' };
 /** Rough worth of a piece of gear, for "is this better?" hints. */
 export function gearScore(it) {
   const s = gearStats(it);
-  return s.pow * 3 + s.arm * 2.2 + s.hp * 0.25 + s.crit * 160 + s.leech * 260 + s.thorns * 70 + s.swift * 120;
+  return s.pow * 3 + s.arm * 2.2 + s.hp * 0.25 + s.crit * 160 + s.leech * 260 + s.thorns * 70 + s.swift * 120 + s.wit * 70 + s.nimble * 70;
 }
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -293,8 +294,10 @@ export class Hud {
       this.vals.set('sealSeen', me.aff || '');
     }
     // the portrait wears the House's look
-    const pk = this.faction + ':' + (inv?.house?.look ?? 0);
-    if (pk !== this.portraitKey) { this.portraitKey = pk; this.el('portrait').innerHTML = portraitSVG(this.faction, inv?.house?.look ?? 0); }
+    // and the heir's own robe dye and hat
+    const pdye = dyeOf(this.faction, inv?.dye, inv?.equip?.armor?.k), phat = inv?.equip?.hat?.k || '';
+    const pk = this.faction + ':' + (inv?.house?.look ?? 0) + ':' + pdye + ':' + phat;
+    if (pk !== this.portraitKey) { this.portraitKey = pk; this.el('portrait').innerHTML = portraitSVG(this.faction, inv?.house?.look ?? 0, { dye: pdye, hat: phat }); }
     // low health pulses the heir's own card and banner, not the whole screen
     this.flag('card', 'low', !me.dead && me.hp / me.mh < 0.3);
     if (!this.el('qp').hidden) this.quickPanel(me, inv);

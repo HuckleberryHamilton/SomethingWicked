@@ -8,7 +8,7 @@ import { edges, outside, hinterlandAt, HINTERLANDS, wardX } from '../../shared/s
 import { fbm, hash2, vnoise } from '../../shared/rng.js';
 import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
 import { sceneryScale, sceneryTint, propWidth, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT } from './scenery.js';
-import { lookOf, LOOK_COUNT } from '../../shared/data/looks.js';
+import { lookOf, LOOK_COUNT, DYES, FACTION_DYE, HAT_LOOK, BOOT_LOOK } from '../../shared/data/looks.js';
 
 /** How many looks each faction has: the scene builds a body for each. */
 export const LOOKS_PER_FACTION = LOOK_COUNT;
@@ -56,24 +56,118 @@ function hairFor(g, L, hy, r, f) {
   void f;
 }
 
-/** @param {number} [look] index into LOOKS.witch */
-export function witchBody(look = 0) {
-  const L = lookOf('witch', look);
+// The heir is drawn in parts so gear can show: the garb (robe or coat, in
+// its dye), the head (the House's look), the hat, the boots, and the arms
+// (sleeve in the dye, hand in the look's skin). Each part is its own mesh and
+// all share the body's transform, so the parts line up wherever it walks.
+
+/** The robe and its pendant, in a dye. @param {number} [dye] */
+export function witchGarb(dye = FACTION_DYE.witch) {
+  const D = DYES[dye] || DYES[FACTION_DYE.witch];
+  const a = hex(D.a), b = hex(D.b);
   const g = new Geo();
   g.seed = 11;
-  g.cyl(0, 0, 0, 0.44, 0.2, 1.0, 9, C.witchRobe, { top: false, bottom: true });
-  g.cyl(0, 0.0, 0, 0.46, 0.44, 0.08, 9, shade(C.witchRobe, 0.75), { top: false });
-  g.cyl(0, 0.92, 0, 0.24, 0.17, 0.32, 8, C.witchRobe2);
-  // a collar lined in the band colour, and a crescent pendant
-  g.cyl(0, 1.16, 0, 0.19, 0.15, 0.06, 8, hex(L.band), { top: false });
+  g.cyl(0, 0, 0, 0.44, 0.2, 1.0, 9, a, { top: false, bottom: true });
+  g.cyl(0, 0.0, 0, 0.46, 0.44, 0.08, 9, shade(a, 0.75), { top: false });
+  g.cyl(0, 0.92, 0, 0.24, 0.17, 0.32, 8, b);
   g.box(0, 1.06, 0.2, 0.05, 0.06, 0.02, hex('#e9e4f2'));
-  g.ball(0, 1.38, 0, 0.21, hex(L.skin), { detail: 1 });
-  hairFor(g, L, 1.38, 0.21, 'witch');
-  g.cyl(0, 1.48, 0, 0.46, 0.46, 0.05, 12, C.witchHat);
-  g.cyl(0, 1.53, 0, 0.21, 0.19, 0.08, 8, hex(L.band));
-  g.cyl(0, 1.6, 0, 0.19, 0, 0.55, 8, C.witchHat, { tipX: 0.12, tipZ: -0.14 });
-  g.box(0.07, 1.4, 0.19, 0.05, 0.05, 0.03, C.pupil);
-  g.box(-0.07, 1.4, 0.19, 0.05, 0.05, 0.03, C.pupil);
+  return g;
+}
+
+/** The coat, belt, strap and cape, in a dye. @param {number} [dye] */
+export function hunterGarb(dye = FACTION_DYE.hunter) {
+  const D = DYES[dye] || DYES[FACTION_DYE.hunter];
+  const g = new Geo();
+  g.seed = 21;
+  g.cyl(0, 0.35, 0, 0.38, 0.27, 0.8, 8, hex(D.a), { bottom: true });
+  g.cyl(0, 0.72, 0, 0.3, 0.3, 0.08, 8, C.leather);
+  g.box(0, 0.76, 0.29, 0.1, 0.08, 0.04, C.silver);
+  bandolier(g);
+  g.cyl(0, 0.95, 0, 0.42, 0.24, 0.3, 8, hex(D.b));
+  return g;
+}
+
+/** Head, hair, eyes (and the witch's collar in the band colour). @param {'witch'|'hunter'} f @param {number} [look] */
+export function head(f, look = 0) {
+  const L = lookOf(f, look);
+  const g = new Geo();
+  g.seed = f === 'witch' ? 12 : 22;
+  const r = f === 'witch' ? 0.21 : 0.2;
+  if (f === 'witch') g.cyl(0, 1.16, 0, 0.19, 0.15, 0.06, 8, hex(L.band), { top: false });
+  g.ball(0, 1.38, 0, r, hex(L.skin), { detail: 1 });
+  hairFor(g, L, 1.38, r, f);
+  const ez = f === 'witch' ? 0.19 : 0.18;
+  g.box(0.07, 1.4, ez, 0.05, 0.05, 0.03, C.pupil);
+  g.box(-0.07, 1.4, ez, 0.05, 0.05, 0.03, C.pupil);
+  return g;
+}
+
+/** A feather: a thin spike leaning from (x, y, z) by (lx, lz). */
+function feather(g, x, y, z, len, lx, lz, col) {
+  g.cyl(x, y, z, 0.045, 0, len, 4, col, { tipX: lx, tipZ: lz, vary: 0.03 });
+  g.cyl(x, y + len * 0.15, z, 0.03, 0, len * 0.7, 4, shade(col, 0.85), { tipX: lx * 0.7 - 0.03, tipZ: lz * 0.7, vary: 0.03 });
+}
+
+/**
+ * A hat. With no key, the faction's own hat in the look's band colour; with
+ * a hat's key, that hat's shape and colours (shared/data/looks.js HAT_LOOK).
+ * @param {'witch'|'hunter'} f @param {string} [key] @param {number} [look]
+ */
+export function hat(f, key = '', look = 0) {
+  const g = new Geo();
+  g.seed = 41 + (key ? key.length : 0);
+  const H = key ? HAT_LOOK[key] : null;
+  const band = hex(H ? H.band : lookOf(f, look).band);
+  const shape = H ? H.shape : f === 'witch' ? 'cone' : 'plain';
+  const c = H ? hex(H.c) : f === 'witch' ? C.witchHat : C.hunterHat;
+  switch (shape) {
+    case 'cone': {
+      const h = H?.h ?? 0.55;
+      g.cyl(0, 1.48, 0, 0.46, 0.46, 0.05, 12, c);
+      g.cyl(0, 1.53, 0, 0.21, 0.19, 0.08, 8, band);
+      g.cyl(0, 1.6, 0, 0.19, 0, h, 8, c, { tipX: 0.12 * h / 0.55, tipZ: -0.14 * h / 0.55 });
+      if (H?.star) g.ball(0.12 * h / 0.55, 1.6 + h, -0.14 * h / 0.55, 0.07, C.moon, { detail: 0 });
+      break;
+    }
+    case 'hood':
+      g.ball(0, 1.44, -0.08, 0.255, c, { detail: 1, sy: 1.08 });
+      g.cyl(0, 1.2, -0.04, 0.27, 0.22, 0.1, 9, band, { top: false });
+      g.cyl(0, 1.56, -0.22, 0.11, 0, 0.3, 6, shade(c, 0.9), { tipZ: -0.28 });
+      break;
+    case 'brim':
+      g.cyl(0, 1.5, 0, 0.48, 0.48, 0.04, 12, c);
+      g.cyl(0, 1.53, 0, 0.22, 0.2, 0.2, 8, c);
+      g.cyl(0, 1.54, 0, 0.225, 0.225, 0.05, 8, band, { top: false });
+      if (H?.f) {
+        const fc = hex(H.f);
+        feather(g, 0.18, 1.6, -0.08, 0.42, 0.14, -0.22, fc);
+        if (key === 'plumed_hat') { feather(g, 0.14, 1.62, -0.12, 0.36, 0.02, -0.3, fc); feather(g, 0.2, 1.58, -0.02, 0.32, 0.22, -0.12, fc); }
+      }
+      break;
+    case 'tricorn':
+      // a triangular brim, flared up at its three corners, one to the front
+      g.cyl(0, 1.48, 0, 0.32, 0.46, 0.12, 3, c, { rot: Math.PI / 2, top: false, bottom: true });
+      g.cyl(0, 1.5, 0, 0.21, 0.19, 0.2, 8, c);
+      for (const a of [Math.PI / 2, Math.PI / 2 + 2.094, Math.PI / 2 + 4.189]) g.ball(Math.cos(a) * 0.46, 1.6, Math.sin(a) * 0.46, 0.035, band, { detail: 0 });
+      if (key === 'plumed_hat' || H?.f) feather(g, 0.16, 1.62, -0.1, 0.38, 0.16, -0.22, hex(H?.f || '#f2efe6'));
+      break;
+    case 'cap':
+      // a feathercap: a peaked cap that sweeps back, a turned-up brim, a long feather
+      g.cyl(0, 1.48, 0.02, 0.25, 0.25, 0.06, 9, band);
+      g.cyl(0, 1.5, 0, 0.235, 0.04, 0.3, 9, c, { tipZ: -0.34 });
+      feather(g, 0.16, 1.56, -0.02, 0.5, 0.26, -0.32, hex(H?.f || '#c8382c'));
+      break;
+    case 'tall':
+      g.cyl(0, 1.5, 0, 0.44, 0.44, 0.04, 12, c);
+      g.cyl(0, 1.53, 0, 0.21, 0.19, 0.42, 8, c);
+      g.cyl(0, 1.56, 0, 0.215, 0.215, 0.07, 8, band, { top: false });
+      g.box(0, 1.595, 0.21, 0.09, 0.07, 0.02, C.silver);
+      break;
+    default:
+      g.cyl(0, 1.5, 0, 0.5, 0.5, 0.045, 12, c);
+      g.cyl(0, 1.54, 0, 0.23, 0.2, 0.26, 8, c);
+      g.cyl(0, 1.55, 0, 0.235, 0.235, 0.05, 8, band, { top: false });
+  }
   return g;
 }
 
@@ -99,41 +193,38 @@ function bandolier(g) {
   for (const t of [0.22, 0.78]) { const [x, y, z] = at(t, 0); g.box(x, y, z + 0.012, 0.03, 0.08, 0.02, shade(C.silver, 0.85)); }
 }
 
-/** @param {number} [look] index into LOOKS.hunter */
-export function hunterBody(look = 0) {
-  const L = lookOf('hunter', look);
-  const g = new Geo();
-  g.seed = 21;
-  g.cyl(0, 0.35, 0, 0.38, 0.27, 0.8, 8, C.hunterCoat, { bottom: true });
-  g.cyl(0, 0.72, 0, 0.3, 0.3, 0.08, 8, C.leather);
-  g.box(0, 0.76, 0.29, 0.1, 0.08, 0.04, C.silver);
-  bandolier(g);
-  g.cyl(0, 0.95, 0, 0.42, 0.24, 0.3, 8, C.hunterCape);
-  g.ball(0, 1.38, 0, 0.2, hex(L.skin), { detail: 1 });
-  hairFor(g, L, 1.38, 0.2, 'hunter');
-  g.cyl(0, 1.5, 0, 0.5, 0.5, 0.045, 12, C.hunterHat);
-  g.cyl(0, 1.54, 0, 0.23, 0.2, 0.26, 8, C.hunterHat);
-  g.cyl(0, 1.55, 0, 0.235, 0.235, 0.05, 8, hex(L.band), { top: false });
-  g.box(0.07, 1.4, 0.18, 0.05, 0.05, 0.03, C.pupil);
-  g.box(-0.07, 1.4, 0.18, 0.05, 0.05, 0.03, C.pupil);
-  return g;
-}
-
 /**
  * Limbs, drawn apart from the body so they can swing as the heir walks.
- * Each hangs from its pivot (shoulder or hip) at the origin.
- * @param {'witch'|'hunter'} f @param {'arm'|'leg'} part @param {number} [look]
+ * Each hangs from its pivot (shoulder or hip) at the origin. An arm is its
+ * sleeve (in the dye) and a hand (in the look's skin); a leg is its boot.
+ * @param {'witch'|'hunter'} f @param {'arm'|'sleeve'|'hand'|'leg'} part
+ * @param {number} [look] for the hand @param {number} [dye] for the sleeve @param {string} [boot] boots' key
  */
-export function limb(f, part, look = 0) {
+export function limb(f, part, look = 0, dye = FACTION_DYE[f], boot = '') {
   const g = new Geo();
   g.seed = f === 'witch' ? 13 : 23;
-  if (part === 'arm') {
-    const col = f === 'witch' ? C.witchRobe2 : C.hunterCoat;
+  const D = DYES[dye] || DYES[FACTION_DYE[f]];
+  if (part === 'arm' || part === 'sleeve') {
+    const col = hex(f === 'witch' ? D.b : D.a);
     g.box(0, -0.21, 0, f === 'witch' ? 0.12 : 0.13, 0.42, f === 'witch' ? 0.14 : 0.15, col);
-    g.ball(0, -0.44, 0.01, 0.065, hex(lookOf(f, look).skin), { detail: 0 });
-  } else if (f === 'hunter') {
-    g.box(0, -0.25, 0, 0.17, 0.5, 0.2, C.boots);
-    g.box(0, -0.46, 0.04, 0.18, 0.08, 0.27, shade(C.boots, 0.8));
+  }
+  if (part === 'arm' || part === 'hand') g.ball(0, -0.44, 0.01, 0.065, hex(lookOf(f, look).skin), { detail: 0 });
+  if (part !== 'leg') return g;
+  const B = boot ? BOOT_LOOK[boot] : null;
+  if (f === 'hunter') {
+    const c = B ? hex(B.c) : C.boots;
+    g.box(0, -0.25, 0, 0.17, 0.5, 0.2, c);
+    g.box(0, -0.46, 0.04, 0.18, 0.08, 0.27, shade(c, 0.8));
+    if (B) {
+      g.box(0, -0.04, 0, 0.19, 0.07, 0.22, hex(B.cuff));
+      if (B.plate) { g.box(0, -0.25, 0.105, 0.12, 0.3, 0.02, hex(B.plate)); g.box(0, -0.46, 0.18, 0.12, 0.05, 0.06, hex(B.plate)); }
+    }
+  } else if (B) {
+    // a witch's boot: taller than the shoe, so it shows under the robe's hem
+    const c = hex(B.c);
+    g.box(0, 0.04, 0.07, 0.14, 0.08, 0.25, c);
+    g.box(0, 0.13, 0.03, 0.13, 0.14, 0.15, c);
+    g.box(0, 0.21, 0.03, 0.145, 0.04, 0.16, hex(B.cuff));
   } else {
     // a witch's shoe peeking out under the robe
     g.box(0, 0.035, 0.06, 0.12, 0.07, 0.22, C.black);

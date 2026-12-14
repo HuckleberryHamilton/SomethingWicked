@@ -12,7 +12,11 @@ import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout, reveal, DTILE } from '../../shared/delves.js';
 import { F } from '../../shared/protocol.js';
 import { easeAngle, TURN_RATE } from './turn.js';
-import { decorLinks } from '../../shared/data/items.js';
+import { decorLinks, ITEMS } from '../../shared/data/items.js';
+import { DYES, FACTION_DYE, HAT_LOOK, BOOT_LOOK, glintColour } from '../../shared/data/looks.js';
+
+/** A trinket's flicker: once every `every` seconds, glints `gap` seconds apart. */
+const GLINT = { every: 10, gap: 0.38 };
 import { intake, presence } from './views.js';
 import { bodyOf, cullRadius, standY, monsterMeshes } from './bodies.js';
 import { sphereNearSight, scenerySizes, VARIETY_DEFAULT, VARIETY_MAX } from './scenery.js';
@@ -172,14 +176,23 @@ export class Scene {
   buildMeshes() {
     const R = this.r, m = this.meshes;
     const up = (g) => R.mesh(g.smooth(0, g.count, 0.8).data());
-    // one body per House look (skin, hair, beard); look 0 keeps the plain names
-    for (let lk = 0; lk < M.LOOKS_PER_FACTION; lk++) {
-      const sfx = lk ? '_' + lk : '';
-      m['witch' + sfx] = up(M.witchBody(lk));
-      m['hunter' + sfx] = up(M.hunterBody(lk));
-      for (const f of /** @type {const} */ (['witch', 'hunter'])) m[f + 'Arm' + sfx] = up(M.limb(f, 'arm', lk));
+    // heirs come in parts so their gear shows: a head and hands per House look
+    // (skin, hair, beard), the faction's own hat per look, garb and sleeves in
+    // every dye, each hat, and each pair of boots on either side's legs
+    for (const f of /** @type {const} */ (['witch', 'hunter'])) {
+      for (let lk = 0; lk < M.LOOKS_PER_FACTION; lk++) {
+        m[`head_${f}_${lk}`] = up(M.head(f, lk));
+        m[`hand_${f}_${lk}`] = up(M.limb(f, 'hand', lk));
+        m[`hat_${f}_${lk}`] = up(M.hat(f, '', lk));
+      }
+      for (let d = 0; d < DYES.length; d++) {
+        m[`garb_${f}_${d}`] = up(f === 'witch' ? M.witchGarb(d) : M.hunterGarb(d));
+        m[`sleeve_${f}_${d}`] = up(M.limb(f, 'sleeve', 0, d));
+      }
+      m[`leg_${f}`] = up(M.limb(f, 'leg'));
+      for (const k of Object.keys(BOOT_LOOK)) m[`leg_${f}_${k}`] = up(M.limb(f, 'leg', 0, FACTION_DYE[f], k));
     }
-    for (const f of /** @type {const} */ (['witch', 'hunter'])) m[f + 'Leg'] = up(M.limb(f, 'leg'));
+    for (const k of Object.keys(HAT_LOOK)) m['hat_' + k] = up(M.hat(ITEMS[k]?.fac === 'hunter' ? 'hunter' : 'witch', k));
     for (const k of ['wand', 'staff', 'sickle', 'crossbow', 'saber']) m['w_' + k] = up(M.weapon(k));
     // every mesh the monster table names, so a new monster can't go undrawn
     for (const k of monsterMeshes()) m[k] = up(M.monster(k));
@@ -464,6 +477,23 @@ export class Scene {
         life, t: life, col, size: (star ? 0.5 : 0.25) + Math.random() * 0.25, g: grav, star,
       });
     }
+  }
+
+  /** One beat of a trinket's flicker, if this is its moment. */
+  trinketGlint(v, y, tk, il) {
+    const d = ITEMS[tk];
+    if (!d || !this.near(v.x, v.z, 40)) return;
+    const t = this.time + (v.id * 2.399) % GLINT.every;
+    const beat = Math.floor(t / GLINT.every), at = t - beat * GLINT.every;
+    const k = Math.floor(at / GLINT.gap);
+    if (k >= (d.tier || 1)) return;
+    const mark = beat * 8 + k;
+    if (v.glintMark === mark) return;
+    v.glintMark = mark;
+    const lv = Math.max(0, Math.min(1, ((il || 1) - 1) / 24));
+    const col = glintColour(d).map((c) => Math.min(1, c * (0.7 + 0.3 * lv) + 0.25 * lv));
+    const fx = Math.sin(v.rot), fz = Math.cos(v.rot);
+    this.particles.push({ x: v.x + fx * 0.26, y: y + (v.extra === 'hunter' ? 1.0 : 1.04), z: v.z + fz * 0.26, vx: 0, vy: 0.15, vz: 0, life: 0.32, t: 0.32, col, size: 0.35 + 0.55 * lv, g: 0, star: true });
   }
 
   // ── camera ──
@@ -980,13 +1010,18 @@ export class Scene {
         const breathe = moving || dead ? 1 : 1 + Math.sin(T * 2.2 + v.id) * 0.012;
         trs(m, v.x, y + bob, v.z, v.rot, 1, breathe, 1, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0), roll);
         const fac = v.extra === 'hunter' ? 'hunter' : 'witch';
-        // the House's look: its own skin, hair and band on the body and hands
-        const lk = this.meta?.[v.id]?.lk ? '_' + this.meta[v.id].lk : '';
-        const look = this.meshes[fac + lk] || this.meshes[fac];
+        // the House's look (skin, hair, band) on the head and hands; the gear's
+        // own look on the rest: the robe's dye, the hat, the boots
+        const lk = Math.max(0, Math.min(M.LOOKS_PER_FACTION - 1, this.meta?.[v.id]?.lk | 0));
+        const [hk, bk, dye, tk, til] = Array.isArray(v.gl) ? v.gl : ['', '', FACTION_DYE[fac], '', 0];
+        const dy = Number.isInteger(dye) && dye >= 0 && dye < DYES.length ? dye : FACTION_DYE[fac];
         const tint = flash || (v.flags & F.VEILED ? [0.35, 0.4, 0.75, 0.6] : v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.OATH ? [1, 0.95, 0.75, 0.4] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
-        R.draw(look, m, tint);
+        R.draw(this.meshes[`garb_${fac}_${dy}`], m, tint);
+        R.draw(this.meshes[`head_${fac}_${lk}`], m, tint);
+        R.draw((hk && this.meshes['hat_' + hk]) || this.meshes[`hat_${fac}_${lk}`], m, tint);
         if (!dead) {
-          const lm = this.meshes[fac + 'Leg'], am = this.meshes[fac + 'Arm' + lk] || this.meshes[fac + 'Arm'];
+          const lm = (bk && this.meshes[`leg_${fac}_${bk}`]) || this.meshes[`leg_${fac}`];
+          const sm = this.meshes[`sleeve_${fac}_${dy}`], hm = this.meshes[`hand_${fac}_${lk}`];
           if (fac === 'hunter') {
             for (const sd of [-1, 1]) { attach(wm, m, sd * 0.13, 0.5, 0, 0, 1, -sd * stride * 0.55); R.draw(lm, wm, tint); }
           } else {
@@ -995,8 +1030,12 @@ export class Scene {
           const ax = fac === 'hunter' ? 0.3 : 0.27;
           // the weapon arm follows the swing or holds still to aim; the other swings free
           const reach = pose ? -pose[0] * 0.5 : ranged && wk ? -0.5 - sw * 0.4 : 0;
-          attach(wm, m, -ax, 1.13, 0.03, 0, 1, stride * 0.5, -0.16); R.draw(am, wm, tint);
-          attach(wm, m, ax, 1.13, 0.03, 0, 1, wk ? reach : -stride * 0.5, 0.16); R.draw(am, wm, tint);
+          attach(wm, m, -ax, 1.13, 0.03, 0, 1, stride * 0.5, -0.16); R.draw(sm, wm, tint); R.draw(hm, wm, tint);
+          attach(wm, m, ax, 1.13, 0.03, 0, 1, wk ? reach : -stride * 0.5, 0.16); R.draw(sm, wm, tint); R.draw(hm, wm, tint);
+          // a trinket shows as a flicker at the chest now and then (about every
+          // ten seconds, each heir on their own beat): its colour says what it
+          // does, its brightness its item level, its number of glints its tier
+          if (!shadowPass && tk && !(v.flags & F.VEILED)) this.trinketGlint(v, y + bob, tk, til);
         }
         if (!shadowPass && (v.flags & F.BROOM) && Math.random() < 0.7) this.burst(v.x - Math.sin(v.rot) * 0.5, y + 0.4, v.z - Math.cos(v.rot) * 0.5, 1, [0.75, 0.55, 1], 1, 0.5, 0.2, -1, true);
         if (!shadowPass && (v.flags & F.VEILED) && Math.random() < 0.25) this.burst(v.x, y + 1, v.z, 1, [0.75, 0.8, 1], 0.6, 0.7, 0.4, -1);
