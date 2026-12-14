@@ -255,7 +255,7 @@ export function poolAt(net, lvl, depth) {
   /** @type {[string, number][]} */
   const P = [];
   if (depth < 0.35) P.push(['thornling', 2]);
-  if (lvl >= 6) P.push(['lampmoth', 2]);
+  if (lvl >= 6) P.push(['lampmoth', 1]);
   if (lvl >= 8) P.push(['gloomweaver', 2]);
   if (lvl >= 9) P.push(['hushhob', 3]);
   if (lvl >= 10 && !wet) P.push(['knocker', 2]);
@@ -275,7 +275,7 @@ export const KEEPER_LVL = 24, KEEPER_RESPAWN = 600;
 /** The flanks' share of the contested middle's monsters (content plan C8b). */
 const FLANK_POOL = [['gorb_brute', 3], ['barrow_wight', 2], ['gorb', 3], ['gorb_shaman', 2], ['skeleton', 3]];
 
-const seedOf = (sim) => sim.opts.seed >>> 0;
+const seedOf = (sim) => sim.world.seed >>> 0;
 
 /**
  * Fill the Deeps: their monsters, their keepers, their fires, and the

@@ -6,7 +6,8 @@
 // minimap). When the heir walks near the window's edge, a new window is
 // built where they are. What the heir has seen of the network is kept for
 // the whole network, so the dark doesn't come back as the window moves.
-import { CTILE, inCaveSpace, caveOf, caveWarded } from '../../shared/caves.js';
+import { CTILE, inCaveSpace, caveOf, caveWarded, dressOf, FLOODED } from '../../shared/caves.js';
+import { F } from '../../shared/protocol.js';
 import { DELVE_KINDS } from '../../shared/delves.js';
 
 /** Window size in tiles, and how far the heir may stray from its middle before it moves. */
@@ -123,6 +124,8 @@ export function drawCave(scene, m, trs) {
       scene.particles.push({ x: px, y: 0.2, z: z + (Math.random() - 0.5) * 0.4, vx: 0, vy: 0.9 + Math.random() * 0.6, vz: 0, life: 1.6, t: 1.6, col: [0.6, 0.85, 1], size: 0.22, g: 0, star: Math.random() < 0.3 });
     }
   }
+  drawDressing(scene, m, trs, net);
+
 }
 
 /**
@@ -145,5 +148,90 @@ export function drawMouths(scene, m, trs) {
       if (Math.random() < 0.25) scene.burst(mo.x + (Math.random() - 0.5) * 2.5, y + 0.5, mo.z, 1, col, 0.6, 1.4, 0.4, -1, Math.random() < 0.4);
       scene.glints.push(mo.x, y + 4 + Math.sin(T * 2 + mo.z) * 0.15, mo.z, col[0], col[1], col[2], 0.8, -(1.1 + 0.3 * Math.sin(T * 4 + mo.x)));
     }
+  }
+}
+
+const WATER = [0.05, 0.09, 0.12, 0.85], DAMP_GREEN = [0.55, 1, 0.6], EMBER = [0.35, 0.18, 0.1, 1];
+
+/**
+ * The things in a network besides its rock: the black water, the cave
+ * fires (lit or cold), the green shimmer of firedamp, dust under a cracked
+ * roof, the Names Wall and the lost packs. Only what you have seen.
+ */
+function drawDressing(scene, m, trs, net) {
+  const R = scene.r, T = scene.time, dx = net.dx;
+  const D = dressOf(net, scene.world.seed);
+  const self = scene.selfId != null ? scene.views.get(scene.selfId) : null;
+  if (!self) return;
+  const sx = self.x - dx, sz = self.z;
+  // black water, tile by tile round you
+  if (FLOODED.has(net.id)) {
+    const i0 = Math.floor((sx - net.x0) / CTILE), j0 = Math.floor((sz - net.z0) / CTILE);
+    for (let j = j0 - 11; j <= j0 + 11; j++) for (let i = i0 - 11; i <= i0 + 11; i++) {
+      if (i < 0 || j < 0 || i >= net.N || j >= net.Nz || !D.water[j * net.N + i]) continue;
+      const x = net.x0 + (i + 0.5) * CTILE + dx, z = net.z0 + (j + 0.5) * CTILE;
+      if (scene.hiddenByFog(x, z)) continue;
+      trs(m, x, 0.04, z, 0, 1.45);
+      R.draw(scene.meshes.disc, m, WATER, 0.25 + 0.05 * Math.sin(T * 1.3 + i * 0.7 + j), 0);
+    }
+  }
+  // fires: cold stands until lit, then a flame
+  for (const f of scene.fiNear || []) {
+    const [, x, z, left] = f;
+    if (!inCaveSpace(x) || !scene.near(x, z, 40) || scene.hiddenByFog(x, z)) continue;
+    trs(m, x, 0.5, z, 0, 0.35);
+    R.draw(scene.meshes.orb, m, EMBER, left !== 0 ? 0.8 : 0.1, 0);
+    if (left === 0) continue;
+    trs(m, x, 1.0, z, T * 2, 0.4, 0.45 + Math.sin(T * 13 + x) * 0.06, 0.4);
+    R.draw(scene.meshes.flame, m, null, 1, 0.25);
+    if (Math.random() < 0.25) scene.burst(x, 1.4, z, 1, [1, 0.7, 0.35], 0.8, 0.8, 0.1, -1.5);
+  }
+  // firedamp: a faint green shimmer (and a hiss, in the sound)
+  for (const k of D.firedamp) {
+    const x = k.x + dx, z = k.z;
+    if (!scene.near(x, z, 30) || scene.hiddenByFog(x, z) || Math.random() > 0.3) continue;
+    const a = Math.random() * 6.283, r = Math.random() * k.r;
+    scene.particles.push({ x: x + Math.cos(a) * r, y: 0.4 + Math.random() * 1.2, z: z + Math.sin(a) * r, vx: 0, vy: 0.15, vz: 0, life: 1.4, t: 1.4, col: DAMP_GREEN, size: 0.3, g: 0, star: false });
+  }
+  // dust trickling from a cracked roof
+  for (const k of D.roofs) {
+    const x = k.x + dx, z = k.z;
+    if (!scene.near(x, z, 30) || scene.hiddenByFog(x, z) || Math.random() > 0.2) continue;
+    scene.particles.push({ x: x + (Math.random() - 0.5) * k.r, y: 2.1, z: z + (Math.random() - 0.5) * k.r, vx: 0, vy: -0.6, vz: 0, life: 1.6, t: 1.6, col: [0.6, 0.55, 0.5], size: 0.18, g: 0.4, star: false });
+  }
+  // the Names Wall: a pale slab with names glinting in it
+  {
+    const x = D.wall.x + dx, z = D.wall.z;
+    if (scene.near(x, z, 40) && !scene.hiddenByFog(x, z)) {
+      trs(m, x, 1.0, z, 0, 0.8, 1.6, 0.8);
+      R.draw(scene.meshes.shrineCrystal, m, [0.8, 0.8, 0.85, 0.8], 1, 0.2);
+      scene.glints.push(x, 1.8 + Math.sin(T * 1.3) * 0.1, z, 0.9, 0.9, 1, 0.6, -0.8);
+    }
+  }
+  // the lost packs of the last shift
+  for (const k of D.packs) {
+    const x = k.x + dx, z = k.z;
+    if (!scene.near(x, z, 30) || scene.hiddenByFog(x, z)) continue;
+    trs(m, x, 0, z, x, 0.7);
+    R.draw(scene.meshes.cache, m);
+  }
+}
+
+/**
+ * Lights below in the Deeps: your lantern if it is lit (night-eye gives a
+ * faint cold glow), other lit heirs, and lit fires.
+ * @param {any} scene @param {(x:number, z:number, y:number, r:number, col:number[], gain:number) => void} add
+ */
+export function caveLights(scene, add) {
+  const T = scene.time;
+  for (const v of scene.views.values()) {
+    if (v.kind !== 'p' || v.gone) continue;
+    const me = v.id === scene.selfId;
+    if (v.flags & F.LIT) add(v.x, v.z, 2.2, me ? 11 : 9, [1, 0.82, 0.5], (me ? 1 : 0.8) * (0.92 + 0.08 * Math.sin(T * 9 + v.id)));
+    else if (me) add(v.x, v.z, 2.0, Math.max(3, scene.caveDk || 3), [0.45, 0.5, 0.75], 0.45);
+  }
+  for (const f of scene.fiNear || []) {
+    const [, x, z, left] = f;
+    if (left !== 0 && inCaveSpace(x) && !scene.hiddenByFog(x, z)) add(x, z, 1.4, 9, [1, 0.66, 0.35], 1.2 * (0.85 + 0.15 * Math.sin(T * 11 + x)));
   }
 }

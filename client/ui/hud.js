@@ -1241,6 +1241,17 @@ export class Hud {
     }
     btn.hidden = !label;
     if (label && btn.textContent !== label) btn.textContent = label;
+    // rev10: the lantern, below in the Deeps only
+    const lamp = $('btn-lamp');
+    if (lamp) {
+      const self = this.scene.selfId != null ? this.scene.views.get(this.scene.selfId) : null;
+      const on = !!(self && self.flags & F.LIT);
+      lamp.hidden = !me.cv || me.dead;
+      lamp.classList.toggle('on', on);
+      lamp.dataset.on = on ? '1' : '0';
+      const t = on ? 'Lamp out' : 'Light lamp';
+      if (lamp.textContent !== t) lamp.textContent = t;
+    }
     btn.dataset.act = act;
     btn.classList.toggle('dim', act === 'none');
   }

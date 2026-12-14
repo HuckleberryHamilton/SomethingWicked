@@ -218,6 +218,19 @@ Up to four. Invite kin from the Party sheet or by tapping them. Party members sh
 
 Bot Houses use the exact same input and command paths as players. They have personas (cautious, steady, bold, raider) that set how deep they push relative to their level, whether they hunt enemy players, and how they behave on Raid Night. They gather, craft upgrades, decorate, party up, run lairs near their level, grow in their hinterland (cautious ones most), travel by waystone on long trips, die and raise heirs, which fills the memorial. On a server they backfill toward a target population and leave as humans arrive.
 
+## The Deeps (rev10)
+
+Four cave networks under the valley wall, one shared, lasting place each (not per party): Crow Deep and Gallow Deep under the hunters' side, Hagmoss Deep and Candle Deep under the witches'. Crow and Candle are flooded (the underground river); Gallow and Hagmoss are dry.
+- **Ways in:** each network has a home mouth in its owners' country and a contested mouth on a flank (the Cinder Shelf, the Smoulder). The seal (old wardstones at z ±150) lets owners through and holds the other side back, so a raider from the flank only ever reaches the deep half.
+- **Level and death:** a step harder than the ground above, harder with depth (the deep hall, the Sump, is 25). Never sheltered below: fallen, not slain, under your own haven and frontier (the bag drops); final under the contested middle and enemy ground.
+- **The dark:** hunters go down with the lantern lit (see 12 m, noticed from 16 m); witches go down dark (night-eye 6 m; hunters in the dark see 3 m; noticed only within 4 m). The lamp button switches it. Gear `dark` adds metres. Fury, a burst of fire, a picked glowcap (60 s) and lit braziers or old miners' lamps also give light.
+- **Monsters:** lamp-moths come to any light from 20 m and three on you put the lantern out for 5 s; hush-hobs are blind, come to noise from 14 m and keep out of the light unless struck from it; blindworms travel under the floor and come up under you; the keepers are the Knucker (flooded, dives every 14 s) and Old Hob (dry, hears from 20 m, screams at half health), 10 min respawn, halved on Raid Night.
+- **Hazards:** bad air in the dry networks (AP and health drain, the lantern dims at its edge, a canary goes quiet); firedamp (fire thrown into it blasts everyone within 5 m for 40% health, 2 min to refill); black water slows; cracked roofs come down on a fight beneath them.
+- **The Sump:** the Names Wall lists this season's fallen of its side who died below (read from the memorial). Falling in the Sump with fury burning earns "Went down into the dark in a blaze of ...".
+- **Finds:** glowcaps and jet (new resources), ore, stone, cave-weed; two lost packs of a mining crew per network (searched once per heir: gold and a line). Finding both in one network wakes the Foreman's Bones in its Sump for that House (Vane's Pit Lamp is its trophy).
+- **The flanks** above are filled from the contested table (about 8 spawns a flank), with moonshard and stone, and glowcaps leak out of every mouth.
+- `npm run caves` prints each network's make-up and times a party against each keeper.
+
 ## Decisions made on the open questions
 
 | Question | Call | Why |

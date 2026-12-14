@@ -71,6 +71,8 @@ export function sfx(name) {
     case 'chat': tone(740, 0.06, 'sine', 0.025, 120); break;
     case 'portal': tone(330, 0.5, 'sine', 0.05, 330); tone(495, 0.6, 'sine', 0.04, 495, 0.1); break;
     case 'summon': tone(220, 0.25, 'triangle', 0.05, 220); noise(0.2, 0.03, 600); break;
+    // rev10: firedamp going up in the Deeps
+    case 'blast': noise(0.6, 0.14, 120); tone(70, 0.7, 'sawtooth', 0.08, -30); break;
   }
 }
 

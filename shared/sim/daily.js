@@ -19,6 +19,7 @@ import { RNG } from '../rng.js';
 import { MONSTERS } from '../data/monsters.js';
 import { RESOURCES } from '../data/items.js';
 import { DELVE_KINDS } from '../delves.js';
+import { inCaveSpace } from '../caves.js';
 import { dayOf, msToRefill } from './well.js';
 
 /** How many heirs a board keeps; the lowest drop off past this. */
@@ -71,7 +72,8 @@ export function cullTargets(world) {
 
 /** The resources a harvest can name: those the valley's nodes hold. */
 export function harvestTargets(world) {
-  const ks = new Set((world?.nodes || []).map((x) => x.k));
+  // rev10: the Deeps' glowcaps and jet are too few for a harvest day: the valley's own nodes only
+  const ks = new Set((world?.nodes || []).slice(0, world?.nodesCore ?? Infinity).map((x) => x.k));
   const out = [...ks].filter((k) => RESOURCES[k]).sort();
   return out.length ? out : ['timber', 'herb'];
 }
@@ -150,7 +152,8 @@ export function onKill(sim, p, m) {
       case 'cull': return m.type === e.a ? 1 : 0;
       case 'family': return d.family === e.a ? 1 : 0;
       case 'biggame': return Math.max(1, m.level | 0) * (m.keeper || m.elite || m.boss ? 2 : 1);
-      case 'below': case 'crawl': return m.inst != null ? 1 : 0;
+      // rev10: the Deeps count as below ground too
+      case 'below': case 'crawl': return m.inst != null || inCaveSpace(m.x) ? 1 : 0;
       case 'lairs': return m.lairId != null ? 1 : 0;
       default: return 0;
     }

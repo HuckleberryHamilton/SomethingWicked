@@ -10,7 +10,8 @@ import { modelOf, scaleOf } from '../../shared/data/monsters.js';
 import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout, reveal, DTILE } from '../../shared/delves.js';
-import { caveView, drawCave, drawMouths } from './caves.js';
+import { caveView, drawCave, drawMouths, caveLights } from './caves.js';
+import { inCaveSpace } from '../../shared/caves.js';
 import { F } from '../../shared/protocol.js';
 import { easeAngle, TURN_RATE } from './turn.js';
 import { decorLinks, ITEMS } from '../../shared/data/items.js';
@@ -54,7 +55,7 @@ const SUN = (() => { const v = [-0.45, 0.82, 0.35]; const l = Math.hypot(...v); 
 const FAC_COL = { witch: hex('#a77dff'), hunter: hex('#ff9a4a'), none: hex('#d8d8e0') };
 const PROJ_COL = { doom: hex('#ff6a2a'), hex: hex('#c08cff'), bolt: hex('#e8edf2'), silver: hex('#dfe9ff'), spit: hex('#9cd35a'), drain: hex('#8ff4ff'), bastion: hex('#ffd27a'), leech: hex('#7dffb0'), stake: hex('#fff4d0'), barb: hex('#ff5a66') };
 /** Gatherable nodes glint in their resource's colour so they read apart from scenery. */
-export const NODE_GLINT = { timber: [1, 0.78, 0.42], stone: [0.82, 0.9, 1], herb: [0.55, 1, 0.5], ore: [1, 0.58, 0.32], moonshard: [0.62, 0.86, 1] };
+export const NODE_GLINT = { timber: [1, 0.78, 0.42], stone: [0.82, 0.9, 1], herb: [0.55, 1, 0.5], ore: [1, 0.58, 0.32], moonshard: [0.62, 0.86, 1], glowcap: [0.6, 1, 0.85], jet: [0.7, 0.6, 0.9] };
 /** Ambient motes by band: pollen at home, embers in the contested middle. */
 const MOTE = [[1, 0.95, 0.7], [0.9, 1, 0.7], [1, 0.55, 0.3], [0.9, 1, 0.7], [1, 0.95, 0.7]];
 
@@ -198,7 +199,7 @@ export class Scene {
     // every mesh the monster table names, so a new monster can't go undrawn
     for (const k of monsterMeshes()) m[k] = up(M.monster(k));
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
-    for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard']) m['n_' + k] = up(M.node(k));
+    for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard', 'glowcap', 'jet']) m['n_' + k] = up(M.node(k));
     for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame']) m[k] = up(M.simple(k));
   }
 
@@ -322,6 +323,9 @@ export class Scene {
     if (snap.dvs) this.delves = snap.dvs.map((d) => ({ id: d[0], x: d[1], z: d[2], kind: DELVE_KIND_LIST[d[3]], lvl: d[4], closes: d[5], name: d[6] }));
     // below in the Deeps (rev10), the scene builds the cave round you like a delve
     this.setDelve(snap.me.dl || caveView(this, snap.me, this.faction));
+    // rev10: how far you see below by your light, and the fires near you
+    this.caveDk = snap.me.dk || 0;
+    this.fiNear = snap.me.fi || [];
     this.simTime = snap.time;
     this.objState = snap.obj;
     if (snap.obj) this.raid = snap.obj.se.raid;
@@ -453,6 +457,7 @@ export class Scene {
       case 'charm': this.burst(ev.x, y + 1.6, ev.z, 24, [0.5, 1, 0.75], 3, 1.0, 0.5, -2, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 1.6, t0: T, life: 0.8, col: hex('#7fffc0') }); break;
       case 'charmend': this.burst(ev.x, y + 1.4, ev.z, 14, [0.9, 0.5, 0.6], 3, 0.6, 0.4); break;
       case 'beguile': this.burst(ev.x, y + 1.9, ev.z, 10, [1, 0.7, 1], 2, 0.9, 0.3, -1, true); break;
+      case 'firedamp': this.burst(ev.x, y + 1, ev.z, 50, [0.6, 1, 0.5], 9, 0.9, ev.r); this.shake = 0.6; break;
       case 'fade': this.burst(ev.x, y + 0.8, ev.z, 18, [0.6, 0.85, 1], 2.5, 0.8, 0.5, -2); break;
       case 'pack': case 'bear': { const c = hex(ev.col || '#8fe07a'); this.burst(ev.x, y + 0.5, ev.z, 30, c, 4, 1.0, 1.2, -2, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.6, t0: T, life: 0.7, col: c }); break; }
       case 'affinity': { const c = hex(ev.col || '#e8c35a'); this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 1.2, t0: T, life: 1.6, col: c }); this.burst(ev.x, y + 0.5, ev.z, 50, c, 5, 1.4, 1, -4, true); break; }
@@ -771,9 +776,12 @@ export class Scene {
     R.setDetail(0);
     // resource nodes, each with a glint so it reads apart from scenery
     this.glints.length = 0;
-    for (const n of this.delve ? [] : this.nearNodes()) {
+    // (below in a delve there are none; in the Deeps, those you've seen by your light)
+    const caveBelow = !!this.delve?.info?.cave;
+    for (const n of this.delve && !caveBelow ? [] : this.nearNodes()) {
       if (this.nodesDown.has(n.id)) continue;
-      const ny = H(n.x, n.z);
+      if (caveBelow ? !inCaveSpace(n.x) || this.hiddenByFog(n.x, n.z) : inCaveSpace(n.x)) continue;
+      const ny = caveBelow ? 0 : H(n.x, n.z);
       if (!this.inView(n.x, ny + 0.5, n.z, 1.5)) continue;
       trs(m, n.x, ny, n.z, n.id, 1);
       R.draw(this.meshes['n_' + n.k], m);
@@ -851,7 +859,8 @@ export class Scene {
       const D = this.delve;
       for (const t of D.torches) if (!this.hiddenByFog(t.x, t.z)) add(t.x, t.z, 1.6, 9, D.light, 1.25 * (0.85 + 0.15 * Math.sin(T * 11 + t.x)));
       const self = this.selfId != null ? this.views.get(this.selfId) : null;
-      if (self) add(self.x, self.z, 2.2, 10, [1, 0.85, 0.6], 0.9);
+      if (D.info.cave) caveLights(this, add);
+      else if (self) add(self.x, self.z, 2.2, 10, [1, 0.85, 0.6], 0.9);
       for (const p of D.portals) if (!p.hall || D.info.cleared) add(p.x, p.z, 1.2, 8, [0.6, 0.75, 1], 1.1);
       cands.sort((a, b) => a.d - b.d);
       this.pl.fill(0); this.pc.fill(0);
@@ -894,7 +903,9 @@ export class Scene {
     const ox = D.info.ox, oz = D.info.oz;
     for (const v of this.views.values()) {
       if (v.kind !== 'p' || (v.id !== this.selfId && !(v.flags & F.PARTY))) continue;
-      if (reveal(D.layout, D.seen, v.x - ox, v.z - oz)) D.shroudDirty = true;
+      // in the Deeps your light decides how far you see; your party by their lanterns
+      const r = !D.info.cave ? undefined : v.id === this.selfId ? Math.max(2, this.caveDk || 3) : v.flags & F.LIT ? 11 : 4;
+      if (reveal(D.layout, D.seen, v.x - ox, v.z - oz, r)) D.shroudDirty = true;
     }
     if (!D.shroudDirty || this.time - D.shroudAt < 0.25) return;
     D.shroudDirty = false;

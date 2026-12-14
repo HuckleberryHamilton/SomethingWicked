@@ -758,6 +758,9 @@ export function prop(g, k, x, y, z, s, r, zi, m = 1) {
   g.at();
 }
 
+/** rev10 caves: a glowcap's pale cap, and jet. */
+const GLOWCAP = hex('#bff5dc'), JET = hex('#1b1820');
+
 export function node(k) {
   const g = new Geo();
   g.seed = k.length * 13;
@@ -789,6 +792,19 @@ export function node(k) {
       g.cyl(0, 0, 0, 0.2, 0, 1.0, 5, C.moon, { tipX: 0.1 });
       g.cyl(0.25, 0, 0.1, 0.14, 0, 0.7, 5, shade(C.moon, 0.9), { tipX: 0.12 });
       g.cyl(-0.22, 0, 0.05, 0.12, 0, 0.6, 5, shade(C.moon, 1.1), { tipX: -0.12 });
+      break;
+    // rev10 caves: pale mushrooms that glow, and a seam of black jet
+    case 'glowcap':
+      for (const [cx, cz, h, r] of [[0, 0, 0.42, 0.26], [0.28, 0.12, 0.3, 0.18], [-0.22, 0.18, 0.24, 0.15], [0.05, -0.26, 0.2, 0.13]]) {
+        g.cyl(cx, 0, cz, 0.05, 0.04, h, 5, C.bone);
+        g.ball(cx, h, cz, r, GLOWCAP, { detail: 0, sy: 0.45 });
+      }
+      break;
+    case 'jet':
+      g.ball(0, 0.3, 0, 0.55, C.stone, { detail: 0, jitter: 0.4, sy: 0.7 });
+      g.box(0.15, 0.5, 0.3, 0.22, 0.14, 0.18, JET, 0.4);
+      g.box(-0.2, 0.42, 0.28, 0.18, 0.12, 0.16, JET, 1.1);
+      g.box(0.05, 0.66, -0.05, 0.16, 0.12, 0.14, JET, 0.7);
       break;
   }
   return g;
@@ -851,6 +867,10 @@ export function decor(g, k, x, y, z, ry, links = 0) {
     case 'weapon_stand': g.box(0, 0.05, 0, 0.7, 0.1, 0.3, C.wood); for (const wx of [-0.2, 0, 0.2]) g.box(wx, 0.55, 0, 0.04, 1.0, 0.04, C.silver); break;
     case 'map_table': g.box(0, 0.45, 0, 0.9, 0.06, 0.7, C.plank); g.box(0, 0.49, 0, 0.75, 0.01, 0.55, C.wall); for (const [tx, tz] of [[-0.38, -0.28], [0.38, -0.28], [-0.38, 0.28], [0.38, 0.28]]) g.box(tx, 0.22, tz, 0.06, 0.44, 0.06, C.wood); break;
     case 'banner': g.box(0, 0.9, 0, 0.06, 1.8, 0.06, C.wood); g.box(0.22, 1.35, 0, 0.42, 0.7, 0.03, C.hunterCape); break;
+    // rev10 caves
+    case 'jet_candlestand': g.cyl(0, 0, 0, 0.2, 0.08, 0.9, 6, JET); g.cyl(0, 0.9, 0, 0.18, 0.18, 0.04, 6, JET); for (const cx of [-0.1, 0.1]) { g.cyl(cx, 0.94, 0, 0.04, 0.04, 0.2, 5, C.bone); g.ball(cx, 1.16, 0, 0.04, C.fire, { detail: 0 }); } break;
+    case 'pit_lamp': g.box(0, 0.6, 0, 0.06, 1.2, 0.06, C.wood); g.box(0.12, 1.15, 0, 0.2, 0.04, 0.04, C.rust); g.box(0.22, 1.0, 0, 0.16, 0.22, 0.16, C.rust); g.ball(0.22, 1.0, 0, 0.07, C.fire, { detail: 0 }); break;
+    case 'glowcap_jar': g.cyl(0, 0, 0, 0.18, 0.18, 0.42, 7, C.crystal); g.cyl(0, 0.42, 0, 0.12, 0.12, 0.06, 7, C.wood); g.ball(0, 0.2, 0, 0.12, GLOWCAP, { detail: 0 }); break;
     case 'mother_eye': g.cyl(0, 0, 0, 0.35, 0.25, 0.4, 6, C.stone); g.ball(0, 0.75, 0, 0.36, C.eye, { detail: 1 }); g.ball(0, 0.75, 0.25, 0.16, C.pupil, { detail: 0 }); break;
   }
   g.at();

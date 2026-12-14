@@ -446,6 +446,8 @@ class App {
         if (ev.k === 'dodge' && ev.id === this.you) sfx('dodge');
         if (ev.k === 'death' && Math.hypot(ev.x - me.x, ev.z - me.z) < 20) sfx('death');
         if (ev.k === 'gathered' && Math.hypot(ev.x - me.x, ev.z - me.z) < 3) sfx('loot');
+        // rev10: firedamp going up below
+        if (ev.k === 'firedamp' && Math.hypot(ev.x - me.x, ev.z - me.z) < 30) sfx('blast');
         if ((ev.k === 'pack' || ev.k === 'bear') && ev.id === this.you) sfx('summon');
         if (ev.k === 'portal') sfx('portal');
         sc.onEvent(ev);
@@ -618,6 +620,8 @@ class App {
     tap('btn-boon', () => this.sheets.boons(this.snap?.me.bo));
     tap('btn-aff', () => this.sheets.affinity());
     tap('btn-ctx', () => this.ctxAction());
+    // rev10: the lantern below
+    tap('btn-lamp', () => this.cmd({ c: 'area', k: 'lamp', on: $('btn-lamp').dataset.on !== '1' }));
     tap('btn-menu', () => this.sheets.settings());
     tap('btn-full', () => this.fullscreen());
     tap('minimap', () => this.sheets.map());
@@ -763,6 +767,9 @@ class App {
     else if (act === 'dexit') this.cmd({ c: 'delve_exit' });
     else if (act.startsWith('cave:')) this.cmd({ c: 'area', k: 'cave', id: act.slice(5) });
     else if (act === 'cexit') this.cmd({ c: 'area', k: 'cave_exit' });
+    else if (act.startsWith('cfire:')) this.cmd({ c: 'fire', id: +act.slice(6) });
+    else if (act === 'cnames') this.cmd({ c: 'area', k: 'names' });
+    else if (act === 'cpack') this.cmd({ c: 'area', k: 'pack' });
     else if (act === 'travel') this.sheets.map();
   }
 
