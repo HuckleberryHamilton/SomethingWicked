@@ -10,6 +10,9 @@
 // the cave floor and the enemy on their side of the seal, and finding a way
 // through the tunnels.
 import { CTILE, inCaveSpace, caveOf, caveFloor, caveWarded } from '../caves.js';
+import { levelAt } from '../zones.js';
+import { RNG } from '../rng.js';
+import { spawnOne } from './monsters.js';
 
 /** How near a mouth you must stand to go in, and to climb out from inside. */
 export const ENTER_R = 6;
@@ -126,7 +129,16 @@ export function clamp(sim, e, ox, oz) {
   if (ok(e.x, e.z)) return;
   if (ok(e.x, oz)) e.z = oz;
   else if (ok(ox, e.z)) e.x = ox;
-  else { e.x = ox; e.z = oz; }
+  else if (ok(ox, oz)) { e.x = ox; e.z = oz; }
+  else {
+    // stuck in the rock already (set down a little off the floor): step to the nearest open tile
+    const X0 = net.x0 + net.dx, i0 = Math.floor((ox - X0) / CTILE), j0 = Math.floor((oz - net.z0) / CTILE);
+    for (let R = 1; R < 5; R++) for (let j = j0 - R; j <= j0 + R; j++) for (let i = i0 - R; i <= i0 + R; i++) {
+      const x = X0 + (i + 0.5) * CTILE, z = net.z0 + (j + 0.5) * CTILE;
+      if (ok(x, z)) { e.x = x; e.z = z; return; }
+    }
+    e.x = ox; e.z = oz;
+  }
 }
 
 /** Is the straight line between two sim points walkable for this side? */
@@ -213,6 +225,67 @@ export function steer(sim, e, tx, tz) {
   return p;
 }
 
+// ── who lives down there ─────────────────────────────────────────────
+
+/**
+ * The level of the Deeps at a spot: always a step harder than the ground
+ * above, and harder the deeper you go (content plan C2). depth runs 0 at
+ * the home mouth to 1 at the deep hall.
+ */
+export function levelBelow(z, depth) {
+  return Math.max(1, Math.min(25, Math.round(levelAt(z)) + 1 + Math.round(2 * depth)));
+}
+
+/** The networks with the underground river in them (the long ones). */
+export const FLOODED = new Set(['crowdeep', 'candledeep']);
+
+/**
+ * What lives at a spot, by level and by whether the network is wet. The
+ * Deeps' own monsters join these once they land (content plan C4).
+ * @returns {[string, number][]} [type, weight]
+ */
+export function poolAt(net, lvl, depth) {
+  const wet = FLOODED.has(net.id);
+  /** @type {[string, number][]} */
+  const P = [];
+  if (depth < 0.35) P.push(['thornling', 2]);
+  if (lvl >= 8) P.push(['gloomweaver', 3]);
+  if (lvl >= 10 && !wet) P.push(['knocker', 3]);
+  if (wet) P.push(['greenteeth', 2]);
+  if (lvl >= 14) P.push(['skeleton', 2]);
+  if (lvl >= 18) P.push(['ghoul', 2]);
+  if (!P.length || lvl < 6) P.push(['ashwolf', 2]);
+  return P;
+}
+
+/**
+ * Fill the Deeps with their monsters, on their own random stream so the
+ * old valley's spawns, and the sim's own dice, are untouched.
+ */
+export function initCaves(sim) {
+  const nets = sim.world.caves || [];
+  const rng = new RNG(((sim.opts.seed >>> 0) ^ 0xdee9) >>> 0);
+  sim.caveSpawns = [];
+  const keep = sim.rng;
+  sim.rng = rng; // spawnOne throws its own dice for where round the spot a monster stands
+  try {
+    for (const net of nets) {
+      for (const s of net.spots) {
+        const lvl = levelBelow(s.z, s.depth);
+        const pool = poolAt(net, lvl, s.depth).flatMap(([t, w]) => Array(w).fill(t));
+        const n = lvl < 8 ? 1 : rng.int(1, 2);
+        const sp = { type: rng.pick(pool), x: s.x + net.dx, z: s.z, lvl, n, cave: net.id };
+        sim.caveSpawns.push(sp);
+        for (let i = 0; i < n; i++) {
+          const m = spawnOne(sim, sp, lvl, { spread: rng.range(0, 1.5) });
+          if (!fits(net, m.x, m.z, 0.45, null, null)) { m.x = sp.x; m.z = sp.z; }
+        }
+      }
+    }
+  } finally {
+    sim.rng = keep;
+  }
+}
 // ── hooks the sim calls through shared/sim/specials.js ───────────────
 
 /** Monster behaviours by key (`special` in shared/data/monsters_caves.js). @type {Record<string, any>} */

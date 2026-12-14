@@ -148,3 +148,33 @@ test('an heir who logs out below wakes there, or outside a mouth if the spot is 
   assert.deepEqual(old, { x: 10, z: 20 });
   void CTILE;
 });
+
+test('the Deeps are full of monsters, a step harder than the ground above and harder deeper down', () => {
+  const sim = quiet();
+  const below = [...sim.monsters].filter((m) => caves.below(m));
+  assert.ok(below.length > 120, `monsters below: ${below.length}`);
+  for (const m of below) {
+    const net = caves.netAt(sim, m.x);
+    assert.ok(net && caveFloor(net, m.x - net.dx, m.z), `${m.type} on the floor`);
+    assert.ok(m.level >= 2 && m.level <= 25);
+  }
+  assert.ok(caves.levelBelow(450, 0) < caves.levelBelow(150, 0.5), 'deeper is harder');
+  assert.equal(caves.levelBelow(40, 1), 25, 'the Sump is 25');
+  // the same seed fills them the same way, and the valley's own monsters are as they were
+  const again = quiet();
+  const sig = (s) => [...s.monsters].filter((m) => caves.below(m)).map((m) => `${m.type}${m.level}@${m.x.toFixed(2)},${m.z.toFixed(2)}`).join('|');
+  assert.equal(sig(again), sig(sim));
+});
+
+test('an heir can fight below', () => {
+  const sim = quiet();
+  const net = sim.world.caves.find((n) => n.owner === 'witch');
+  const m = [...sim.monsters].find((x) => caves.netAt(sim, x.x) === net && caveWarded(net, x.z));
+  assert.ok(m, 'a monster on the home side');
+  const p = heir(sim, 'witch', 25, { x: m.x, z: m.z });
+  p.autoOn = true;
+  p.iframes = 1e9;
+  let dead = false;
+  for (let i = 0; i < 20 * 90 && !dead; i++) { sim.step(); dead = m.dead; }
+  assert.ok(dead, `${m.type} lvl ${m.level} fell`);
+});

@@ -157,6 +157,7 @@ export class Sim {
     this.delveN = 1; this.instN = 1; this.delveVer = 1;
     /** @type {Map<number, number>} */ this.siteRest = new Map();
     delves.initDelves(this);
+    caves.initCaves(this);
     bots.populate(this, this.opts.bots);
   }
 
