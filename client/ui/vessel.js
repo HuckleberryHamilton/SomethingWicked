@@ -567,11 +567,17 @@ export class Vessel {
       }
     }
     const M = cloth.length - 1;
+    // the tail is cut in a swallowtail: the last of the cloth runs on a little
+    // and a V is cut up into it (it used to be a separate chevron hung below
+    // the cloth, with a point up into it, which read as a second ribbon end)
+    const e = cloth[M], cut = bw * 0.45;
+    const tail = [[e.x - e.half, e.y], [e.x - e.half, e.y + cut], [e.x, e.y + cut * 0.3], [e.x + e.half, e.y + cut], [e.x + e.half, e.y]];
     // shadow on the glass
     g.save();
     g.globalAlpha = 0.35; g.fillStyle = '#000';
     g.beginPath();
     cloth.forEach((p, i) => (i ? g.lineTo(p.x + 2.5 - p.half, p.y + 2) : g.moveTo(p.x + 2.5 - p.half, p.y + 2)));
+    for (const [x, y] of tail.slice(1, -1)) g.lineTo(x + 2.5, y + 2);
     for (let i = M; i >= 0; i--) g.lineTo(cloth[i].x + 2.5 + cloth[i].half, cloth[i].y + 2);
     g.closePath(); g.fill();
     g.restore();
@@ -583,6 +589,8 @@ export class Vessel {
     // segment by segment, so the twist can show either face of the cloth
     const fillTo = Math.round(this.xpShown * N);
     const furyTo = Math.round(Fy.shown * N);
+    /** the colour of the last piece of cloth, which the swallowtail carries on */
+    let tailFill = /** @type {any} */ ('');
     for (let i = 0; i < M; i++) {
       const a = cloth[i], b = cloth[i + 1];
       g.beginPath();
@@ -601,10 +609,14 @@ export class Vessel {
         g.fillStyle = mix(FF.lit, FF.deep, Math.max(0, Math.min(1, 1 - lit + 0.15 + fk)));
       } else g.fillStyle = shade(FF.back, 0.75 + 0.35 * lit);
       g.fill();
+      tailFill = g.fillStyle;
       // a kill's shine: a soft band of light sliding from the knot to the tail
       const gl = this.glint(a.s);
       if (gl > 0.01) { g.fillStyle = `rgba(255, 246, 214, ${(gold ? 0.75 : 0.45) * gl})`; g.fill(); }
     }
+    // the swallowtail, in the same colour as the cloth just above it
+    g.beginPath(); tail.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+    g.fillStyle = tailFill; g.fill();
     if (hot) g.restore();
     // the burning edge where the red ends, throwing sparks
     if (Fy.on && furyTo > 0 && furyTo < N && (Fy.burning || Fy.shown > 0.05)) {
@@ -615,12 +627,13 @@ export class Vessel {
       if (Fy.burning && Math.random() < 0.5) this.spark(p.x, p.y);
     }
     if (Fy.full && Math.random() < 0.3) { const p = pts[1 + Math.floor(Math.random() * (N - 1))]; this.spark(p.x, p.y); }
-    // the cloth's edges, and a hem at the tail
+    // the cloth's edges, running on round the swallowtail
     g.lineWidth = 0.9; g.strokeStyle = hot ? mix(edge, FF.lit, 0.6) : edge;
-    for (const s of [-1, 1]) { g.beginPath(); cloth.forEach((p, i) => (i ? g.lineTo(p.x + s * p.half, p.y) : g.moveTo(p.x + s * p.half, p.y))); g.stroke(); }
-    const e = pts[N];
-    g.beginPath(); g.moveTo(e.x - e.half, e.y); g.lineTo(e.x, e.y - bw * 0.55); g.lineTo(e.x + e.half, e.y); g.lineTo(e.x + e.half, e.y + bw * 0.5); g.lineTo(e.x, e.y + bw * 0.1); g.lineTo(e.x - e.half, e.y + bw * 0.5); g.closePath();
-    g.fillStyle = hot && Fy.shown >= 0.999 ? FF.lit : this.xpShown >= 0.999 ? '#ffe08a' : shade(back, 0.9); g.fill(); g.stroke();
+    g.beginPath();
+    cloth.forEach((p, i) => (i ? g.lineTo(p.x - p.half, p.y) : g.moveTo(p.x - p.half, p.y)));
+    for (const [x, y] of tail.slice(1, -1)) g.lineTo(x, y);
+    for (let i = M; i >= 0; i--) g.lineTo(cloth[i].x + cloth[i].half, cloth[i].y);
+    g.stroke();
     // the bow at the neck: two loops and a knot
     const ky = y0;
     for (const s of [-1, 1]) {
