@@ -15,7 +15,7 @@ export function own(table, key) {
 }
 
 /** The gear slots an heir has. */
-export const EQUIP_SLOTS = ['weapon', 'armor', 'trinket'];
+export const EQUIP_SLOTS = ['weapon', 'armor', 'trinket', 'hat', 'boots'];
 
 /** A finite number, or the fallback. @param {any} v @param {number} [fallback] */
 export const finite = (v, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);

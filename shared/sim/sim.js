@@ -282,6 +282,8 @@ export class Sim {
         weapon: eco.makeItem(this, STARTER[house.faction].weapon, Math.max(1, startLevel - 1), 0),
         armor: eco.makeItem(this, STARTER[house.faction].armor, Math.max(1, startLevel - 1), 0),
         trinket: null,
+        hat: null,
+        boots: null,
       },
       bag: st?.bag ?? { gold: 0, res: {}, items: [], draughts: 3 },
       target: null, manual: false, approach: null, moveTo: null, manualT: -9,
