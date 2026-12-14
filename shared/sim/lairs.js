@@ -7,6 +7,7 @@ import { MONSTERS } from '../data/monsters.js';
 import { xpToNext } from '../data/progression.js';
 import * as eco from './economy.js';
 import * as quests from './quests.js';
+import * as daily from './daily.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -141,6 +142,7 @@ function reward(sim, p, L) {
   if (!names.includes(L.name)) names.push(L.name);
   p.house.renown += 1;
   quests.onLair(sim, p, L);
+  daily.onLair(sim, p);
   p.invDirty = true;
   sim.emit({ e: 'chest', to: p.id, lair: L.name, gold, res, item: it });
 }

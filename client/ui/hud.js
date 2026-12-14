@@ -98,6 +98,9 @@ export function fmtLong(s) {
 /** What the channel bar says for each kind of channel. */
 const CHANNEL_LABEL = /** @type {Record<string, string>} */ ({ gather: 'Gathering', travel: 'Travelling', recall: 'Recalling to the hearth' });
 
+/** An icon for each group of daily event. */
+export const DAILY_ICON = /** @type {Record<string, string>} */ ({ hunt: 'fang', gather: 'herb', delve: 'lantern', lair: 'skull', feud: 'sword' });
+
 /** How long each way to climb stays on the standing banner, in ms. */
 export const TIP_EVERY = 6000;
 
@@ -343,6 +346,8 @@ export class Hud {
     else this.chan = null;
 
     this.standing(snap.obj.se);
+    if (snap.dy) { this.dy = snap.dy; this.dyAt = performance.now(); }
+    this.dailyLine();
     this.well(inv);
 
     this.html('party-frames', snap.party.map((m) => `<div class="pf${m.dead ? ' dead' : ''}">${esc(m.n)} <small>${m.l}</small><div class="bar"><i style="width:${Math.round(Math.max(0, (m.hp / m.mh) * 100))}%"></i></div></div>`).join(''));
@@ -922,6 +927,21 @@ export class Hud {
     const yr = yearLine(se.cal);
     this.txt('world-year', yr);
     if (se.cal && this.vals.get('yr:k') !== se.cal[1]) { this.vals.set('yr:k', se.cal[1]); this.el('world-year').className = se.cal[1]; }
+  }
+
+  /**
+   * Today's events, one line at the foot of the standing banner: each event in
+   * turn with your place in it. A tap opens the full rankings.
+   */
+  dailyLine() {
+    const ev = this.dy?.ev;
+    if (!ev || !ev.length) { this.html('ev-daily', ''); return; }
+    // turns over with the tips, half a beat behind them so the two never change together
+    const i = Math.floor((performance.now() + TIP_EVERY / 2) / TIP_EVERY) % ev.length;
+    const [name, , place, , cat] = ev[i];
+    const ic = DAILY_ICON[cat] || 'star';
+    // the cloth is narrow: the head says it is today's and your place, the name gets a line of its own
+    this.html('ev-daily', `<svg class="ic"><use href="#i-${ic}"/></svg><small>Today</small>${place ? `<b>${ordinal(place)}</b>` : '<b class="go">Join</b>'}<i>›</i><span>${esc(name)}</span>`);
   }
 
   /** The House Well's bucket hangs under the first banner while the well is full. */

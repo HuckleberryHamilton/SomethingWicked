@@ -16,6 +16,7 @@ import { xpToNext, RELICS } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import * as eco from './economy.js';
 import * as quests from './quests.js';
+import * as daily from './daily.js';
 import * as talk from './talk.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -335,6 +336,7 @@ function reward(sim, p, inst) {
   const pages = RELICS.filter((r) => !relics.includes(r.key) && r.lvl > p.level);
   const page = pages.length && sim.rng.chance(0.25) ? sim.rng.pick(pages) : null;
   if (page) { relics.push(page.key); sim.feedLine(`House ${p.house.name} found the page for ${page.name}`, 'lair'); }
+  daily.onDelve(sim, p, inst);
   sim.emit({ e: 'chest', to: p.id, lair: inst.name, gold, res, item: it, delve: true, relic: page ? page.key : undefined });
 }
 

@@ -9,6 +9,7 @@ import { heirName } from './sim/lineage.js';
 import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
+import { dailyLine, dailyView, ribbonsOf } from './sim/daily.js';
 import { wellView } from './sim/well.js';
 import { calendarWire } from './sim/calendar.js';
 import { seasonLeft } from './sim/objectives.js';
@@ -66,7 +67,7 @@ function flagsOf(e, viewer, now) {
  * has, so names and houses are sent once.
  */
 export function newSession() {
-  return { known: new Set(), lastInv: -1, snapN: 0, dvVer: -1 };
+  return { known: new Set(), lastInv: -1, snapN: 0, dvVer: -1, dySig: '' };
 }
 
 /**
@@ -164,6 +165,12 @@ export function buildSnapshot(sim, p, session, events) {
   };
   // open delves: only when the list changed since this client last heard it
   if (session.dvVer !== sim.delveVer) { session.dvVer = sim.delveVer; snap.dvs = delveList(sim); }
+  // today's events and your place in each: only when that changed (and now and then, for the countdown)
+  if (session.snapN % 2 === 0) {
+    const dy = dailyLine(sim, p);
+    const sig = JSON.stringify(dy.ev);
+    if (sig !== session.dySig || session.snapN % 100 === 0) { session.dySig = sig; snap.dy = dy; }
+  }
   if (p.invDirty || session.snapN % 20 === 1) {
     p.invDirty = false;
     snap.inv = invData(sim, p);
@@ -189,7 +196,7 @@ export function invData(sim, p) {
     loadout: h.loadout,
     relics: h.relics || [],
     house: {
-      id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, look: h.look ?? 0, renown: Math.floor(h.renown),
+      id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, look: h.look ?? 0, renown: Math.floor(h.renown), dt: ribbonsOf(sim, h.id) || null,
       perks: h.perks, well: wellView(sim, h), home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge, grudgeName: h.grudge != null ? sim.houses.get(h.grudge)?.name ?? null : null,
     },
   };
@@ -207,20 +214,27 @@ export function townData(sim) {
 
 /**
  * What a roster card needs to draw another heir: side, the House's look (for
- * the portrait), calling, and whether they lead their party.
- * @returns {{ f: string, lk: number, a: string|null, lead: boolean }}
+ * the portrait), calling, whether they lead their party, and their House's
+ * daily event ribbons (dt: [firsts, seconds, thirds], when they have any).
+ * @returns {{ f: string, lk: number, a: string|null, lead: boolean, dt?: number[] }}
  */
 export function rosterOf(sim, o) {
-  return { f: o.faction, lk: o.house?.look ?? 0, a: o.affinity || null, lead: !!o.partyId && sim.parties.get(o.partyId)?.leader === o.id };
+  /** @type {{ f: string, lk: number, a: string|null, lead: boolean, dt?: number[] }} */
+  const r = { f: o.faction, lk: o.house?.look ?? 0, a: o.affinity || null, lead: !!o.partyId && sim.parties.get(o.partyId)?.leader === o.id };
+  const dt = o.bot ? undefined : ribbonsOf(sim, o.house?.id);
+  if (dt) r.dt = dt;
+  return r;
 }
 
 /**
  * One character slot on the Login tab: who lives there, for a roster card.
  * `house` and `heir` are a saved House and its heir state (or a live heir:
  * name, level, affinity and gen are read the same way). Empty slot: { n }.
- * @param {number} n @param {any} house @param {any} heir @param {number|null} [seen] ms time last played
+ * `dt` is the House's daily event ribbons, [firsts, seconds, thirds].
+ * @param {number} n @param {any} house @param {any} heir @param {number|null} [seen] ms time last played @param {number[]|null} [dt]
+ * @returns {Record<string, any>}
  */
-export function slotSummary(n, house, heir, seen = null) {
+export function slotSummary(n, house, heir, seen = null, dt = null) {
   if (!house || typeof house !== 'object') return { n };
   const gen = Number.isInteger(heir?.gen) ? heir.gen : Number.isInteger(house.gen) ? house.gen : 1;
   const given = typeof house.given === 'string' ? house.given : '';
@@ -229,6 +243,8 @@ export function slotSummary(n, house, heir, seen = null) {
     heir: typeof heir?.name === 'string' ? heir.name : typeof heir?.ledger?.heir === 'string' ? heir.ledger.heir : given ? heirName(given, gen) : '',
     l: Number.isFinite(heir?.level) ? heir.level : null, a: typeof heir?.affinity === 'string' ? heir.affinity : null,
     gen, renown: Math.floor(+house.renown || 0), seen: Number.isFinite(seen) ? seen : null,
+    // ribbons only when the House has some, so a slot without them stays as it was
+    ...(Array.isArray(dt) && dt.some((x) => x > 0) ? { dt: dt.slice(0, 3) } : {}),
   };
 }
 
@@ -263,6 +279,8 @@ export function answerQuery(sim, p, q) {
       const grudge = g && !g.inst && !p.inst && Math.hypot(g.x - p.x, g.z - p.z) < GRUDGE_NEAR ? { x: r1(g.x), z: r1(g.z), n: g.name, h: g.house.name, l: g.level } : null;
       return { q, allies, foes, boss: !!boss, grudge };
     }
+    case 'daily':
+      return dailyView(sim, p);
     default:
       return { q, error: 'unknown' };
   }

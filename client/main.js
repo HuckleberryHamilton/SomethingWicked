@@ -617,6 +617,12 @@ class App {
     }
     // reading the unrolled lines should not roll the banner back up
     for (const el of document.querySelectorAll('.scroll .more')) el.addEventListener('click', (e) => { if (!(/** @type {HTMLElement} */ (e.target)).closest('button')) e.stopPropagation(); });
+    // a tap on the unrolled standing banner opens today's events and their rankings, the way the map opens from its banner
+    $('evb').querySelector('.more')?.addEventListener('click', (e) => {
+      if (!$('evb').classList.contains('open')) return;
+      e.stopPropagation(); unlockAudio(); sfx('ui');
+      this.sheets.daily();
+    });
     tap('btn-well', () => this.sheets.well(this.inv?.house?.well));
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
