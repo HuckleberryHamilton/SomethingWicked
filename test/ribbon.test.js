@@ -105,3 +105,46 @@ test('about a fifth of light hits flutter the ribbon', () => {
   // the refill steps up don't count as hits; about 1 in 26 sets is a heal
   assert.ok(n > 300 && n < 470, `${n} flutters`);
 });
+
+test('a blow you land flaps the tail out and lets it settle, with no jumps', () => {
+  const v = vessel();
+  v.spot = 2; v.ribX = v.spotX(2);
+  run(v, 1);
+  let prev = v.tail, peak = 0;
+  v.flick();
+  run(v, 2, (w) => {
+    assert.ok(Math.abs(w.tail - prev) < 0.1, "moves a little each frame");
+    peak = Math.max(peak, w.tail); prev = w.tail;
+  });
+  assert.ok(peak > 0.15, `flaps out to the right, away from the glass (${peak})`);
+  assert.ok(Math.abs(v.tail) < 0.01 && Math.abs(v.tailV) < 0.05, 'and settles');
+  // fast blows keep it flapping but never fling it off
+  for (let i = 0; i < 40; i++) { v.flick(); run(v, 0.15); assert.ok(Math.abs(v.tail) < 0.5); }
+  // on the left spot it flaps out to the left
+  const u = vessel(); u.spot = 0; u.flick(); run(u, 0.15);
+  assert.ok(u.tail < -0.1);
+});
+
+test('a blow you land and a hit you take play together without fighting', () => {
+  const v = vessel();
+  v.rand = () => 0;
+  v.flick();
+  v.set(0.5, 0, 1, 0.4, ''); // a big hit while the tail is out
+  let prev = v.tail;
+  run(v, 1, (w) => { assert.ok(Math.abs(w.tail - prev) < 0.1); prev = w.tail; });
+  assert.ok(v.flutter > 0, 'the big flutter still runs its course');
+});
+
+test('a kill runs one shine down the ribbon; kills close together queue another', () => {
+  const v = vessel();
+  assert.equal(v.glint(0.5), 0);
+  v.shine();
+  run(v, 0.35);
+  assert.ok(v.glint(0.5) > 0.5, 'halfway down at half time');
+  assert.ok(v.glint(0.05) < 0.1, 'and already past the knot');
+  v.shine(); v.shine(); // two more kills: only one more shine waits
+  run(v, 0.4);
+  assert.ok(v.gleam >= 0 && v.gleam < 0.2, 'the next shine starts from the knot');
+  run(v, 0.8);
+  assert.equal(v.gleam, -1, 'and then it rests');
+});

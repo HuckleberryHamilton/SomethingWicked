@@ -368,6 +368,11 @@ class App {
           if (mine) sfx('hurt'); else if (tgt) sfx(ev.crit ? 'crit' : 'hit');
           if (mine && ev.sx != null) hud.hitFrom(ev.sx, ev.sz);
         }
+        // your own blows: the XP ribbon shines on a kill and flaps out on a hit
+        if (ev.by === this.you && !mine) {
+          if (ev.k) hud.vessel.shine();
+          else if (!ev.dot) hud.vessel.flick();
+        }
         break;
       }
       case 'miss': if (ev.id === this.you) hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, 'Dodged', 'miss'); break;

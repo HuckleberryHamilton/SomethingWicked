@@ -13,6 +13,8 @@
 // as XP comes in. A heavy hit makes it flutter to one of three places across
 // the front of the glass (never the one it is on), and it stays there. Any
 // other hit has a one-in-five chance to make it flutter where it hangs.
+// The heir's own blows show on it too: each hit it lands flaps the tail out
+// to the side and back, and a kill sends a shine down the cloth.
 //
 // Drawn with 2D canvas. The ribbon always sways, so it draws every frame: it
 // used to draw only while the brew moved, which froze the cloth between
@@ -31,6 +33,10 @@ const CLOTH = { witch: ['#45306e', '#9a7ad8'], hunter: ['#5a2419', '#c8704e'] };
 /** Chance that a hit too light to move the ribbon still makes it flutter, and how hard. */
 export const SHIVER_CHANCE = 0.2;
 const SHIVER = 0.55;
+/** A landed blow's flap: its spring (stiffness, damping) and the push one blow gives. */
+const FLAP_K = 160, FLAP_C = 9, FLAP_V = 6;
+/** Seconds a kill's shine takes to run the ribbon's length. */
+const GLEAM_T = 0.7;
 
 /** One chamber's liquid: what it shows, the ghost of loss, slosh and bubbles. */
 class Brew {
@@ -112,6 +118,12 @@ export class Vessel {
     /** the wave running down the cloth and its twist, as running phases, so a
      *  flutter speeds them up and slows them down without ever jumping */
     this.swayPh = Math.random() * 10; this.twistPh = this.swayPh * 0.5;
+    /** the tail flapped out by a blow you land: where it is and how fast it
+     *  moves (a damped spring, so it swings out and settles without jumping) */
+    this.tail = 0; this.tailV = 0; this.tailSide = 1;
+    /** a kill's shine running down the cloth (0..1, -1 when none), and one more
+     *  waiting if kills come quicker than it runs */
+    this.gleam = -1; this.gleamNext = false;
     /** stand-in for Math.random, so tests can pin the dice */
     this.rand = Math.random;
     this.dirty = true;
@@ -172,6 +184,18 @@ export class Vessel {
     this.kick = SHIVER;
   }
 
+  /** A blow you land: the tail flaps out to the side and swings back. */
+  flick() {
+    // out, away from the glass's middle; from the middle it alternates sides
+    const side = this.spot === 0 ? -1 : this.spot === 2 ? 1 : (this.tailSide = -this.tailSide);
+    this.tailV = Math.max(-FLAP_V, Math.min(FLAP_V, this.tailV + side * FLAP_V * 0.8));
+  }
+
+  /** A kill: a shine runs down the ribbon. */
+  shine() {
+    if (this.gleam < 0) this.gleam = 0; else this.gleamNext = true;
+  }
+
   /** @param {number} dt seconds */
   frame(dt) {
     const G = this.geom();
@@ -204,6 +228,17 @@ export class Vessel {
     const f = this.flare;
     this.swayPh += dt * (1.2 + f * 9);
     this.twistPh += dt * (0.6 + f * 5);
+    // the flap: a damped spring, stepped in small bits so a long frame stays steady
+    for (let left = dt; left > 1e-6; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      this.tailV += (-FLAP_K * this.tail - FLAP_C * this.tailV) * h;
+      this.tail += this.tailV * h;
+    }
+    this.tail = Math.max(-0.5, Math.min(0.5, this.tail));
+    if (this.gleam >= 0) {
+      this.gleam += dt / GLEAM_T;
+      if (this.gleam >= 1) { this.gleam = this.gleamNext ? 0 : -1; this.gleamNext = false; }
+    }
   }
 
   /** The flutter eased, so it starts and ends without a kink. */
@@ -461,11 +496,13 @@ export class Vessel {
     const pts = [];
     for (let i = 0; i <= N; i++) {
       const s = i / N;
-      const y = y0 + (y1 - y0) * s;
+      const y = y0 + (y1 - y0) * s - Math.abs(this.tail) * h * 0.12 * s * s;
       // hangs from the knot at the neck toward its spot, swinging more as it falls
       const ease = s * s * (3 - 2 * s);
       const sway = Math.sin(s * 7.5 - this.swayPh) * (w * 0.035 + fl * w * 0.12) * s;
-      const x = cx + (tx - cx) * Math.min(1, ease * 1.3) + sway;
+      // a landed blow flaps the tail out, lifting it a little as it swings
+      const out = this.tail * w * 0.5 * s * s;
+      const x = cx + (tx - cx) * Math.min(1, ease * 1.3) + sway + out;
       // the twist: the strip turns, narrowing to an edge and showing its back
       const tw = Math.cos(s * 5.2 + 0.6 - this.twistPh);
       pts.push({ x, y, half: bw / 2 * (0.25 + 0.75 * Math.abs(tw)), face: tw });
@@ -490,6 +527,9 @@ export class Vessel {
       const lit = 0.75 + 0.25 * Math.abs(a.face);
       g.fillStyle = gold ? (front ? mix('#ffe08a', '#b07a28', 1 - lit) : '#8a5a1c') : (front ? mix(back, '#000', 1 - lit) : shade(back, 0.6));
       g.fill();
+      // a kill's shine: a soft band of light sliding from the knot to the tail
+      const gl = this.glint(i / N);
+      if (gl > 0.01) { g.fillStyle = `rgba(255, 246, 214, ${(gold ? 0.75 : 0.45) * gl})`; g.fill(); }
     }
     // the cloth's edges, and a hem at the tail
     g.lineWidth = 0.9; g.strokeStyle = edge;
@@ -505,10 +545,25 @@ export class Vessel {
       g.bezierCurveTo(cx + s * bw * 1.6, ky - bw * 1.2, cx + s * bw * 2.3, ky + bw * 0.5, cx, ky + 0.5);
       g.fillStyle = shade(back, 1.15); g.fill(); g.strokeStyle = edge; g.stroke();
     }
+    // the knot flares as a kill's shine sets off from it
+    if (this.gleam >= 0 && this.gleam < 0.4) {
+      const a = Math.sin((this.gleam / 0.4) * Math.PI);
+      const hg = g.createRadialGradient(cx, ky, 0, cx, ky, bw * 1.6);
+      hg.addColorStop(0, `rgba(255, 240, 190, ${0.7 * a})`); hg.addColorStop(1, 'rgba(255, 240, 190, 0)');
+      g.fillStyle = hg; g.beginPath(); g.arc(cx, ky, bw * 1.6, 0, 7); g.fill();
+    }
     const kg = g.createRadialGradient(cx - 1, ky - 1, 0.5, cx, ky, bw * 0.6);
     kg.addColorStop(0, '#fff0c4'); kg.addColorStop(0.5, '#d8b06a'); kg.addColorStop(1, '#5a3e1c');
     g.fillStyle = kg; g.beginPath(); g.arc(cx, ky, bw * 0.5, 0, 7); g.fill();
     g.strokeStyle = 'rgba(30, 18, 8, .8)'; g.lineWidth = 0.7; g.stroke();
+  }
+
+  /** How bright a kill's shine is at a point down the ribbon (0 knot, 1 tail). */
+  glint(s) {
+    if (this.gleam < 0) return 0;
+    // the band starts above the knot and ends past the tail, so it slides in and out
+    const c = -0.2 + this.gleam * 1.4, d = (s - c) / 0.16;
+    return Math.exp(-d * d);
   }
 
   brass(g, x, y, w, h) {
