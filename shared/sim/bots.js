@@ -3,6 +3,7 @@
 // up, hold shrines, raid, die and raise heirs, through the same input and
 // command paths as human players. On a server they backfill empty shards.
 import { loadoutOf, cast } from './combat.js';
+import { unleash, FURY_MAX } from './fury.js';
 import { VALLEY, FACTIONS } from '../constants.js';
 import { depthForLevel, wardAt } from '../zones.js';
 import { randomX, hinterlandOf, wardX, coreHalf, centerX } from '../shape.js';
@@ -130,6 +131,8 @@ export function think(sim, p) {
     const healing = (k) => k === 'heal' || k === 'shield' || k === 'mend';
     const ready = [0, 1, 2].filter((i) => p.cds[i] <= 0 && (healing(ab[i].kind) ? hurt : true) && !FIDDLY.has(ab[i].kind));
     if (ready.length) cast(sim, p, rng.pick(ready));
+    // a full Wrath or Zeal is spent in the thick of it
+    if (p.fury >= FURY_MAX) unleash(sim, p);
   }
 
   B.hunt = P.hunt === true || (P.hunt === 'contested' && p.rel >= 2);

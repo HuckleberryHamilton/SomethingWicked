@@ -14,6 +14,7 @@ import { wellView } from './sim/well.js';
 import { calendarWire } from './sim/calendar.js';
 import { seasonLeft } from './sim/objectives.js';
 import { rallyView } from './sim/raids.js';
+import { furyView } from './sim/fury.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages. */
 export const PROTOCOL = 8;
@@ -27,7 +28,7 @@ export const F = {
   MOVING: 1, ROOTED: 4, SHIELD: 8, DEAD: 16, DASH: 32, GATHER: 64, RECALL: 128,
   PARTY: 256, TARGETED: 512, ENRAGED: 1024, WINDUP: 2048, LINGER: 4096, WOUNDED: 8192, MARKED: 16384,
   ALLY: 32768, MINE: 65536, BEGUILED: 131072, EMPOWERED: 262144, WADING: 524288,
-  VEILED: 1048576, BROOM: 2097152, OATH: 4194304, AIMING: 8388608,
+  VEILED: 1048576, BROOM: 2097152, OATH: 4194304, AIMING: 8388608, FURY: 16777216,
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -59,6 +60,7 @@ function flagsOf(e, viewer, now) {
   if (e.beguileT > 0 || e.beguiled > now) f |= F.BEGUILED;
   if (e.empowerUntil > now) f |= F.EMPOWERED;
   if (e.wading) f |= F.WADING;
+  if (e.furyUntil > now) f |= F.FURY;
   return f;
 }
 
@@ -144,6 +146,7 @@ export function buildSnapshot(sim, p, session, events) {
       x: r2(p.x), z: r2(p.z), gold: p.bag.gold, ic: p.iframes > 0,
       camp: !!p.atCamp, way: p.inst ? -1 : sim.wayAt(p)?.id ?? -1, lair: p.inst ? -1 : lairAt(sim, p.x, p.z)?.id ?? -1, tr: !!p.travelTo,
       dl: delveMine(sim, p), dv: delveAt(sim, p)?.id ?? -1,
+      ...furyView(sim, p),
     },
     ents,
     meta,

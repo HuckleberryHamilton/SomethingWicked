@@ -7,6 +7,7 @@ import { MONSTERS } from '../data/monsters.js';
 import { isWarded } from '../zones.js';
 import { own } from './guard.js';
 import { harvest } from './economy.js';
+import * as fury from './fury.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -244,6 +245,7 @@ export function autoAttack(sim, p) {
   if (dist(p, tgt) > p.range + (tgt.r || 0.5)) return;
   unveil(sim, p);
   p.atkCd = p.atkInterval / (p.empowerUntil > sim.time ? 1 + (p.empowerHaste || 0) : 1);
+  p.atkCd /= fury.hasteMul(sim, p);
   p.ap = Math.min(p.maxAp, p.ap + 2.5);
   face(sim, p, tgt);
   p.inCombat = sim.time;
@@ -255,6 +257,7 @@ export function autoAttack(sim, p) {
   } else {
     fire(sim, p, tgt, base, p.faction === 'witch' ? 'hex' : 'bolt');
   }
+  fury.echo(sim, p, tgt, base);
 }
 
 /** Apply attacker-side modifiers and crits. */
@@ -272,6 +275,7 @@ export function outgoing(sim, p, tgt, amt, isAbility = false) {
   if (p.ambushUntil > sim.time) { amt *= 2; p.ambushUntil = 0; }
   // Wither: the caster's next ability on it does double
   if (isAbility && tgt.witherBy === p.id && tgt.witherUntil > sim.time) { amt *= 2; tgt.witherUntil = 0; tgt.witherBy = null; }
+  amt *= fury.outMul(sim, p, tgt);
   const crit = sim.rng.chance(p.crit);
   if (crit) amt *= 1.75;
   return { amt, crit };
@@ -398,6 +402,7 @@ export function damage(sim, src, tgt, amt, o = {}) {
     if (tgt.affinity === 'templar') amt *= 0.9;
     if (tgt.linger > 0) amt *= 0.5;
     if (tgt.weakUntil > t && !(tgt.oathUntil > t)) amt *= 1.25;
+    amt *= fury.takenMul(sim, tgt);
   }
   amt = Math.max(1, amt);
   let absorbed = 0;
@@ -450,9 +455,12 @@ export function damage(sim, src, tgt, amt, o = {}) {
   const ev = { e: 'hit', id: tgt.id, amt: Math.round(amt + absorbed), crit: !!o.crit, dot: !!o.dot, x: tgt.x, z: tgt.z, pl: tgt.t === 'p', ...from };
   if (byP && byP !== tgt) ev.by = byP.id;
   sim.emit(ev);
+  // Wrath and Zeal fill from blows landed and taken
+  fury.onBlow(sim, src, byP, tgt, amt + absorbed, o);
   if (tgt.hp <= 0) {
     sim.kill(tgt, owner && !owner.dead ? owner : src);
     if (tgt.dead) ev.k = 1;
+    fury.afterKill(tgt);
   }
   return amt;
 }

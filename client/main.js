@@ -5,6 +5,7 @@
 import { Scene } from './render/scene.js';
 import { easeAngle, selfFacing, SELF_TURN_RATE } from './render/turn.js';
 import { Hud } from './ui/hud.js';
+import { FuryRibbon } from './ui/fury.js';
 import { Tutorial } from './ui/tutorial.js';
 import { Sheets } from './ui/sheets.js';
 import { Chat } from './ui/chat.js';
@@ -269,6 +270,8 @@ class App {
       this.scene.setVariety(this.settings.scenery ?? 1);
       this.hud = new Hud(this.scene, this.settings);
       this.hud.quick = store.get('quick.' + this.player) || 'dodge';
+      this.fury?.btn.remove(); this.fury?.c.remove();
+      this.fury = new FuryRibbon(this.hud.vessel, { unleash: () => this.unleash(), toast: (m, k, i) => this.hud.toast(m, k, i) });
       this.hud.wireCard({ calling: () => this.sheets.affinity(), house: () => this.sheets.open('house'), ledger: () => this.sheets.open('ledger') });
       this.input = new Input($('gl'), $('stick'));
       this.input.onTap = (x, y) => this.onTap(x, y);
@@ -283,6 +286,7 @@ class App {
       this.resize();
     }
     this.hud.setFaction(this.faction);
+    this.fury?.setFaction(this.faction);
     this.scene.faction = this.faction;
     this.tut.faction = this.faction;
   }
@@ -304,6 +308,7 @@ class App {
     if (this.lastLevel != null && s.me.l > this.lastLevel && !s.me.dead) this.onLevel(s.me.l, this.lastLevel);
     this.lastLevel = s.me.l;
     if (this.inv) { this.hud.update(s, this.inv); this.tut.update(s, this.inv); }
+    this.fury?.update(s.me);
     // the soundscape follows the heir: haven, frontier, contested, hinterland or below
     const nowA = performance.now();
     if (nowA - (this.ambAt || 0) > 400) {
@@ -359,6 +364,7 @@ class App {
     const sc = this.scene, hud = this.hud;
     const me = this.snap.me;
     const H = sc.world.heightAt;
+    this.fury?.onEvent(ev, this.you, sc);
     switch (ev.e) {
       case 'hit': {
         const mine = ev.id === this.you;
@@ -569,6 +575,7 @@ class App {
     unlockAudio();
     if (k === '1' || k === '2' || k === '3') this.send({ t: 'in', cast: +k - 1, act: 1 });
     else if (k === ' ') this.send({ t: 'in', dodge: true, act: 1 });
+    else if (k === 'x') this.unleash();
     else if (k === 'f') this.cmd({ c: 'auto', on: !this.snap?.me.auto });
     else if (k === 'q') this.cmd({ c: 'use' });
     else if (k === 'r') this.cmd({ c: 'recall' });
@@ -581,6 +588,12 @@ class App {
       const tabs = { b: 'bag', c: 'craft', h: 'house', p: 'party', l: 'ledger', e: 'quests' };
       if (tabs[k]) this.sheets.toggle(tabs[k]);
     }
+  }
+
+  /** Unleash the heir's Wrath or Zeal; the sim ignores it unless the ribbon is full. */
+  unleash() {
+    unlockAudio();
+    this.send({ t: 'in', fury: 1, act: 1 });
   }
 
   wireButtons() {
@@ -794,6 +807,7 @@ class App {
       if (sc.r.lost) return;
       sc.frame(fdt);
       this.hud.frame(this.snap, this.you);
+      this.fury?.frame(fdt, sc);
       if (sc.chunks.size >= 4 && !$('boot').classList.contains('gone')) $('boot').classList.add('gone');
     };
     requestAnimationFrame(tick);

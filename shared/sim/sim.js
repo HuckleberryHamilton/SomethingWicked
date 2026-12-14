@@ -28,6 +28,7 @@ import * as delves from './delves.js';
 import * as chat from './chat.js';
 import * as well from './well.js';
 import * as daily from './daily.js';
+import * as fury from './fury.js';
 import { own, EQUIP_SLOTS } from './guard.js';
 import { cleanLook } from '../data/looks.js';
 
@@ -271,6 +272,7 @@ export class Sim {
       power: 0, armor: 0, crit: 0, speed: MOVE_SPEED, range: 7, kind: 'ranged', atkInterval: 1,
       atkCd: 0, cds: [0, 0, 0], spare: {}, dodgeCd: 0, dashT: 0, dashVx: 0, dashVz: 0, iframes: 0, rootT: 0,
       ap: AP_MAX, maxAp: AP_MAX, affinity: affinityFor(house.faction, st?.affinity), beguileT: 0, empowerUntil: 0, empowerDmg: 0, empowerHaste: 0,
+      fury: 0, furyUntil: 0, furyDur: 0,
       draughtCd: 0, hot: null, dots: [],
       boons: st?.boons ? sortBoons(boonsFor(house.faction, st.boons)).boons : {},
       swUsed: st?.swUsed ?? false,
@@ -432,7 +434,7 @@ export class Sim {
   // ── input & commands ─────────────────────────────────────────────
   /**
    * @param {any} p
-   * @param {{mx?:number, mz?:number, to?:[number,number]|null, tgt?:any, cast?:number, key?:string, dodge?:boolean|number[], act?:boolean}} inp
+   * @param {{mx?:number, mz?:number, to?:[number,number]|null, tgt?:any, cast?:number, key?:string, dodge?:boolean|number[], act?:boolean, fury?:any}} inp
    */
   setInput(p, inp) {
     if (!p || p.dead) return;
@@ -456,6 +458,7 @@ export class Sim {
     }
     if (typeof inp.cast === 'number') { combat.cast(this, p, inp.cast | 0); p.lastAct = this.time; }
     if (typeof inp.key === 'string') { combat.castKey(this, p, inp.key); p.lastAct = this.time; }
+    if (inp.fury) { fury.unleash(this, p); p.lastAct = this.time; }
     // a dodge is `true` (the way you are moving) or [x, z]: the way a thumb flicked
     if (inp.dodge) {
       const d = Array.isArray(inp.dodge) && inp.dodge.length === 2 ? [n(inp.dodge[0]), n(inp.dodge[1])] : null;
@@ -687,6 +690,7 @@ export class Sim {
     p.atkCd -= DT; p.dodgeCd -= DT; p.iframes -= DT; p.rootT -= DT; p.draughtCd -= DT;
     if (p.beguileT > 0) p.beguileT -= DT;
     combat.tickAp(this, p);
+    fury.tick(this, p);
     for (let i = 0; i < 3; i++) p.cds[i] = Math.max(0, p.cds[i] - DT);
     for (const k in p.spare) if ((p.spare[k] -= DT) <= 0) delete p.spare[k];
     if (p.shieldT > 0) { p.shieldT -= DT; if (p.shieldT <= 0) p.shield = 0; }
