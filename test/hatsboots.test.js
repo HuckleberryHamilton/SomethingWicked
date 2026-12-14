@@ -23,8 +23,8 @@ const BOOTS = Object.entries(ITEMS).filter(([, d]) => d.slot === 'boots');
 test('each side has hats and boots to find and to craft, and each has a look', () => {
   assert.deepEqual(EQUIP_SLOTS, ['weapon', 'armor', 'trinket', 'hat', 'boots']);
   for (const fac of ['witch', 'hunter']) {
-    for (const [name, list] of [['hats', HATS], ['boots', BOOTS]]) {
-      const mine = list.filter(([, d]) => d.fac === fac);
+    for (const name of ['hats', 'boots']) {
+      const mine = (name === 'hats' ? HATS : BOOTS).filter(([, d]) => d.fac === fac);
       assert.ok(mine.length >= 4, `${fac} ${name}`);
       assert.ok(new Set(mine.map(([, d]) => d.tier)).size >= 3, `${fac} ${name} span the tiers`);
       for (const [k] of mine) assert.ok(RECIPES.some((r) => r.out.item === k && recipeAllowed(r, fac)), `${k} can be crafted`);
