@@ -94,6 +94,7 @@ export function recalc(sim, p) {
   hp *= 1 + 0.12 * (b.vigor || 0);
   hp *= 1 + 0.06 * (perks.hardy || 0);
   if (p.affinity === 'templar') hp *= 1.15;
+  else if (p.affinity === 'hexguard') hp *= 1.1;
   if (p.wounded > 0) hp *= 0.8;
   power *= 1 + 0.1 * (b.fury || 0);
   crit += 0.06 * (b.keen || 0) + 0.03 * (perks.keen_eye || 0);
@@ -278,6 +279,8 @@ export function outgoing(sim, p, tgt, amt, isAbility = false) {
   if (isAbility) amt *= 1 + 0.06 * (p.house.perks.affinity || 0);
   if (isAbility && p.affinity === 'warlock') amt *= 1.12;
   if (p.affinity === 'inquisitor' && tgt.t === 'm' && MONSTERS[tgt.type]?.decoy) amt *= 2;
+  // the Slayer presses a foe that bleeds from their blows
+  if (p.affinity === 'slayer' && bleedingFrom(sim, tgt, p)) amt *= 1.1;
   if (p.empowerUntil > sim.time) amt *= 1 + (p.empowerDmg || 0);
   // the first strike out of the Moonlit Veil
   if (p.ambushUntil > sim.time) { amt *= 2; p.ambushUntil = 0; }
@@ -326,8 +329,16 @@ export function tickProjectiles(sim) {
           sim.emit({ e: 'fx', k: 'doom', x: tgt.x, z: tgt.z, r: pr.aoe });
           continue;
         }
-        const o = outgoing(sim, owner, tgt, pr.raw, !!pr.ability);
+        let raw = pr.raw;
+        // Executioner's Shot: twice as hard on a foe that is low, and harder still if it bleeds
+        if (pr.exec) {
+          const frac = tgt.maxHp ? tgt.hp / tgt.maxHp : 1;
+          if (frac < pr.exec) raw *= 2;
+          if (bleedingFrom(sim, tgt, owner)) raw *= 1.25;
+        }
+        const o = outgoing(sim, owner, tgt, raw, !!pr.ability);
         const done = damage(sim, owner, tgt, o.amt, { crit: o.crit });
+        if (pr.bleed && done > 0 && !tgt.dead) addBleed(sim, tgt, pr.bleed, pr.bleedDur, owner);
         if (pr.leech && done > 0) heal(sim, owner, done * pr.leech);
         if (pr.root && !tgt.dead) { tgt.rootT = Math.max(tgt.rootT || 0, pr.root); if (tgt.t === 'p') { tgt.dashT = 0; tgt.recallT = 0; } sim.emit({ e: 'fx', k: 'bolas', x: tgt.x, z: tgt.z }); }
         if (pr.kind === 'stake') sim.emit({ e: 'fx', k: 'stake', x: tgt.x, z: tgt.z });
@@ -359,6 +370,44 @@ export function tickHot(sim, p) {
 export function addDot(tgt, total, dur, src) {
   tgt.dots ||= [];
   tgt.dots.push({ rate: total / dur, t: dur, src });
+}
+
+/** A bleed: harm over time that also marks the foe as bleeding from `src` (the Slayer's mark). */
+export function addBleed(sim, tgt, total, dur, src) {
+  if (!tgt || tgt.dead || tgt.t === 'b' || !(total > 0)) return;
+  addDot(tgt, total, dur, src);
+  markBleed(sim, tgt, src, dur);
+}
+/** Mark a foe as bleeding from `src` for `secs` (bleeds and caltrops). */
+function markBleed(sim, tgt, src, secs) {
+  if (!src || tgt.t === 'b') return;
+  if (tgt.bleedBy !== src.id || !(tgt.bleedUntil > sim.time)) tgt.bleedBy = src.id;
+  if (tgt.bleedBy === src.id) tgt.bleedUntil = Math.max(tgt.bleedUntil || 0, sim.time + secs);
+}
+/** Is this foe bleeding from `p`'s blows? */
+export const bleedingFrom = (sim, tgt, p) => tgt.bleedBy === p.id && tgt.bleedUntil > sim.time;
+
+/**
+ * The Hexguard's guard against a blow: 4% less harm for each foe close by that
+ * is fighting them (up to five), and 30% less under the Cursed Mantle.
+ */
+function hexguardTaken(sim, tgt, src, o) {
+  let k = 1;
+  let n = 0;
+  for (const e of sim.near(tgt.x, tgt.z, 6)) {
+    if (e.dead || e === tgt || Math.hypot(e.x - tgt.x, e.z - tgt.z) > 6) continue;
+    if ((e.t === 'm' && !e.ally && e.target === tgt.id) || (e.t === 'p' && e.faction !== tgt.faction && e.target === tgt.id)) if (++n >= 5) break;
+  }
+  k *= 1 - 0.04 * n;
+  if (tgt.mantleUntil > sim.time) {
+    k *= 1 - (tgt.mantleDr || 0);
+    // whatever strikes the mantle rots
+    if (src && src !== tgt && !src.dead && !o.dot && !o.thorns && src.t !== 'b' && sim.time - (src.mantleRotT || -9) > 0.5) {
+      src.mantleRotT = sim.time;
+      addDot(src, tgt.power * (tgt.mantleRot || 0), 3, tgt);
+    }
+  }
+  return k;
 }
 
 export function tickDots(sim, e) {
@@ -408,6 +457,7 @@ export function damage(sim, src, tgt, amt, o = {}) {
   if (tgt.t === 'p') {
     amt *= 1 - 0.08 * (tgt.boons.stonehide || 0);
     if (tgt.affinity === 'templar') amt *= 0.9;
+    else if (tgt.affinity === 'hexguard') amt *= hexguardTaken(sim, tgt, src, o);
     if (tgt.linger > 0) amt *= 0.5;
     if (tgt.weakUntil > t && !(tgt.oathUntil > t)) amt *= 1.25;
     amt *= fury.takenMul(sim, tgt);
@@ -423,6 +473,11 @@ export function damage(sim, src, tgt, amt, o = {}) {
   if (tgt.t === 'p' && tgt.oathUntil > t && tgt.hp - amt < 1) amt = Math.max(0, tgt.hp - 1);
   tgt.hp -= amt;
   tgt.lastHit = t;
+  // the Hexguard keeps count of what they soak, for Black Reckoning
+  if (tgt.t === 'p' && tgt.affinity === 'hexguard' && src && src !== tgt) {
+    tgt.soak = (tgt.soak || []).filter((s) => t - s.t < 6);
+    tgt.soak.push({ t, a: amt + absorbed });
+  }
   if (tgt.t === 'p') {
     if (tgt.recallT > 0) { tgt.recallT = 0; sim.toast(tgt, 'Recall interrupted', 'warn'); }
     tgt.gatherT = 0;
@@ -446,6 +501,8 @@ export function damage(sim, src, tgt, amt, o = {}) {
       const lch = 0.04 * (src.boons.leech || 0) + (o.thorns ? 0 : src.gearLeech || 0);
       if (lch > 0) heal(sim, src, (amt + absorbed) * lch);
       if (src.boons.blight && !o.dot) addDot(tgt, (amt + absorbed) * 0.25 * src.boons.blight, 3, src);
+      // the Slayer's critical hits open a bleed
+      if (o.crit && !o.dot && src.affinity === 'slayer') addBleed(sim, tgt, (amt + absorbed) * 0.4, 4, src);
     }
     const thr = tgt.t === 'p' ? 0.15 * (tgt.boons.thorns || 0) + (tgt.gearThorns || 0) : 0;
     if (o.melee && thr > 0 && !o.thorns) {
@@ -471,6 +528,15 @@ export function damage(sim, src, tgt, amt, o = {}) {
     fury.afterKill(tgt);
   }
   return amt;
+}
+
+/** A tank's call: creatures within r (not the great ones) turn on `p`. Challenge and the Cursed Mantle. */
+function drawFoes(sim, p, r) {
+  for (const e of sim.near(p.x, p.z, r)) {
+    if (e.t !== 'm' || e.dead || e.boss || e.ally || !hostile(sim, p, e) || dist(e, p) > r) continue;
+    e.target = p.id; e.leash = false;
+    e.threat[p.id] = (e.threat[p.id] || 0) + p.power;
+  }
 }
 
 /** Foes in a circle that `p` may legally hurt. */
@@ -660,7 +726,7 @@ export function cast(sim, p, idx, spare) {
       break;
     }
     case 'buff': {
-      const dur = ab.dur + 4 * (b.devotion || b.zeal || 0);
+      const dur = ab.dur + 4 * (b.devotion || b.fervor || 0);
       for (const m of sim.partyMembers(p)) {
         if (m.dead || dist(m, p) > ab.r) continue;
         m.empowerUntil = sim.time + dur; m.empowerDmg = ab.dmg; m.empowerHaste = ab.haste;
@@ -670,11 +736,7 @@ export function cast(sim, p, idx, spare) {
       break;
     }
     case 'taunt': {
-      for (const e of sim.near(p.x, p.z, ab.r)) {
-        if (e.t !== 'm' || e.dead || e.boss || e.ally || !hostile(sim, p, e) || dist(e, p) > ab.r) continue;
-        e.target = p.id; e.leash = false;
-        e.threat[p.id] = (e.threat[p.id] || 0) + p.power;
-      }
+      drawFoes(sim, p, ab.r);
       p.shield = Math.max(p.shield, p.maxHp * ab.frac * (1 + 0.4 * (b.bulwark || 0)) * aff);
       p.shieldT = ab.dur;
       sim.emit({ e: 'fx', k: 'shield', id: p.id, x: p.x, z: p.z });
@@ -769,7 +831,51 @@ export function cast(sim, p, idx, spare) {
         const m = summon(sim, p, ab.pet, p.x + Math.sin(a) * 1.8, p.z + Math.cos(a) * 1.8, ab.dur * longer);
         if (ab.taunt) for (const e of sim.near(m.x, m.z, ab.taunt)) if (e.t === 'm' && !e.ally && !e.boss && !e.dead && (!e.owners || e.owners.has(p.houseId))) e.target = m.id;
       }
-      sim.emit({ e: 'fx', k: ab.pet === 'bear' ? 'bear' : 'pack', id: p.id, x: p.x, z: p.z });
+      sim.emit({ e: 'fx', k: ab.pet === 'bear' ? 'bear' : 'pack', id: p.id, x: p.x, z: p.z, col: AFFINITIES[p.affinity]?.color });
+      ok = true;
+      break;
+    }
+    case 'mantle': {
+      // creatures near turn on you, and the curses close round you
+      drawFoes(sim, p, ab.r);
+      const sh = b.shroud || 0;
+      p.mantleUntil = sim.time + ab.dur + 2 * sh;
+      p.mantleDr = Math.min(0.5, ab.dr + 0.1 * sh);
+      p.mantleRot = ab.rot * aff;
+      sim.emit({ e: 'fx', k: 'mantle', id: p.id, x: p.x, z: p.z, r: ab.r });
+      ok = true;
+      break;
+    }
+    case 'reckoning': {
+      const soaked = (p.soak || []).filter((s) => sim.time - s.t < ab.within).reduce((n, s) => n + s.a, 0);
+      const foes = foesIn(sim, p, p.x, p.z, ab.r);
+      if (!foes.length) { sim.toast(p, 'No foe close enough', 'warn'); return; }
+      const k = 1 + 0.3 * (b.spite || 0);
+      // the soaked part is capped, so a near-death Hexguard is not a bomb
+      const hit = (p.power * ab.mult + Math.min(soaked, p.maxHp * 0.6) * ab.take) * k;
+      for (const e of foes) {
+        const o = outgoing(sim, p, e, hit, true);
+        damage(sim, p, e, o.amt, { crit: o.crit });
+      }
+      heal(sim, p, soaked * ab.mend * k * aff);
+      p.soak = [];
+      sim.emit({ e: 'fx', k: 'reckoning', x: p.x, z: p.z, r: ab.r });
+      ok = true;
+      break;
+    }
+    case 'serrate': {
+      const tgt = aim(ab.range);
+      if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
+      fire(sim, p, tgt, p.power * ab.mult, 'barb', { ability: true, spd: 22, bleed: p.power * ab.bleed * (1 + 0.4 * (b.barbs || 0)), bleedDur: ab.dur });
+      face(sim, p, tgt);
+      ok = true;
+      break;
+    }
+    case 'execute': {
+      const tgt = aim(ab.range);
+      if (!tgt) { sim.toast(p, 'No target in range', 'warn'); return; }
+      fire(sim, p, tgt, p.power * ab.mult, 'stake', { ability: true, spd: 30, exec: ab.low + 0.1 * (b.headsman || 0) });
+      face(sim, p, tgt);
       ok = true;
       break;
     }
@@ -1077,6 +1183,7 @@ export function tickZones(sim) {
     for (const e of foesIn(sim, owner, z.x, z.z, z.r)) {
       if (z.slow) slow(sim, e, z.slow, 0.7);
       if (!z.mult) continue;
+      if (z.k === 'caltrops') markBleed(sim, e, owner, 1);
       const o = outgoing(sim, owner, e, owner.power * z.mult, true);
       damage(sim, owner, e, o.amt, { crit: o.crit, dot: true });
     }

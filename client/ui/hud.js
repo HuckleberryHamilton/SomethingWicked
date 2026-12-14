@@ -445,6 +445,7 @@ export class Hud {
     const chips = [];
     if (me.sh > 0) chips.push(['shield', 'cool', `Shield ${me.sh}`]);
     if (me.emp > 0) chips.push(['curse', 'good', `Empowered ${Math.ceil(me.emp)}s`]);
+    if (me.mn > 0) chips.push(['shield', 'good', `Cursed Mantle ${Math.ceil(me.mn)}s`]);
     if (me.bg > 0) chips.push(['eye', 'bad', 'Beguiled']);
     if (me.wnd) chips.push(['heart', 'bad', `Wounded ${me.wnd}s`]);
     if (me.wd) chips.push(['gel', 'cool', 'Wading: slowed']);

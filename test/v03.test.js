@@ -222,6 +222,8 @@ test('every calling’s abilities do their thing', () => {
     if (aff === 'templar') assert.ok(m.hp < 9000 && m.target === p.id, 'challenged and judged');
     if (aff === 'inquisitor') assert.ok(m.hp < 9000 && m.markUntil > sim.time, 'bound and revealed');
     if (aff === 'tracker') assert.ok(mine.some((x) => x.type === 'mastiff') && mine.some((x) => x.type === 'hound'));
+    if (aff === 'hexguard') assert.ok(m.hp < 9000 && m.target === p.id && p.mantleUntil > sim.time, 'mantled, drawn and reckoned');
+    if (aff === 'slayer') assert.ok(m.hp < 9000 && m.bleedBy === p.id, 'bled and shot');
     for (const x of mine) sim.despawnMonster(x);
     if (m.ally) m.ally.until = 0;
     run(sim, 0.2);

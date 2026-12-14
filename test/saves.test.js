@@ -274,9 +274,9 @@ test('no content key a save can hold has gone missing (rename it in shared/save.
   for (const kind of /** @type {const} */ (['items', 'decor', 'resources', 'monsters', 'delves'])) {
     for (const k of KEYS[kind]) assert.ok(currentKey(kind, k), `${kind} "${k}" is in old saves but this version has no such key and no RENAMED line for it`);
   }
-  const now = saveKeys();
-  for (const k of KEYS.boons) assert.ok(now.boons.includes(k), `boon "${k}" is in old saves: keep it (a removed boon becomes a fresh choice, but warn first)`);
+  for (const k of saveKeys().boons) assert.equal(currentKey('boons', k), k, `boon "${k}" is live`);
+  for (const k of KEYS.boons) assert.ok(currentKey('boons', k), `boon "${k}" is in old saves: keep it or add a RENAMED.boons line (a removed boon becomes a fresh choice, but warn first)`);
   // every rename lands on something real
-  for (const [kind, map] of Object.entries(RENAMED)) for (const [from] of Object.entries(map)) assert.ok(currentKey(/** @type {'decor' | 'items' | 'resources' | 'monsters' | 'delves'} */ (kind), from), `RENAMED.${kind}.${from} leads nowhere`);
+  for (const [kind, map] of Object.entries(RENAMED)) for (const [from] of Object.entries(map)) assert.ok(currentKey(/** @type {'decor' | 'items' | 'resources' | 'monsters' | 'delves' | 'boons'} */ (kind), from), `RENAMED.${kind}.${from} leads nowhere`);
   assert.ok(Object.keys(ITEMS).length >= KEYS.items.length);
 });

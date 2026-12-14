@@ -51,7 +51,7 @@ const FLASH = [1, 1, 1, 0.55];
 const SHADOW_R = 46;
 const SUN = (() => { const v = [-0.45, 0.82, 0.35]; const l = Math.hypot(...v); return new Float32Array(v.map((x) => x / l)); })();
 const FAC_COL = { witch: hex('#a77dff'), hunter: hex('#ff9a4a'), none: hex('#d8d8e0') };
-const PROJ_COL = { doom: hex('#ff6a2a'), hex: hex('#c08cff'), bolt: hex('#e8edf2'), silver: hex('#dfe9ff'), spit: hex('#9cd35a'), drain: hex('#8ff4ff'), bastion: hex('#ffd27a'), leech: hex('#7dffb0'), stake: hex('#fff4d0') };
+const PROJ_COL = { doom: hex('#ff6a2a'), hex: hex('#c08cff'), bolt: hex('#e8edf2'), silver: hex('#dfe9ff'), spit: hex('#9cd35a'), drain: hex('#8ff4ff'), bastion: hex('#ffd27a'), leech: hex('#7dffb0'), stake: hex('#fff4d0'), barb: hex('#ff5a66') };
 /** Gatherable nodes glint in their resource's colour so they read apart from scenery. */
 export const NODE_GLINT = { timber: [1, 0.78, 0.42], stone: [0.82, 0.9, 1], herb: [0.55, 1, 0.5], ore: [1, 0.58, 0.32], moonshard: [0.62, 0.86, 1] };
 /** Ambient motes by band: pollen at home, embers in the contested middle. */
@@ -452,8 +452,10 @@ export class Scene {
       case 'charmend': this.burst(ev.x, y + 1.4, ev.z, 14, [0.9, 0.5, 0.6], 3, 0.6, 0.4); break;
       case 'beguile': this.burst(ev.x, y + 1.9, ev.z, 10, [1, 0.7, 1], 2, 0.9, 0.3, -1, true); break;
       case 'fade': this.burst(ev.x, y + 0.8, ev.z, 18, [0.6, 0.85, 1], 2.5, 0.8, 0.5, -2); break;
-      case 'pack': case 'bear': this.burst(ev.x, y + 0.5, ev.z, 30, [0.55, 1, 0.6], 4, 1.0, 1.2, -2, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.6, t0: T, life: 0.7, col: hex('#8fe07a') }); break;
-      case 'affinity': this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 1.2, t0: T, life: 1.6, col: hex('#e8c35a') }); this.burst(ev.x, y + 0.5, ev.z, 50, [1, 0.85, 0.5], 5, 1.4, 1, -4, true); break;
+      case 'pack': case 'bear': { const c = hex(ev.col || '#8fe07a'); this.burst(ev.x, y + 0.5, ev.z, 30, c, 4, 1.0, 1.2, -2, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.6, t0: T, life: 0.7, col: c }); break; }
+      case 'affinity': { const c = hex(ev.col || '#e8c35a'); this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 1.2, t0: T, life: 1.6, col: c }); this.burst(ev.x, y + 0.5, ev.z, 50, c, 5, 1.4, 1, -4, true); break; }
+      case 'mantle': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.8, col: hex('#e2d2a8') }); this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.8, t0: T, life: 1.0, col: hex('#8a6ab8') }); this.burst(ev.x, y + 1, ev.z, 28, [0.55, 0.4, 0.75], 3, 1.0, 0.7, -1, true); break;
+      case 'reckoning': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: hex('#e2d2a8') }); this.burst(ev.x, y + 0.6, ev.z, 46, [0.45, 0.25, 0.6], 8, 0.7, ev.r * 0.8); this.burst(ev.x, y + 0.6, ev.z, 20, [0.9, 0.85, 0.7], 5, 0.6, ev.r * 0.6); this.shake = Math.max(this.shake, 0.2); break;
       case 'portal': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 1.4, col: hex('#9fd0ff') }); this.burst(ev.x, y + 0.6, ev.z, 60, [0.6, 0.8, 1], 5, 1.5, 1.6, -3, true); break;
     }
     void v;

@@ -4,14 +4,15 @@
 // any earlier version of the game loads into this one.
 //
 // The rules for anyone changing game content (items, decor, resources,
-// monsters, delves):
+// monsters, delves, boons):
 //   - Adding something new is always safe.
 //   - Renaming a key: add `old: 'new'` to RENAMED below. Saved gear, decor,
-//     resources and errands then follow the new name. Never reuse an old key.
+//     resources, errands and an heir's boons then follow the new name. Never
+//     reuse an old key.
 //   - Removing something: a save that still holds it keeps it in the House's
 //     `lost` box instead of losing it, and it comes back by itself if a later
 //     version adds a RENAMED line for it or brings the key back.
-// test/save-keys.test.js fails if a key that a save can hold disappears
+// test/saves.test.js fails if a key that a save can hold disappears
 // without a RENAMED line, so a content change cannot quietly drop gear.
 // SAVE_FORMAT (shared/constants.js) is for changes these rules cannot cover;
 // bump it only together with a migration in server/store.js.
@@ -28,14 +29,16 @@ export const RENAMED = {
   /** @type {Record<string,string>} */ resources: {},
   /** @type {Record<string,string>} */ monsters: {},
   /** @type {Record<string,string>} */ delves: {},
+  // the Purifier's boon Zeal shared its name with the hunters' Zeal ribbon
+  /** @type {Record<string,string>} */ boons: { zeal: 'fervor' },
 };
 
 const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
-const TABLES = { items: ITEMS, decor: DECOR, resources: RESOURCES, monsters: MONSTERS, delves: DELVE_KINDS };
+const TABLES = { items: ITEMS, decor: DECOR, resources: RESOURCES, monsters: MONSTERS, delves: DELVE_KINDS, boons: BOONS };
 
 /**
  * The key as this version knows it (following renames), or null if it is gone.
- * @param {'items'|'decor'|'resources'|'monsters'|'delves'} kind @param {any} k
+ * @param {'items'|'decor'|'resources'|'monsters'|'delves'|'boons'} kind @param {any} k
  */
 export function currentKey(kind, k, renamed = RENAMED) {
   const table = TABLES[kind], map = renamed[kind] || {};
@@ -190,13 +193,14 @@ export function sortBoons(boons) {
   let refund = 0;
   for (const [k, n] of Object.entries(boons && typeof boons === 'object' ? boons : {})) {
     if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) continue;
-    if (own(BOONS, k)) out[k] = (out[k] || 0) + n;
+    const now = currentKey('boons', k);
+    if (now) out[now] = (out[now] || 0) + n;
     else refund += Math.round(n);
   }
   return { boons: out, refund };
 }
 
-/** Every content key a save can hold, for test/save-keys.test.js. */
+/** Every content key a save can hold: what test/fixtures/save-keys.json froze. */
 export function saveKeys() {
   return {
     items: Object.keys(ITEMS).sort(),

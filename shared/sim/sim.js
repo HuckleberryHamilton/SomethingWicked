@@ -13,7 +13,7 @@ import { edges, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { upgradeHouse, upgradeHeir, sortBoons } from '../save.js';
-import { xpToNext, MOVE_SPEED, cleanLoadout, RELIC_KEYS, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor, boonsFor } from '../data/progression.js';
+import { xpToNext, MOVE_SPEED, cleanLoadout, RELIC_KEYS, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor } from '../data/progression.js';
 import * as talk from './talk.js';
 import * as revenants from './revenants.js';
 import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors, markKill } from './lineage.js';
@@ -274,9 +274,9 @@ export class Sim {
       ap: AP_MAX, maxAp: AP_MAX, affinity: affinityFor(house.faction, st?.affinity), beguileT: 0, empowerUntil: 0, empowerDmg: 0, empowerHaste: 0,
       fury: 0, furyUntil: 0, furyDur: 0,
       draughtCd: 0, hot: null, dots: [],
-      boons: st?.boons ? sortBoons(boonsFor(house.faction, st.boons)).boons : {},
+      boons: st?.boons ? sortBoons(st.boons).boons : {},
       swUsed: st?.swUsed ?? false,
-      pendingBoons: (st?.pendingBoons ?? 0) + (st?.boons ? sortBoons(boonsFor(house.faction, st.boons)).refund : 0),
+      pendingBoons: (st?.pendingBoons ?? 0) + (st?.boons ? sortBoons(st.boons).refund : 0),
       boonOffer: null,
       equip: st?.equip ?? {
         weapon: eco.makeItem(this, STARTER[house.faction].weapon, Math.max(1, startLevel - 1), 0),
@@ -539,7 +539,7 @@ export class Sim {
     p.affinity = key;
     combat.recalc(this, p);
     p.invDirty = true;
-    this.emit({ e: 'fx', k: 'affinity', id: p.id, x: p.x, z: p.z, aff: key });
+    this.emit({ e: 'fx', k: 'affinity', id: p.id, x: p.x, z: p.z, aff: key, col: A.color });
     return { ok: true, msg: `You walk the path of the ${A.name}` };
   }
 

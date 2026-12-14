@@ -5,7 +5,7 @@ import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, 
 import { MONSTERS } from '../data/monsters.js';
 import { BOONS, PERKS, AFFINITIES, gatherTime, gatherBoon } from '../data/progression.js';
 import { PLOT_W, PLOT_D } from '../world.js';
-import { recalc, heal, loadoutOf } from './combat.js';
+import { recalc, heal, loadoutOf, spareAbilities } from './combat.js';
 import * as quests from './quests.js';
 import * as daily from './daily.js';
 import { own, EQUIP_SLOTS, finite } from './guard.js';
@@ -216,9 +216,8 @@ export function tickGather(sim, p) {
   p.rot = Math.atan2(n.x - p.x, n.z - p.z);
   p.gatherDur = gatherTime(p.boons, n.k);
   if (p.gatherT >= p.gatherDur) {
+    // harvest() also ends this gather
     harvest(sim, p, n);
-    p.gatherT = 0;
-    p.gatherId = null;
   }
 }
 
@@ -265,8 +264,9 @@ export function bank(sim, p, where = 'home') {
 export const boonAffinity = (k) => BOONS[k]?.aff || null;
 
 export function offerBoons(sim, p) {
-  // a boon for a skill only makes sense if the heir carries that skill now
-  const carried = new Set(loadoutOf(p).map((a) => a.key));
+  // a boon for a skill only makes sense if the heir can use that skill now:
+  // slotted in the arc, or known and waiting in the quick button's fan
+  const carried = new Set([...loadoutOf(p), ...spareAbilities(p)].map((a) => a.key));
   const pool = Object.entries(BOONS)
     .filter(([k, b]) => (!b.fac || b.fac === p.faction) && (!b.aff || b.aff === p.affinity) && !(b.unique && p.boons[k]) && !(b.max && (p.boons[k] || 0) >= b.max))
     .filter(([k]) => !(k === 'marksman' && p.kind !== 'ranged'))
