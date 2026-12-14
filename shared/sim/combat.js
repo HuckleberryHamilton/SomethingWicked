@@ -341,7 +341,7 @@ export function damage(sim, src, tgt, amt, o = {}) {
     if (!src || src.t !== 'p' || !hostile(sim, src, tgt)) return 0;
     tgt.hp -= amt;
     tgt.contrib[src.id] = (tgt.contrib[src.id] || 0) + amt;
-    sim.emit({ e: 'hit', id: 'b' + tgt.idx, amt: Math.round(amt), crit: !!o.crit, x: tgt.x, z: tgt.z });
+    sim.emit({ e: 'hit', id: 'b' + tgt.idx, amt: Math.round(amt), crit: !!o.crit, x: tgt.x, z: tgt.z, by: src.id });
     if (tgt.hp <= 0) sim.breach(tgt, src);
     return amt;
   }
@@ -412,8 +412,17 @@ export function damage(sim, src, tgt, amt, o = {}) {
 
   // hits on a player carry where the blow came from, so the HUD can point at it
   const from = tgt.t === 'p' && src && src !== tgt && !o.dot && src.x != null ? { sx: Math.round(src.x * 10) / 10, sz: Math.round(src.z * 10) / 10 } : null;
-  sim.emit({ e: 'hit', id: tgt.id, amt: Math.round(amt + absorbed), crit: !!o.crit, dot: !!o.dot, x: tgt.x, z: tgt.z, pl: tgt.t === 'p', ...from });
-  if (tgt.hp <= 0) sim.kill(tgt, owner && !owner.dead ? owner : src);
+  // and the heir who landed it (a creature's blow counts for whoever called it),
+  // so that heir's XP ribbon can flap; k marks the blow that killed
+  const byP = owner && owner.t === 'p' ? owner : src && src.t === 'p' ? src : null;
+  /** @type {any} */
+  const ev = { e: 'hit', id: tgt.id, amt: Math.round(amt + absorbed), crit: !!o.crit, dot: !!o.dot, x: tgt.x, z: tgt.z, pl: tgt.t === 'p', ...from };
+  if (byP && byP !== tgt) ev.by = byP.id;
+  sim.emit(ev);
+  if (tgt.hp <= 0) {
+    sim.kill(tgt, owner && !owner.dead ? owner : src);
+    if (tgt.dead) ev.k = 1;
+  }
   return amt;
 }
 
