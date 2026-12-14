@@ -440,6 +440,8 @@ export function damage(sim, src, tgt, amt, o = {}) {
     if (tgt.hp <= 0) sim.breach(tgt, src);
     return amt;
   }
+  // rev10: a thing gone under the floor or the water (the caves) can't be struck
+  if (tgt.t === 'm' && tgt.under > t) { sim.emit({ e: 'miss', id: tgt.id, x: tgt.x, z: tgt.z }); return 0; }
   if (tgt.t === 'p') {
     if (tgt.iframes > 0 && !o.dot) { sim.emit({ e: 'miss', id: tgt.id, x: tgt.x, z: tgt.z }); return 0; }
     if (src && src.t === 'p' && !sim.canPvp(src, tgt)) return 0;

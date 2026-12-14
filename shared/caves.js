@@ -297,3 +297,154 @@ export function buildCaves(seed) {
 }
 
 void VALLEY;
+
+// ── what lies about in a network (rev10 caves build) ─────────────────
+
+/**
+ * @typedef {{x:number, z:number, r:number}} Spot
+ * @typedef {{water:Uint8Array, damp:Spot[], firedamp:Spot[], roofs:Spot[],
+ *   fires:{x:number, z:number, kind:'brazier'|'pitlamp', name:string}[],
+ *   nodes:{k:string, x:number, z:number}[], wall:{x:number, z:number},
+ *   packs:{id:string, x:number, z:number}[], places:{id:string, name:string, x:number, z:number, r:number}[]}} Dressing
+ */
+
+/** The networks with the underground river in them (the two long ones). */
+export const FLOODED = new Set(['crowdeep', 'candledeep']);
+
+/** A small stable number for a string, to give each network its own stream. */
+const strHash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+
+/** Nearest floor point to (x, z), searching outward a few tiles. */
+function floorNear(net, x, z, R = 6) {
+  if (caveFloor(net, x, z)) return { x, z };
+  const i0 = Math.floor((x - net.x0) / CTILE), j0 = Math.floor((z - net.z0) / CTILE);
+  for (let r = 1; r <= R; r++) for (let j = j0 - r; j <= j0 + r; j++) for (let i = i0 - r; i <= i0 + r; i++) {
+    if (i < 0 || j < 0 || i >= net.N || j >= net.Nz || net.tiles[j * net.N + i] !== 1) continue;
+    return { x: net.x0 + (i + 0.5) * CTILE, z: net.z0 + (j + 0.5) * CTILE };
+  }
+  return null;
+}
+
+/**
+ * Everything a network holds besides its rock and its monsters: the black
+ * water of the flooded ones, pockets of bad air and firedamp, cracked roofs,
+ * braziers and old miners' lamps, glowcaps, jet and ore, the Names Wall by
+ * the deep hall, the lost packs of a mining crew, and its named places. All
+ * in surface coordinates (add net.dx for the sim), a pure function of the
+ * layout and the seed on its own stream, so the sim and the client agree on
+ * it without a word on the wire. Built once per network.
+ * @param {CaveNet} net @param {number} seed
+ * @returns {Dressing}
+ */
+export function dressOf(net, seed) {
+  const N = /** @type {any} */ (net);
+  if (N.dress && N.dressSeed === seed) return N.dress;
+  const rng = new RNG((seed ^ strHash(net.id) ^ 0x5d1e) >>> 0);
+  const wet = FLOODED.has(net.id);
+  const C = net.chambers;
+  const byId = new Map(C.map((c) => [c.id, c]));
+  const hall = C.find((c) => c.kind === 'hall') || C[C.length - 1];
+  const inner = C.filter((c) => c.kind === 'chamber');
+  const galleries = C.filter((c) => c.kind === 'gallery');
+  const taken = new Set();
+  /** Chambers not yet given something, by a test, in random order. */
+  const takeSome = (n, ok) => {
+    const pool = rng.shuffle(inner.filter((c) => !taken.has(c.id) && ok(c)));
+    const out = pool.slice(0, n);
+    for (const c of out) taken.add(c.id);
+    return out;
+  };
+
+  // the river: along the links of the deeper half of a flooded network, and a pool in the Sump
+  const water = new Uint8Array(net.N * net.Nz);
+  if (wet) {
+    const wetLink = net.links.filter((l) => (byId.get(l.a)?.depth ?? 0) >= 0.5 && (byId.get(l.b)?.depth ?? 0) >= 0.5);
+    const paint = (ax, az, bx, bz, w) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      const i0 = Math.floor((Math.min(ax, bx) - w - net.x0) / CTILE), i1 = Math.floor((Math.max(ax, bx) + w - net.x0) / CTILE);
+      const j0 = Math.floor((Math.min(az, bz) - w - net.z0) / CTILE), j1 = Math.floor((Math.max(az, bz) + w - net.z0) / CTILE);
+      for (let j = Math.max(0, j0); j <= Math.min(net.Nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(net.N - 1, i1); i++) {
+        if (net.tiles[j * net.N + i] !== 1) continue;
+        const px = net.x0 + (i + 0.5) * CTILE, pz = net.z0 + (j + 0.5) * CTILE;
+        const t = len < 0.01 ? 0 : Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / (len * len)));
+        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= w) water[j * net.N + i] = 1;
+      }
+    };
+    for (const l of wetLink) { const a = /** @type {Chamber} */ (byId.get(l.a)), b = /** @type {Chamber} */ (byId.get(l.b)); paint(a.x, a.z, b.x, b.z, 2.2); }
+    paint(hall.x, hall.z, hall.x, hall.z, hall.r * 0.5);
+  }
+
+  // bad air in the dry networks, firedamp in all of them, cracked roofs in the tunnels
+  const damp = wet ? [] : takeSome(3, (c) => c.depth > 0.2).map((c) => ({ x: c.x, z: c.z, r: Math.round(Math.min(7, c.r * 0.7) * 10) / 10 }));
+  const firedamp = takeSome(2, (c) => c.depth > 0.25).map((c) => ({ x: c.x, z: c.z, r: 5 }));
+  const roofs = [];
+  for (const l of net.links) {
+    if (roofs.length >= 3 || l.gate || !rng.chance(0.3)) continue;
+    const a = byId.get(l.a), b = byId.get(l.b);
+    if (!a || !b || a.kind === 'mouth' || b.kind === 'mouth') continue;
+    const p = floorNear(net, (a.x + b.x) / 2, (a.z + b.z) / 2, 3);
+    if (p && !caveWarded(net, p.z) === !caveWarded(net, a.z)) roofs.push({ x: p.x, z: p.z, r: 3 });
+  }
+
+  // light: braziers in the big chambers and either side of the Sump, old miners' lamps in the galleries
+  /** @type {Dressing['fires']} */
+  const fires = [];
+  for (const s of [-1, 1]) { const p = floorNear(net, hall.x + s * hall.r * 0.55, hall.z); if (p) fires.push({ x: p.x, z: p.z, kind: 'brazier', name: 'Brazier' }); }
+  for (const c of inner.filter((c) => c.r >= 8).slice(0, 5)) { const p = floorNear(net, c.x + c.r * 0.4, c.z); if (p) fires.push({ x: p.x, z: p.z, kind: 'brazier', name: 'Brazier' }); }
+  for (const c of galleries) { const p = floorNear(net, c.x, c.z + c.r * 0.4); if (p) fires.push({ x: p.x, z: p.z, kind: 'pitlamp', name: "Old miner's lamp" }); }
+
+  // what can be gathered: glowcaps everywhere (thickest in the galleries), jet near the deep end,
+  // ore and stone along the dry networks, cave-weed near the home mouth
+  /** @type {Dressing['nodes']} */
+  const nodes = [];
+  const place = (k, c) => {
+    for (let t = 0; t < 12; t++) {
+      const a = rng.range(0, 6.28), d = rng.range(0.2, 0.75) * c.r;
+      const p = floorNear(net, c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, 1);
+      if (!p || nodes.some((n) => Math.hypot(n.x - p.x, n.z - p.z) < 4) || fires.some((f) => Math.hypot(f.x - p.x, f.z - p.z) < 2.5)) continue;
+      nodes.push({ k, x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 });
+      return;
+    }
+  };
+  for (const c of galleries) for (let i = 0; i < 3; i++) place('glowcap', c);
+  const cn = C.filter((c) => c.kind === 'chamber' || c.kind === 'hall');
+  while (nodes.filter((n) => n.k === 'glowcap').length < 12 && cn.length) { const before = nodes.length; place('glowcap', rng.pick(cn)); if (nodes.length === before && rng.chance(0.2)) break; }
+  const deep = cn.filter((c) => c.depth >= 0.6);
+  for (let i = 0; i < 5 && deep.length; i++) place('jet', rng.pick(deep));
+  for (let i = 0; i < (wet ? 3 : 6); i++) place(i % 2 ? 'stone' : 'ore', rng.pick(cn));
+  const shallow = cn.filter((c) => c.depth < 0.3);
+  for (let i = 0; i < 3 && shallow.length; i++) place('herb', rng.pick(shallow));
+
+  // the Names Wall: against the rock at the back of the Sump
+  let wall = { x: hall.x, z: hall.z };
+  for (let d = hall.r * 0.5; d < hall.r * 1.6; d += 1) {
+    const zz = hall.z + (net.owner === HUNTER ? -1 : 1) * d;
+    if (!caveFloor(net, hall.x, zz)) break;
+    wall = { x: hall.x, z: zz };
+  }
+
+  // the lost packs of the last shift's crew
+  const packs = [];
+  for (const c of takeSome(2, (c) => c.depth > 0.15 && c.depth < 0.8)) { const p = floorNear(net, c.x - c.r * 0.3, c.z); if (p) packs.push({ id: `${net.id}:pack${packs.length}`, x: p.x, z: p.z }); }
+
+  // named places, found by walking into them
+  const places = [{ id: `${net.id}:sump`, name: `The Sump of ${net.name}`, x: hall.x, z: hall.z, r: hall.r }];
+  const g0 = galleries[0];
+  if (g0) places.push({ id: `${net.id}:gallery`, name: `Glowcap Gallery`, x: g0.x, z: g0.z, r: g0.r });
+  const drip = inner.find((c) => c.depth > 0.3 && c.depth < 0.6);
+  if (drip) places.push({ id: `${net.id}:drip`, name: 'The Drip', x: drip.x, z: drip.z, r: drip.r });
+  const squeeze = inner.slice().sort((a, b) => a.r - b.r)[0];
+  if (squeeze && squeeze !== drip) places.push({ id: `${net.id}:squeeze`, name: 'The Squeeze', x: squeeze.x, z: squeeze.z, r: Math.max(4, squeeze.r) });
+
+  const out = { water, damp, firedamp, roofs, fires, nodes, wall, packs, places };
+  N.dress = out;
+  N.dressSeed = seed;
+  return out;
+}
+
+/** Is surface point (x, z) in this network's black water? */
+export function caveWet(net, seed, x, z) {
+  if (!FLOODED.has(net.id)) return false;
+  const i = Math.floor((x - net.x0) / CTILE), j = Math.floor((z - net.z0) / CTILE);
+  return i >= 0 && j >= 0 && i < net.N && j < net.Nz && dressOf(net, seed).water[j * net.N + i] === 1;
+}

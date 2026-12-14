@@ -15,7 +15,8 @@ export function worldPrint(w) {
     camps: h(w.camps),
     lairs: h(w.lairs),
     landmarks: h(w.landmarks),
-    nodes: h(w.nodes),
+    // the valley's own nodes (rev10 appends the caves' and the flanks' after these)
+    nodes: h(w.nodes.slice(0, w.nodesCore ?? w.nodes.length)),
     spawns: h(w.spawns),
     delveSites: h(w.delveSites.map((d) => [d.id, d.x, d.z, d.side])),
     blockers: h(w.blockers.slice(0, w.blockersCore ?? w.blockers.length)),

@@ -116,6 +116,12 @@ function wander(sim, m, d) {
 
 /** Monsters you badly outlevel won't come for you. Lets low-risk farming exist. */
 function aggroRadius(d, m, p) {
+  const r = baseAggro(d, m, p);
+  // rev10: below ground, light decides who is noticed (shared/sim/caves.js)
+  return r > 0 && p.noticeR != null && caves.below(p) ? caves.noticeAt(d, r, p) : r;
+}
+
+function baseAggro(d, m, p) {
   // druids: wild beasts let them pass unless struck first
   if (p.affinity === 'druid' && d.family === 'beast' && !m.owners && !m.threat[p.id]) return 0;
   if (m.owners) return m.owners.has(p.houseId) ? d.aggro * 1.6 : 0;
@@ -170,12 +176,12 @@ export function think(sim, m) {
 
   let tgt = m.target != null ? sim.ents.get(m.target) : null;
   // camps are sanctuary: nothing follows you in
-  if (tgt && (tgt.dead || (tgt.t !== 'p' && !(tgt.t === 'm' && tgt.ally)) || tgt.atCamp || veiled(sim, tgt) || dist(m, tgt) > d.aggro * 2.4 || tgt.linger > 0 && tgt.rel === 0)) { m.target = null; tgt = null; if (!m.owners) m.leash = true; }
+  if (tgt && (tgt.dead || (tgt.t !== 'p' && !(tgt.t === 'm' && tgt.ally)) || tgt.atCamp || veiled(sim, tgt) || dist(m, tgt) > (caves.below(m) ? Math.max(d.aggro * 2.4, caves.GIVE_UP_R) : d.aggro * 2.4) || tgt.linger > 0 && tgt.rel === 0)) { m.target = null; tgt = null; if (!m.owners) m.leash = true; }
   if (dist(m, m.home) > m.leashR) { m.leash = true; m.target = null; return; }
 
   if (!tgt && (idle || (sim.tickN + m.id) % 10 === 0)) {
     let best = null, bd = Infinity;
-    for (const e of sim.near(m.x, m.z, d.aggro * (m.owners ? 1.6 : 1))) {
+    for (const e of sim.near(m.x, m.z, Math.max(d.aggro * (m.owners ? 1.6 : 1), caves.below(m) ? caves.SEARCH_R : 0))) {
       if (e.dead) continue;
       if (e.t === 'm' && e.ally) {
         // creatures fighting for players draw the eye (illusions most of all)

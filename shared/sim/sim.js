@@ -917,7 +917,8 @@ export class Sim {
   wade(e) {
     if (e.inst) return 1;
     if ((this.tickN + e.id) % 4 === 0 || e.wadeK == null) {
-      const d = this.world.waterAt(e.x, e.z);
+      // rev10: below ground the black water of the flooded Deeps (shared/sim/caves.js)
+      const d = caves.below(e) ? caves.wetAt(this, e) : this.world.waterAt(e.x, e.z);
       let k = 1;
       if (d > 0.02 && !this.onBridge(e.x, e.z)) k = 1 - 0.2 - 0.35 * d;
       e.wadeK = k;

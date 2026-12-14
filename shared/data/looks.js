@@ -112,6 +112,9 @@ export const HAT_LOOK = {
   starwoven_hat: { shape: 'cone', c: '#1e2a5c', band: '#cfd4da', star: true, h: 0.75 },
   tricorn: { shape: 'tricorn', c: '#2a221c', band: '#c9a463' },
   feathercap: { shape: 'cap', c: '#3f6a32', band: '#6b4a2b', f: '#c8382c' },
+  // rev10 caves: an owl-eyed witch's hood and a miner's helm with its lamp
+  owlglass_hood: { shape: 'hood', c: '#2c2a3a', band: '#c9b27a' },
+  miners_helm: { shape: 'cap', c: '#6a5a3c', band: '#2a221c', f: '#f2d27a' },
   plumed_hat: { shape: 'brim', c: '#4a2a3a', band: '#c9a463', f: '#f2efe6' },
   capotain: { shape: 'tall', c: '#15110e', band: '#2a2420' },
 };

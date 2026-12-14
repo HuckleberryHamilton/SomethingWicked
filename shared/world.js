@@ -11,7 +11,7 @@ import { LAIR_KINDS } from './data/lairs.js';
 import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, regionPairCore, RIVERS, riverZ, bridgeOf } from './regions.js';
 import { giantSizes, coreOf, SOLID_GAP } from './scenery.js';
 import { FLANKS, PASSES, flankAt, flankOf, edgesWide, outsideWide as outsideWideG, wallSideX, beckAt } from './shape.js';
-import { buildCaves } from './caves.js';
+import { buildCaves, dressOf } from './caves.js';
 
 /** Winding road from haven to haven, following the valley's spine. */
 export const roadX = (z) => {
@@ -907,7 +907,40 @@ function addRev10(world, seed, props, blockers, bgrid, keepOut) {
   world.caves = caves;
   world.flankSpots = flankSpots;
   world.passSpots = passSpots;
+  addCaveNodes(world, seed);
   void keepOut;
+}
+
+/**
+ * rev10 caves: what can be gathered in the Deeps and on the flanks, after
+ * the old valley's nodes (world.nodesCore marks where those end, so every old
+ * node keeps its id). Cave nodes stand in the sim's cave space (x + net.dx).
+ */
+function addCaveNodes(world, seed) {
+  const nodes = world.nodes;
+  world.nodesCore = nodes.length;
+  const add = (k, x, z) => nodes.push({ id: nodes.length, k, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+  // a node in the valley keeps clear of the giants' trunks (as every node does)
+  const giants = world.props.filter((p) => p.g);
+  const clear = (x, z) => giants.every((p) => Math.abs(p.x - x) > 30 || Math.abs(p.z - z) > 30 || coreOf(p, p.g) <= Math.hypot(p.x - x, p.z - z) - 2.3);
+  const addClear = (k, x, z) => {
+    for (const [ox, oz] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [2.5, 2.5], [-2.5, -2.5]]) if (clear(x + ox, z + oz)) { add(k, x + ox, z + oz); return true; }
+    return false;
+  };
+  for (const net of world.caves) {
+    for (const n of dressOf(net, seed).nodes) add(n.k, n.x + net.dx, n.z);
+    // the cave leaking out: two glowcaps on the valley floor at each mouth
+    for (const m of net.mouths) {
+      const out = net.side < 0 ? 1 : -1;
+      addClear('glowcap', m.x + out * 3, m.z - 2.5);
+      addClear('glowcap', m.x + out * 3.6, m.z + 2.5);
+    }
+  }
+  // the flanks: a little moonshard and stone on the new ground (the first open spots of each)
+  for (const F of FLANKS) {
+    let i = 0;
+    for (const s of world.flankSpots.filter((s) => s.flank === F.id).slice(0, 5)) if (clear(s.x, s.z)) { add(i < 2 ? 'moonshard' : 'stone', s.x, s.z); i++; }
+  }
 }
 
 void hash2;
