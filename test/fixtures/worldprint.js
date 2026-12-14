@@ -14,9 +14,9 @@ export function worldPrint(w) {
     ways: h(w.ways),
     camps: h(w.camps),
     lairs: h(w.lairs),
-    landmarks: h(w.landmarks),
-    nodes: h(w.nodes),
-    spawns: h(w.spawns),
+    landmarks: h(w.landmarks.slice(0, w.landmarksCore ?? w.landmarks.length)),
+    nodes: h(w.nodes.slice(0, w.nodesCore ?? w.nodes.length)),
+    spawns: h(w.spawns.slice(0, w.spawnsCore ?? w.spawns.length)),
     delveSites: h(w.delveSites.map((d) => [d.id, d.x, d.z, d.side])),
     blockers: h(w.blockers.slice(0, w.blockersCore ?? w.blockers.length)),
     // the valley's own props (rev10 appends new ones after these)

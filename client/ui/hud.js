@@ -293,6 +293,7 @@ export class Hud {
     // the calling seals the cork in its wax once it is chosen (from level 3)
     const Acall = me.aff ? AFFINITIES[me.aff] : null;
     this.vessel.set(me.hp / me.mh, me.sh / me.mh, (me.ap ?? 0) / (me.mx || 100), xpf, Acall ? Acall.color : '');
+    this.vessel.setChill((me.ch || 0) / 100);
     if (this.vals.get('seal') !== (me.aff || '')) {
       this.vals.set('seal', me.aff || '');
       const seal = this.el('seal');
@@ -1149,6 +1150,8 @@ export class Hud {
     }
     for (const [x, z] of extra?.allies || []) dot(x, z, 1.8, '#9fd2ff');
     for (const [x, z] of extra?.foes || []) dot(x, z, 2.4, '#ff6b6b');
+    // rev10: your pass's beacon is lit: enemy heirs on your side's ground
+    for (const [x, z] of snap.me.bc || []) { dot(x, z, 3.4, '#ffa23a'); dot(x, z, 1.6, '#3a1a08'); }
     for (const m of snap.party) dot(m.x, m.z, 2.6, '#8ff09a');
     // grudge: the heir of the House that took your last one, when near
     const gr = extra?.grudge;
@@ -1226,6 +1229,12 @@ export class Hud {
     } else if (me.way >= 0 && !me.dead && !me.tr) {
       label = me.way === w.ways.find((x) => x.faction === this.faction && x.hearth)?.id ? 'Waystones: travel' : `${w.ways[me.way].name}: travel`;
       act = 'travel';
+    } else if (!me.dead) {
+      // rev10: a fire to light, or something to do on the pass (beacon, cairn, gate, a search)
+      const fire = me.lg > 0 ? null : (me.fi || []).find((f) => Math.hypot(f[1] - me.x, f[2] - me.z) < 3 && f[3] >= 0 && f[3] < 200);
+      if (me.lg > 0) { label = 'Lighting…'; act = 'none'; }
+      else if (fire) { label = 'Light the fire'; act = 'fire:' + fire[0]; }
+      else if (me.pa) { label = me.pa[0]; act = `area:${me.pa[1]}:${me.pa[2]}`; }
     }
     btn.hidden = !label;
     if (label && btn.textContent !== label) btn.textContent = label;

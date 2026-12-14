@@ -761,6 +761,8 @@ class App {
     if (act.startsWith('rouse:')) this.cmd({ c: 'rouse', id: +act.slice(6) });
     else if (act.startsWith('delve:')) this.cmd({ c: 'delve', id: +act.slice(6) });
     else if (act === 'dexit') this.cmd({ c: 'delve_exit' });
+    else if (act.startsWith('fire:')) this.cmd({ c: 'fire', id: +act.slice(5) });
+    else if (act.startsWith('area:')) { const [, k, id] = act.split(':'); this.cmd({ c: 'area', k, id: +id }); }
     else if (act === 'travel') this.sheets.map();
   }
 

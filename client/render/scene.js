@@ -372,6 +372,10 @@ export class Scene {
   fxEvent(ev, y, v) {
     const T = this.time;
     switch (ev.k) {
+      case 'firelit': this.burst(ev.x, y + 0.8, ev.z, 36, [1, 0.6, 0.2], 4, 1.2, 0.5, -3, true); this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.6, t0: T, life: 1.0, col: hex('#ff9a3c') }); break;
+      case 'gust': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 1.2, col: hex('#dfefff') }); this.burst(ev.x - (ev.dx || 0) * ev.r, y + 1.2, ev.z - (ev.dz || 0) * ev.r, 40, [0.92, 0.96, 1], 9, 1.2, ev.r * 0.5, 0); break;
+      case 'howl': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 15, t0: T, life: 0.9, col: hex('#a8c8ff') }); break;
+      case 'cairn': this.burst(ev.x, y + 1, ev.z, 30, [0.9, 0.9, 0.85], 3, 1.2, 0.6, -3, true); this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.8, t0: T, life: 1.4, col: hex('#f2efe6') }); break;
       case 'hexfire': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.5, col: hex('#b27bff') }); this.burst(ev.x, y + 0.5, ev.z, 30, [0.7, 0.4, 1], 8, 0.7, ev.r); break;
       case 'bramble': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: hex('#5fbf5a') }); this.burst(ev.x, y + 0.3, ev.z, 26, [0.4, 0.85, 0.35], 6, 0.6, ev.r); break;
       case 'slam': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.45, col: hex('#ff5a3c') }); this.burst(ev.x, y + 0.3, ev.z, 30, [1, 0.55, 0.3], 7, 0.6, ev.r); this.shake = 0.35; break;

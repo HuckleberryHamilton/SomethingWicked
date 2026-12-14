@@ -9,6 +9,7 @@ import { fbm, hash2, vnoise } from '../../shared/rng.js';
 import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
 import { sceneryScale, sceneryTint, propWidth, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT } from './scenery.js';
 import { lookOf, LOOK_COUNT, DYES, FACTION_DYE, HAT_LOOK, BOOT_LOOK } from '../../shared/data/looks.js';
+import { passMonster, passProp, passNode } from './models_pass.js';
 
 /** How many looks each faction has: the scene builds a body for each. */
 export const LOOKS_PER_FACTION = LOOK_COUNT;
@@ -527,6 +528,8 @@ export function monster(type) {
         g.cyl(Math.sin(a) * 1.2, 4.55, Math.cos(a) * 0.6 - 0.4, 0.2, 0, 1.1 + (i % 2) * 0.5, 4, C.bone);
       }
       break;
+    default:
+      passMonster(g, type); // rev10: the passes' creatures (models_pass.js)
   }
   return g;
 }
@@ -754,6 +757,8 @@ export function prop(g, k, x, y, z, s, r, zi, m = 1) {
     case 'menhir':
       g.at(x, y - 0.2, z, ry, s).box(0, 1.1, 0, 0.55, 2.4, 0.4, C.rock2);
       break;
+    default:
+      passProp(g, k, x, y, z, s, r); // rev10: the passes' props (models_pass.js)
   }
   g.at();
 }
@@ -790,6 +795,8 @@ export function node(k) {
       g.cyl(0.25, 0, 0.1, 0.14, 0, 0.7, 5, shade(C.moon, 0.9), { tipX: 0.12 });
       g.cyl(-0.22, 0, 0.05, 0.12, 0, 0.6, 5, shade(C.moon, 1.1), { tipX: -0.12 });
       break;
+    default:
+      passNode(g, k); // rev10: frostwort and sky-iron (models_pass.js)
   }
   return g;
 }

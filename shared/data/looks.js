@@ -3,6 +3,7 @@
 // chosen when the House is founded. The robe or coat stays the faction's own;
 // the look sets skin, hair, beard and the colour of the hat band, so the 3D
 // heir and the portrait on the HUD card always match.
+import { HAT_LOOK_PASS, BOOT_LOOK_PASS } from './items_pass.js';
 
 /**
  * @typedef {{ name: string, sex: 'f'|'m', skin: string, hair: string, style: 'long'|'curls'|'short'|'braid'|'bun', beard: ''|'goatee'|'full'|'moustache', band: string }} Look
@@ -114,6 +115,8 @@ export const HAT_LOOK = {
   feathercap: { shape: 'cap', c: '#3f6a32', band: '#6b4a2b', f: '#c8382c' },
   plumed_hat: { shape: 'brim', c: '#4a2a3a', band: '#c9a463', f: '#f2efe6' },
   capotain: { shape: 'tall', c: '#15110e', band: '#2a2420' },
+  // rev10: the passes' warm hats
+  ...HAT_LOOK_PASS,
 };
 
 /** Boots: the boot's colour, and its cuff or trim. @type {Record<string, { c: string, cuff: string, plate?: string }>} */
@@ -126,6 +129,8 @@ export const BOOT_LOOK = {
   hobnail_boots: { c: '#3d2b1d', cuff: '#8a8478' },
   trackers_boots: { c: '#5c4a32', cuff: '#3d5a32' },
   silvered_greaves: { c: '#3d3a40', cuff: '#cfd4da', plate: '#cfd4da' },
+  // rev10: the passes' boots
+  ...BOOT_LOOK_PASS,
 };
 
 /**

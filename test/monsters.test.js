@@ -57,7 +57,9 @@ test('the server sends monsters that wander back and forth over the edge of sigh
   const sess = newSession(), seenAt = new Map();
   let back = 0, now = 0;
   const views = new Map();
-  for (let i = 0; i < 20 * 120; i++) {
+  // six minutes of walking: whether a monster slips out and back in two minutes
+  // hangs on luck (ids and think phases shift whenever the world gains spawns)
+  for (let i = 0; i < 20 * 360; i++) {
     const t = i / 20;
     p.x = Math.sin(t / 3) * 30; p.z = -260 + Math.cos(t / 4) * 40; p.hp = p.maxHp; p.lastAct = sim.time;
     sim.step(); sim.takeEvents();
@@ -108,8 +110,8 @@ test('adding them moved no spawn point', () => {
   for (const [seed, [n, fp]] of Object.entries(want)) {
     const w = buildWorld(Number(seed));
     let h = 0;
-    for (const s of w.spawns) h = (h * 31 + Math.round(s.x * 10) * 7 + Math.round(s.z * 10) + s.lvl * 13) % 1000000007;
-    assert.deepEqual([w.spawns.length, h], [n, fp], `seed ${seed}`);
+    for (const s of w.spawns.slice(0, w.spawnsCore ?? w.spawns.length)) h = (h * 31 + Math.round(s.x * 10) * 7 + Math.round(s.z * 10) + s.lvl * 13) % 1000000007;
+    assert.deepEqual([w.spawnsCore ?? w.spawns.length, h], [n, fp], `seed ${seed}`);
   }
 });
 

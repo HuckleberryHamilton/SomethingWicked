@@ -12,6 +12,7 @@ import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, regionPairCore, RIVERS, ri
 import { giantSizes, coreOf, SOLID_GAP } from './scenery.js';
 import { FLANKS, PASSES, flankAt, flankOf, edgesWide, outsideWide as outsideWideG, wallSideX, beckAt } from './shape.js';
 import { buildCaves } from './caves.js';
+import { dressPasses } from './passworld.js';
 
 /** Winding road from haven to haven, following the valley's spine. */
 export const roadX = (z) => {
@@ -773,6 +774,7 @@ export function buildWorld(seed) {
   }
   world.trunks = giants.trunks;
   addRev10(world, seed, props, blockers, bgrid, keepOut);
+  dressPasses(world, seed);
   return world;
 }
 
