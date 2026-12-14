@@ -304,6 +304,22 @@ export const SPECIAL = {
   },
 };
 
+// ── where a fallen heir wakes ─────────────────────────────────────────
+/**
+ * A heir knocked down on their own pass (above the snowline, where the fall
+ * is "fallen, not slain") wakes at the Bothy fire at the foot, wounded; the
+ * bag stays up on the snow. Elsewhere: null (the sim's own rule).
+ * @returns {{x:number, z:number, name:string}|null}
+ */
+export function wakeAt(sim, p) {
+  if (p.inst) return null;
+  const at = passAt(p.x, p.z);
+  if (!at || at.d > 20 || at.pass.faction !== p.faction) return null;
+  const bothy = kitOf(sim, at.pass.id)?.fires.find((f) => f.at === 'foot');
+  if (!bothy) return null;
+  return { x: bothy.x + sim.rng.range(-1.2, 1.2), z: bothy.z + sim.rng.range(1.5, 2.5), name: bothy.name };
+}
+
 // ── what a heir can do here ───────────────────────────────────────────
 /** The pass action a heir standing at p can take: [label, k, id] or null. */
 export function actionHere(sim, p) {

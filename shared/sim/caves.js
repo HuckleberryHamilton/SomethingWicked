@@ -104,6 +104,22 @@ export function leave(sim, p) {
   return { ok: true, msg: `You climb out of ${net.name}` };
 }
 
+/**
+ * A heir knocked out below (under their own haven or frontier, where it is
+ * "fallen, not slain") wakes just outside their network's home mouth, wounded;
+ * the bag stays down in the dark where they fell. Elsewhere: null.
+ * @returns {{x:number, z:number, name:string}|null}
+ */
+export function wakeAt(sim, p) {
+  if (!below(p)) return null;
+  const net = netAt(sim, p.x);
+  if (!net) return null;
+  const own = net.owner === p.faction ? net : (sim.world.caves || []).find((n) => n.owner === p.faction && n.side === net.side) || null;
+  const m = own?.mouths.find((x) => x.kind === 'home');
+  if (!m) return null;
+  return { x: m.x + (own.side < 0 ? 1.8 : -1.8) + sim.rng.range(-0.6, 0.6), z: m.z + sim.rng.range(-1, 1), name: own.name };
+}
+
 /** Which side may an entity stand on: a heir's faction, a pet's owner's. */
 const sideOf = (e) => (e.t === 'p' ? e.faction : e.ally ? e.ally.faction : null);
 

@@ -1108,7 +1108,10 @@ export class Sim {
       victim.hp = victim.maxHp * 0.6;
       if (killerP) this.feedLine(`${killerP.name} knocked ${victim.name} down in ${where}`, 'pvp');
       this.toast(victim, 'You have fallen. Your bag lies where you fell. Wounded for a minute.', 'warn');
-      this.toHearth(victim, null);
+      // up a pass you wake at the Bothy, below at your home mouth; else the hearth
+      const wake = specials.wakeAt(this, victim);
+      if (wake) this.arrive(victim, { x: wake.x, z: wake.z }, null);
+      else this.toHearth(victim, null);
       return;
     }
 

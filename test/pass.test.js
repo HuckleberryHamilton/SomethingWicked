@@ -118,3 +118,17 @@ test('shutting the fold gate moves the Lost Shepherd on', () => {
   assert.equal(sim.command(p, { c: 'area', k: 'gate', id: 0 }).ok, true);
   assert.equal(q.have, 1);
 });
+
+test('a heir knocked down above the snowline wakes at the Bothy fire', () => {
+  const sim = quiet();
+  calm(sim);
+  for (const f of ['witch', 'hunter']) {
+    const p = heir(sim, f), K = kit(sim, f);
+    put(p, K.places.cairn);
+    sim.kill(p, null);
+    assert.ok(!p.dead, `${f}: fallen, not slain`);
+    const bothy = K.fires.find((x) => x.at === 'foot');
+    assert.ok(Math.hypot(p.x - bothy.x, p.z - bothy.z) < 4, `${f}: at ${bothy.name}`);
+    assert.ok(p.wounded > 0, `${f}: wounded`);
+  }
+});

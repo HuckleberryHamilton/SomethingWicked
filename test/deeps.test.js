@@ -189,3 +189,22 @@ test('a heir slain under the contested middle is cut into the wall', () => {
   if (rec) assert.equal(rec.cave, net.name);
   else assert.equal(p.ledger.cave, net.name);
 });
+
+test('a heir knocked out below wakes outside their home mouth; the bag stays down in the dark', () => {
+  const sim = quiet();
+  for (const faction of ['witch', 'hunter']) {
+    const net = sim.world.caves.find((n) => n.owner === faction);
+    const p = heir(sim, faction, 12);
+    down(sim, p, net, shallow(net));
+    const fellX = p.x;
+    assert.ok(inCaveSpace(fellX));
+    sim.kill(p, null);
+    assert.ok(!p.dead, `${faction}: fallen, not slain`);
+    assert.ok(!inCaveSpace(p.x), `${faction}: woke up top`);
+    const m = net.mouths.find((x) => x.kind === 'home');
+    assert.ok(Math.hypot(p.x - m.x, p.z - m.z) < 4, `${faction}: at the home mouth of ${net.name}`);
+    const hearth = sim.world.towns[faction].hearth;
+    assert.ok(Math.hypot(p.x - hearth.x, p.z - hearth.z) > 20, `${faction}: not at the hearth`);
+    assert.ok([...sim.caches].some((c) => inCaveSpace(c.x)), `${faction}: the bag lies below`);
+  }
+});

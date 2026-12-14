@@ -14,6 +14,7 @@
 //   view(sim, p)       extra fields for the snapshot's `me`
 //   botBrain(sim, p, B) → true when it took over this bot's think
 //   command(sim, p, cmd) → a result for the 'area' command, or null if not its own
+//   wakeAt(sim, p)     → {x, z, name} where a heir knocked down here (fallen) wakes, or null for the hearth
 import { MONSTERS } from '../data/monsters.js';
 import * as pass from './pass.js';
 import * as caves from './caves.js';
@@ -66,6 +67,12 @@ export function view(sim, p) {
 export function command(sim, p, cmd) {
   for (const H of HALVES) { const r = H.command(sim, p, cmd); if (r) return r; }
   return { ok: false, msg: 'Nothing to do here' };
+}
+
+/** Where a fallen heir wakes, if a half has its own place for it (the Bothy, the home mouth). */
+export function wakeAt(sim, p) {
+  for (const H of HALVES) { const w = H.wakeAt(sim, p); if (w) return w; }
+  return null;
 }
 
 export function botBrain(sim, p, B) {
