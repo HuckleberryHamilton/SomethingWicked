@@ -836,13 +836,17 @@ body.hunter .lookpick.on { border-color: #ff9a52; background: rgba(220,120,60,.2
    everything; the name sits low on it, tucked just under the glass. The
    round map, the season strip and every plate are pinned to the screen
    edges at every size, so nothing drifts toward the middle.
+   The banner is as long as its lines need (the name, the House, and from
+   the second heir on which of the line), so nothing on it is cut short;
+   the top of the cloth behind the glass is left blank on purpose. Its
+   height is --cardh, and everything that hangs under the card follows it.
    ════════════════════════════════════════════════════════════════════ */
 :root { --pd: 52px; --vsw: 86px; --vsh: 114px; --cardw: 148px; --vx: calc(var(--pd) - 10px); --mapd: 96px; --pad: 6px;
   --cloth: #3a2766; --cloth2: #241640; --trim: #d9b46a; }
 body.hunter { --cloth: #6a2218; --cloth2: #3c120c; --trim: #e0b878; }
 
 #top { position: absolute; top: calc(var(--sat) + var(--pad)); left: calc(var(--sal) + var(--pad)); right: auto; display: block; height: auto; width: var(--cardw); pointer-events: none; z-index: 3; }
-#card { position: relative; width: var(--cardw); height: calc(var(--vsh) + 44px); pointer-events: auto; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+#card { position: relative; width: var(--cardw); min-height: calc(var(--vsh) + 44px); padding: calc(var(--vsh) - 8px) 6px 26px calc(var(--pd) / 2 + 12px); pointer-events: auto; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
 #card:focus-visible { filter: drop-shadow(0 0 4px var(--acc)); }
 
 /* the banner: a long cloth on a brass rod, hung at the portrait's top */
@@ -850,17 +854,20 @@ body.hunter { --cloth: #6a2218; --cloth2: #3c120c; --trim: #e0b878; }
 #hbanner .cloth { position: absolute; inset: 4px 4px 0; width: calc(100% - 8px); height: calc(100% - 4px); overflow: visible; }
 #hbanner .bk { fill: var(--cloth); }
 #hbanner .tr { fill: none; stroke: var(--trim); stroke-width: 1.4px; vector-effect: non-scaling-stroke; opacity: .85; }
-#hbanner::before { content: ''; position: absolute; inset: 4px 4px 0; clip-path: polygon(3% 0, 97% 0, 97% 100%, 50% 88%, 3% 100%); pointer-events: none;
+#hbanner::before { content: ''; position: absolute; inset: 4px 4px 0; clip-path: polygon(3% 0, 97% 0, 97% 100%, 50% 93%, 3% 100%); pointer-events: none;
   background: linear-gradient(90deg, rgba(0,0,0,.35), transparent 18%, rgba(255,255,255,.07) 34%, transparent 50%, rgba(255,255,255,.05) 68%, rgba(0,0,0,.35)),
     linear-gradient(180deg, rgba(255,230,190,.1), transparent 30%, var(--cloth2)); }
 #hbanner .rod { position: absolute; left: 0; right: 0; top: 0; height: 6px; border-radius: 3px; background: linear-gradient(180deg, #fff0c4, #d8b06a 40%, #8a6230 75%, #4a3218); box-shadow: 0 2px 3px rgba(0,0,0,.6); }
 #hbanner .rod::before, #hbanner .rod::after { content: ''; position: absolute; top: -2px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff0c4, #c9a463 50%, #5a3e1c); box-shadow: 0 1px 2px rgba(0,0,0,.6); }
 #hbanner .rod::before { left: -4px; } #hbanner .rod::after { right: -4px; }
 
-/* the name on the banner: wide and high, a few pixels behind the glass's foot */
-#card .ntext { position: absolute; z-index: 2; left: calc(var(--pd) / 2 + 12px); right: 6px; top: calc(var(--vsh) - 8px); display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: none; }
+/* the name on the banner: wide and high, a few pixels behind the glass's foot.
+   It sits in the card's flow, so a longer House or the line's number lengthens the cloth. */
+#card .ntext { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: none; }
 #heir-name { display: block; max-width: 100%; font: 700 19px/1 var(--display); letter-spacing: 1px; color: #fbf0dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 rgba(0,0,0,.7), 0 0 10px color-mix(in srgb, var(--acc) 40%, transparent); }
-#card .ntext .house { display: block; max-width: 100%; margin-top: 2px; font: italic 600 12px/1.15 var(--ui); color: #e9d8b4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+#card .ntext .house { display: block; max-width: 100%; margin-top: 2px; font: italic 600 12px/1.15 var(--ui); color: #e9d8b4; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+#card .ntext .house .hn, #card .ntext .house .hl { display: block; }
+#card .ntext .house .hl { color: #cbbda8; }
 
 /* the portrait, round in a brass ring, just behind the glass */
 #portrait { position: absolute; z-index: 3; left: 0; top: 0; width: var(--pd); height: var(--pd); border-radius: 50%; box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px var(--trim), 0 0 0 4px #5a3e1c, 0 4px 10px rgba(0,0,0,.6); overflow: hidden; background: #241a2c; }
@@ -888,7 +895,7 @@ body.hunter { --cloth: #6a2218; --cloth2: #3c120c; --trim: #e0b878; }
 #card.low #hbanner .tr { stroke: #ff8a8a; }
 
 /* the quick panel: the numbers, a tap away */
-#qp { position: absolute; z-index: 6; left: 0; top: calc(var(--vsh) + 48px); width: 230px; padding: 10px 12px 12px; border-radius: 14px; background: radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 60%), linear-gradient(180deg, rgba(48, 37, 60, .97), rgba(24, 18, 30, .97)); border: 1px solid rgba(201, 164, 99, .5); box-shadow: inset 0 0 0 2px rgba(16, 11, 20, .85), 0 10px 26px rgba(0,0,0,.6); pointer-events: auto; animation: toastin .16s ease-out; }
+#qp { position: absolute; z-index: 6; left: 0; top: calc(var(--cardh, calc(var(--vsh) + 58px)) + 4px); width: 230px; padding: 10px 12px 12px; border-radius: 14px; background: radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 60%), linear-gradient(180deg, rgba(48, 37, 60, .97), rgba(24, 18, 30, .97)); border: 1px solid rgba(201, 164, 99, .5); box-shadow: inset 0 0 0 2px rgba(16, 11, 20, .85), 0 10px 26px rgba(0,0,0,.6); pointer-events: auto; animation: toastin .16s ease-out; }
 #qp[hidden] { display: none; }
 #qp .qg { display: grid; grid-template-columns: 1fr; gap: 3px; }
 #qp .qr { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
@@ -911,7 +918,7 @@ body.hunter { --cloth: #6a2218; --cloth2: #3c120c; --trim: #e0b878; }
 #mapbtns svg { width: 16px; height: 16px; }
 #sub #zone { max-width: 150px; text-align: right; padding: 4px 9px; border-radius: 10px; pointer-events: auto; }
 #sub #zone b { font-size: 15px; } #sub #zone span { font-size: 12px; line-height: 1.2; display: block; }
-body.mapleft #sub { right: auto; left: calc(var(--sal) + var(--pad) + 8px); top: calc(var(--sat) + var(--pad) + var(--vsh) + 52px); align-items: flex-start; }
+body.mapleft #sub { right: auto; left: calc(var(--sal) + var(--pad) + 8px); top: calc(var(--sat) + var(--pad) + var(--cardh, calc(var(--vsh) + 58px)) + 8px); align-items: flex-start; }
 body.mapleft #sub #zone { text-align: left; }
 body.mapleft #mapbtns { left: auto; right: -14px; }
 body.mapleft #qp { left: calc(var(--mapd) + 20px); }
@@ -938,8 +945,8 @@ body.stripfold #season #tracker { display: none; }
 body.stripfold #btn-fold svg { transform: rotate(180deg); }
 
 /* what sits under them */
-#leftcol { top: calc(var(--sat) + var(--pad) + var(--vsh) + 52px); left: calc(var(--sal) + var(--pad) + 40px); max-width: var(--rail, 220px); }
-body.mapleft #leftcol { top: calc(var(--sat) + var(--pad) + var(--vsh) + 52px + var(--mapd) + 60px); }
+#leftcol { top: calc(var(--sat) + var(--pad) + var(--cardh, calc(var(--vsh) + 58px)) + 8px); left: calc(var(--sal) + var(--pad) + 40px); max-width: var(--rail, 220px); }
+body.mapleft #leftcol { top: calc(var(--sat) + var(--pad) + var(--cardh, calc(var(--vsh) + 58px)) + 8px + var(--mapd) + 60px); }
 #target { top: calc(var(--sat) + 132px); width: min(240px, calc(100% - 2 * var(--cardw))); }
 body.stripfold #target { top: calc(var(--sat) + 52px); }
 .pf { font-size: 12px; }
@@ -966,7 +973,7 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
   body.mapleft #season { right: calc(var(--sar) + var(--pad)); }
   #heir-name { font-size: 16px; }
   #card .ntext .house { font-size: 12px; }
-  #leftcol { top: calc(var(--sat) + var(--pad) + var(--vsh) + 46px); }
+  #leftcol { top: calc(var(--sat) + var(--pad) + var(--cardh, calc(var(--vsh) + 58px)) + 2px); }
   #target { top: calc(var(--sat) + 70px); }
 }
 @media (max-height: 480px) and (orientation: landscape) { #heir-house { display: block; } }

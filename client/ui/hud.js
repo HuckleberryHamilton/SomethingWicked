@@ -148,11 +148,14 @@ export class Hud {
     // alone, in the gap between the card and the map, and ignores the map.
     const scrolls = [$('evb'), $('locb')];
     if (typeof ResizeObserver === 'function') {
+      const card = $('card');
       const ro = new ResizeObserver(() => {
         document.documentElement.style.setProperty('--bh', Math.max(...scrolls.map((e) => e.offsetHeight)) + 'px');
+        // the heir's banner is as long as its lines need; what hangs under it follows
+        if (card) document.documentElement.style.setProperty('--cardh', card.offsetHeight + 'px');
         this.placeTarget();
       });
-      for (const e of [...scrolls, $('card')]) if (e) ro.observe(e);
+      for (const e of [...scrolls, card]) if (e) ro.observe(e);
     }
     window.addEventListener('resize', () => this.placeTarget());
     /** what the server last said is being channelled, and the clock that draws its bar */
@@ -225,10 +228,10 @@ export class Hud {
     this.inv = inv;
     this.txt('heir-name', inv?.name || '');
     this.txt('heir-lvl-n', String(me.l));
-    // the line shows on the plate: from the second heir on, which of the line this one is
+    // the line shows on the plate: from the second heir on, which of the line
+    // this one is, on a line of its own under the House so neither is cut short
     const gen = inv?.house?.gen || 1;
-    const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-    this.txt('heir-house', inv?.house?.name ? `House of ${inv.house.name}${gen > 1 ? ` · ${ord(gen)} of the line` : ''}` : '');
+    this.html('heir-house', inv?.house?.name ? `<span class="hn">House of ${esc(inv.house.name)}</span>${gen > 1 ? `<span class="hl">${ordinal(gen)} of the line</span>` : ''}` : '');
     const xpf = me.l >= 25 ? 1 : me.xp / me.need;
     // the calling seals the cork in its wax once it is chosen (from level 3)
     const Acall = me.aff ? AFFINITIES[me.aff] : null;
