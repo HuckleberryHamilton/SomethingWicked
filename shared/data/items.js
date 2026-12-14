@@ -1,5 +1,7 @@
 // @ts-check
 // Items, resources, recipes, decor and home tiers. Pure data.
+import { RESOURCES_PASS, ITEMS_PASS, DECOR_PASS, RECIPES_PASS } from './items_pass.js';
+import { RESOURCES_CAVES, ITEMS_CAVES, DECOR_CAVES, RECIPES_CAVES } from './items_caves.js';
 
 export const RESOURCES = {
   timber: { name: 'Timber', icon: 'log' },
@@ -10,6 +12,9 @@ export const RESOURCES = {
   gel: { name: 'Gorb gel', icon: 'gel' },
   dust: { name: 'Grave dust', icon: 'dust' },
   moonshard: { name: 'Moonshard', icon: 'crystal' },
+  // rev10: the passes and the caves keep their own lists
+  ...RESOURCES_PASS,
+  ...RESOURCES_CAVES,
 };
 
 export const QUALITY = [
@@ -91,6 +96,8 @@ export const ITEMS = {
   hobnail_boots: { name: 'Hobnail Boots', slot: 'boots', fac: 'hunter', arm: 1.4, hp: 4, nimble: 0.12, tier: 1, icon: 'boot' },
   trackers_boots: { name: "Tracker's Boots", slot: 'boots', fac: 'hunter', arm: 2, hp: 8, swift: 0.05, nimble: 0.12, tier: 2, icon: 'boot' },
   silvered_greaves: { name: 'Silvered Greaves', slot: 'boots', fac: 'hunter', arm: 3.4, hp: 14, swift: 0.04, nimble: 0.2, tier: 3, icon: 'boot' },
+  ...ITEMS_PASS,
+  ...ITEMS_CAVES,
 };
 
 /** Display name: heirlooms carry their own. @param {{k:string,hn?:string}} it */
@@ -111,6 +118,10 @@ export function gearStats(it) {
     swift: (d.swift || 0) * m,
     wit: (d.wit || 0) * m,
     nimble: (d.nimble || 0) * m,
+    // rev10: the cold, the ice and the dark
+    warm: (d.warm || 0) * m,
+    grip: d.grip ? 1 : 0,
+    dark: (d.dark || 0) * m,
   };
 }
 
@@ -142,6 +153,8 @@ export const DECOR = {
   map_table: { name: 'Map table', fac: 'hunter', comfort: 4, cost: { timber: 6, dust: 3, gold: 60 } },
   banner: { name: 'House banner', fac: 'hunter', comfort: 1, cost: { hide: 2, gold: 6 } },
   mother_eye: { name: "Mother's Eye", comfort: 8, cost: null, trophy: true },
+  ...DECOR_PASS,
+  ...DECOR_CAVES,
 };
 
 /** Link bits for joining decor (fences): which neighbours of the same kind touch a cell. */
@@ -255,6 +268,8 @@ export const RECIPES = [
   ...Object.entries(DECOR)
     .filter(([, d]) => d.cost)
     .map(([k, d]) => ({ id: 'decor_' + k, cat: 'decor', name: d.name, out: { decor: k }, cost: d.cost })),
+  ...RECIPES_PASS,
+  ...RECIPES_CAVES,
 ];
 
 export const recipeById = Object.fromEntries(RECIPES.map((r) => [r.id, r]));

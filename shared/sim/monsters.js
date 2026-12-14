@@ -12,6 +12,7 @@ import * as daily from './daily.js';
 import * as delves from './delves.js';
 import * as revenants from './revenants.js';
 import * as talk from './talk.js';
+import * as specials from './specials.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -75,7 +76,8 @@ export function tickWake(sim) {
   const awake = [];
   for (const m of sim.monsters) {
     const was = m.asleep;
-    m.asleep = !m.boss && !m.owners && !m.ally && !set.has(wakeKey(m.x, m.z));
+    // rev10: a dormant monster (a pass keeper by day) sleeps whoever is near
+    m.asleep = !!m.dormant || (!m.boss && !m.owners && !m.ally && !set.has(wakeKey(m.x, m.z)));
     if (m.asleep && !was) {
       // nobody is watching: tidy up and go home
       m.x = m.home.x; m.z = m.home.z; m.hp = m.maxHp; m.target = null; m.threat = {}; m.leash = false; m.dots = []; m.wind = 0; m.moving = false;
@@ -123,6 +125,8 @@ export function think(sim, m) {
   const d = MONSTERS[m.type];
   const t = sim.time;
   if (m.ally) { thinkAlly(sim, m, d); return; }
+  // rev10: the passes' and the caves' own behaviours (see shared/sim/specials.js)
+  if (d.special && specials.think(sim, m, d)) return;
   // idle monsters (nothing to chase, nothing pending) think at a quarter of
   // the rate: most of the valley is idle. A stroll under way still takes its
   // step every tick, or it shows on screen as hop, wait, hop
@@ -363,7 +367,7 @@ export function onDeath(sim, m, killer) {
   // a player's creature falling earns nobody anything (an illusion shatters)
   if (d.pet || m.raised) { if (d.decoy) shatter(sim, m); sim.emit({ e: 'fx', k: 'fade', id: m.id, x: m.x, z: m.z }); return; }
   sim.emit({ e: 'fx', k: 'mdeath', id: m.id, x: m.x, z: m.z, type: m.type });
-  if (!m.summoned && !m.spawn?.once && m.lairId == null && m.inst == null) sim.respawns.push({ at: sim.time + (m.boss ? BOSS_RESPAWN : MONSTER_RESPAWN * sim.rng.range(0.8, 1.3)), sp: m.spawn });
+  if (!m.summoned && !m.spawn?.once && m.lairId == null && m.inst == null) sim.respawns.push({ at: sim.time + (m.spawn.respawn ?? (m.boss ? BOSS_RESPAWN : MONSTER_RESPAWN * sim.rng.range(0.8, 1.3))), sp: m.spawn });
   // adds die with whoever called them
   if (m.boss || m.elite) for (const x of [...sim.monsters]) if (x.summoner === m.id) despawn(sim, x);
 
@@ -375,6 +379,7 @@ export function onDeath(sim, m, killer) {
     if (p && (p.t !== 'p' || p.dead)) p = null;
   }
   onKill(sim, m, p);
+  specials.onKill(sim, m, p);
   if (m.lairId != null) lairs.onMobDeath(sim, m);
   if (m.inst != null) delves.onMobDeath(sim, m);
   if (m.rname) revenants.onDeath(sim, m, p);

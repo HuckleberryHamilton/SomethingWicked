@@ -2,6 +2,8 @@
 // Things people and monsters say. Pure data, plain and a little wry: a line
 // should make a player smile and wince at once. {name}, {prev}, {how} and
 // {house} are filled in by shared/sim/talk.js.
+import { BARKS_PASS, KEEPER_LINES_PASS } from './lines_pass.js';
+import { BARKS_CAVES, KEEPER_LINES_CAVES } from './lines_caves.js';
 
 /** What a monster mutters when it picks you out. Types not listed keep quiet. */
 export const BARKS = {
@@ -15,6 +17,8 @@ export const BARKS = {
   knocker: ['Knock knock.', 'Who digs in our rock?', 'Leave the vein be.', 'Tap, tap. Found you.'],
   spriggan: ['Off our wood!', 'Acorn for you!', 'Hee hee. Run.', 'Tell the oaks we got one.'],
   greenteeth: ['Come closer, pet.', 'Mind the water, dear.', 'Such pretty ankles.', 'Down you come.'],
+  ...BARKS_PASS,
+  ...BARKS_CAVES,
 };
 
 /** Share of monsters (of a type that talks) that say something on sight. */
@@ -29,6 +33,8 @@ export const KEEPER_LINES = {
   barrow_king: ['Who walks in my hall unbidden?', 'Kneel. Every crown needs a court.'],
   gorb_mother: ['MY CHILDREN. MY WARREN. MY SUPPER.', 'Another one for the nursery.'],
   revenant: ['I was {name}. I remember the way home.', 'Tell House {house} I am still walking.', 'It is cold where I went. Come and see.'],
+  ...KEEPER_LINES_PASS,
+  ...KEEPER_LINES_CAVES,
 };
 
 /** Said as a party goes below, by kind of delve. */

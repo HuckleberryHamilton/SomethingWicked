@@ -8,6 +8,7 @@ import { isWarded } from '../zones.js';
 import { own } from './guard.js';
 import { harvest } from './economy.js';
 import * as fury from './fury.js';
+import * as specials from './specials.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -64,7 +65,7 @@ export function setLoadout(sim, p, slot, key) {
 }
 
 /** How far gear alone can push move speed, AP regen and the dodge cooldown. */
-export const SWIFT_CAP = 0.2, WIT_CAP = 0.35, NIMBLE_CAP = 0.35;
+export const SWIFT_CAP = 0.2, WIT_CAP = 0.35, NIMBLE_CAP = 0.35, WARM_CAP = 0.6;
 
 /** Recompute derived player stats from level, gear, boons, perks. */
 export function recalc(sim, p) {
@@ -73,7 +74,7 @@ export function recalc(sim, p) {
   let hp = base.hp, power = base.power, armor = base.armor, crit = 0.05;
   let kind = 'ranged', interval = 1.1, range = RANGED_RANGE;
   // gear's quieter gifts: a little life back from each blow, thorns, a lighter step
-  let leech = 0, thorns = 0, swift = 0, wit = 0, nimble = 0;
+  let leech = 0, thorns = 0, swift = 0, wit = 0, nimble = 0, warm = 0, grip = 0, dark = 0;
   const w = p.equip.weapon;
   if (w) {
     const s = gearStats(w);
@@ -90,6 +91,7 @@ export function recalc(sim, p) {
     armor += s.arm; hp += s.hp; crit += s.crit;
     leech += s.leech; thorns += s.thorns; swift += s.swift;
     wit += s.wit; nimble += s.nimble;
+    warm += s.warm; grip += s.grip; dark += s.dark;
   }
   hp *= 1 + 0.12 * (b.vigor || 0);
   hp *= 1 + 0.06 * (perks.hardy || 0);
@@ -114,6 +116,10 @@ export function recalc(sim, p) {
   p.dodgeMax = DODGE.cd * (1 - Math.min(NIMBLE_CAP, nimble));
   p.gearLeech = Math.min(0.12, leech);
   p.gearThorns = Math.min(0.35, thorns);
+  // rev10: warmth slows the cold on a pass, grip holds on ice, dark is metres of sight below
+  p.gearWarm = Math.min(WARM_CAP, warm);
+  p.gearGrip = grip > 0;
+  p.gearDark = dark;
   p.maxAp = AP_MAX + 20 * (b.wellspring || 0);
   p.ap = Math.min(p.maxAp, p.ap ?? p.maxAp);
   p.invDirty = true;
@@ -522,6 +528,8 @@ export function damage(sim, src, tgt, amt, o = {}) {
   sim.emit(ev);
   // Wrath and Zeal fill from blows landed and taken
   fury.onBlow(sim, src, byP, tgt, amt + absorbed, o);
+  // rev10: the cold, noise below ground, monsters' own on-hit effects
+  specials.onBlow(sim, src, byP, tgt, amt + absorbed, o);
   if (tgt.hp <= 0) {
     sim.kill(tgt, owner && !owner.dead ? owner : src);
     if (tgt.dead) ev.k = 1;

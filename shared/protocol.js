@@ -16,9 +16,10 @@ import { dyeOf } from './data/looks.js';
 import { seasonLeft } from './sim/objectives.js';
 import { rallyView } from './sim/raids.js';
 import { furyView } from './sim/fury.js';
+import { view as areaView } from './sim/specials.js';
 
-/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages. */
-export const PROTOCOL = 9;
+/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages; 9 = rev9; 10 = rev10's passes and caves (me.fi, me.lg, me.ch, me.gu, me.cv, me.dk, F.LIT). */
+export const PROTOCOL = 10;
 
 /** Client → server message types. */
 export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping', CHAT: 'chat', SIGNOUT: 'signout', PASSWD: 'passwd' };
@@ -30,6 +31,8 @@ export const F = {
   PARTY: 256, TARGETED: 512, ENRAGED: 1024, WINDUP: 2048, LINGER: 4096, WOUNDED: 8192, MARKED: 16384,
   ALLY: 32768, MINE: 65536, BEGUILED: 131072, EMPOWERED: 262144, WADING: 524288,
   VEILED: 1048576, BROOM: 2097152, OATH: 4194304, AIMING: 8388608, FURY: 16777216,
+  // rev10: carrying a lit lantern below ground (the caves)
+  LIT: 33554432,
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -58,6 +61,7 @@ function flagsOf(e, viewer, now) {
   if (e.oathUntil > now) f |= F.OATH;
   if (e.aimShot) f |= F.AIMING;
   if (e.ally) { f |= F.ALLY; if (e.ally.ownerId === viewer.id) f |= F.MINE; }
+  if (e.lit) f |= F.LIT;
   if (e.beguileT > 0 || e.beguiled > now) f |= F.BEGUILED;
   if (e.empowerUntil > now) f |= F.EMPOWERED;
   if (e.wading) f |= F.WADING;
@@ -148,6 +152,8 @@ export function buildSnapshot(sim, p, session, events) {
       camp: !!p.atCamp, way: p.inst ? -1 : sim.wayAt(p)?.id ?? -1, lair: p.inst ? -1 : lairAt(sim, p.x, p.z)?.id ?? -1, tr: !!p.travelTo,
       dl: delveMine(sim, p), dv: delveAt(sim, p)?.id ?? -1,
       ...furyView(sim, p),
+      // rev10: fires, the pass's cold, the caves' dark (shared/sim/specials.js)
+      ...areaView(sim, p),
     },
     ents,
     meta,

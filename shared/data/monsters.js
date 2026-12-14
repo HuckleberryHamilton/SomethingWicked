@@ -1,6 +1,8 @@
 // @ts-check
 // The valley's PvE. Stats are at level 1 and scale with level.
 // family groups kills on the ledger: gorb, beast, undead, boss.
+import { MONSTERS_PASS } from './monsters_pass.js';
+import { MONSTERS_CAVES } from './monsters_caves.js';
 
 export const MONSTERS = {
   gorblet: { name: 'Gorblet', family: 'gorb', hp: 34, dmg: 5, speed: 3.1, range: 1.3, atk: 1.3, xp: 1, r: 0.45, aggro: 6, drops: { gel: [0, 1] }, gold: [1, 3] },
@@ -52,6 +54,9 @@ export const MONSTERS = {
   hexed_shaman: { name: 'Hexed Shaman', family: 'gorb', hp: 230, dmg: 12, speed: 3, range: 7.5, atk: 1.9, xp: 7.5, r: 1.0, aggro: 10, ranged: true, elite: true, model: 'gorb_shaman', scale: 1.6, slam: { r: 3.2, wind: 1.25 }, summon: { type: 'gorb', n: 1, every: 16, max: 2 }, enrage: 0.3, drops: { gel: [3, 6], herb: [3, 6] }, gold: [22, 40] },
   thorn_mother: { name: 'The Thornmother', family: 'beast', hp: 290, dmg: 10, speed: 2.6, range: 2.2, atk: 1.6, xp: 8.5, r: 1.2, aggro: 10, elite: true, model: 'thornling', scale: 2.2, root: 1.1, slam: { r: 3.4, wind: 1.2 }, summon: { type: 'thornling', n: 2, every: 15, max: 4 }, enrage: 0.3, drops: { herb: [4, 8], timber: [2, 4] }, gold: [22, 40] },
   barrow_king: { name: 'Barrow King', family: 'undead', hp: 300, dmg: 11, speed: 3.1, range: 6, atk: 2.2, xp: 9, r: 1.1, aggro: 10, ranged: true, drain: 0.45, elite: true, model: 'barrow_wight', scale: 1.6, slam: { r: 3.6, wind: 1.35 }, summon: { type: 'barrow_wight', n: 1, every: 18, max: 2 }, enrage: 0.3, drops: { dust: [3, 6], moonshard: [0, 1] }, gold: [26, 46] },
+  // rev10: the passes and the caves keep their own lists
+  ...MONSTERS_PASS,
+  ...MONSTERS_CAVES,
 };
 
 /** Mesh a monster type is drawn with, and its size multiplier. */

@@ -8,7 +8,7 @@ import { calendarAt, tickCalendar } from './calendar.js';
 import { setRally } from './raids.js';
 import { RNG, token } from '../rng.js';
 import { buildWorld } from '../world.js';
-import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
+import { zoneAt, relZone, deathRulingAt, isWarded } from '../zones.js';
 import { edgesWide, outsideWide, passAt, onBeckBridge, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
@@ -31,6 +31,8 @@ import * as daily from './daily.js';
 import * as fury from './fury.js';
 import { own, EQUIP_SLOTS } from './guard.js';
 import { cleanLook, cleanDye } from '../data/looks.js';
+import * as specials from './specials.js';
+import * as fires from './fires.js';
 
 /** Uniform grid for radius queries. Rebuilt every tick (cheap at this scale). */
 class Grid {
@@ -131,6 +133,10 @@ export class Sim {
     /** @type {Set<any>} */ this.traps = new Set();
     /** @type {Set<any>} */ this.caches = new Set();
     this.respawns = [];
+    /** rev10: hand-lit fires (fires.js), pending rockfalls (hazards.js), fire-lit hooks */
+    /** @type {any[]} */ this.fires = [];
+    /** @type {any[]} */ this.rockfalls = [];
+    /** @type {any[]} */ this.onFireLit = [];
     /** @type {Set<number>|null} coarse cells near players, refreshed each second */
     this.wake = null;
     /** monsters awake right now (the only ones that think) */
@@ -487,6 +493,9 @@ export class Sim {
       case 'rouse': res = lairs.rouse(this, p, cmd.id | 0); break;
       case 'delve': res = delves.enter(this, p, cmd.id | 0); break;
       case 'delve_exit': res = delves.leave(this, p); break;
+      // rev10: light a fire stop or a brazier; the passes' and caves' own commands
+      case 'fire': res = fires.light(this, p, cmd.id | 0); break;
+      case 'area': res = specials.command(this, p, cmd); break;
       case 'qtake': res = quests.take(this, p, cmd.id | 0); break;
       case 'qdrop': res = quests.drop(this, p, cmd.id | 0); break;
       case 'qboard': if (quests.atBoard(p)) quests.refreshOffers(this, p); res = { ok: true }; break;
@@ -684,6 +693,7 @@ export class Sim {
     eco.tickNodes(this);
     mon.tickRespawns(this);
     revenants.tick(this);
+    specials.tick(this);
     obj.tick(this);
     if (this.tickN % TICK_HZ === 0) tickCalendar(this);
     if (this.tickN % 20 === 0) daily.today(this);
@@ -696,6 +706,8 @@ export class Sim {
     if (p.beguileT > 0) p.beguileT -= DT;
     combat.tickAp(this, p);
     fury.tick(this, p);
+    specials.tickPlayer(this, p);
+    if (p.dead) return;
     for (let i = 0; i < 3; i++) p.cds[i] = Math.max(0, p.cds[i] - DT);
     for (const k in p.spare) if ((p.spare[k] -= DT) <= 0) delete p.spare[k];
     if (p.shieldT > 0) { p.shieldT -= DT; if (p.shieldT <= 0) p.shield = 0; }
@@ -718,6 +730,12 @@ export class Sim {
     // zone transitions (below ground, the rules of the band above hold)
     const rel = this.relOf(p);
     if (rel !== p.rel) this.onZoneChange(p, p.rel, rel);
+    // the ruling can change inside one zone (a pass's snowline, a cave mouth)
+    else if ((this.tickN + p.id) % 10 === 0 && !p.bot) {
+      const ruling = this.rulingOf(p);
+      if (p.ruling && ruling !== p.ruling) this.emit({ e: 'zone', to: p.id, zone: p.zone, ruling });
+      p.ruling = ruling;
+    }
     // hinterland camps bank your bag and heal you like home
     if (this.tickN % 5 === p.id % 5) {
       const camp = p.rel === 1 ? this.world.camps.find((c) => c.faction === p.faction) : null;
@@ -912,13 +930,16 @@ export class Sim {
     return inst ? inst.ez : p.z;
   }
   relOf(p) { return relZone(p.faction, this.effZ(p)); }
+  /** How a death here would be ruled (rev10: passes and caves add to the bands). */
+  rulingOf(p) { return deathRulingAt(p.faction, p.inst ? 0 : p.x, this.effZ(p)); }
 
   onZoneChange(p, from, to) {
     p.rel = to;
     p.zone = zoneAt(this.effZ(p));
     if (!p.bot) {
       const z = ZONES[p.zone];
-      const ruling = deathRuling(p.faction, this.effZ(p));
+      const ruling = this.rulingOf(p);
+      p.ruling = ruling;
       this.emit({ e: 'zone', to: p.id, zone: p.zone, ruling });
       void z;
     }
@@ -1011,7 +1032,7 @@ export class Sim {
     victim.veilUntil = 0; victim.ambushUntil = 0; victim.broomUntil = 0; victim.aimShot = null;
     victim.oathUntil = 0; victim.weakUntil = 0; victim.slowUntil = 0; victim.waystep = null;
 
-    const ruling = deathRuling(victim.faction, this.effZ(victim));
+    const ruling = this.rulingOf(victim);
     const t = this.time;
     // everyone who bloodied the victim recently shares the credit
     const contrib = Object.entries(victim.dmgLog)

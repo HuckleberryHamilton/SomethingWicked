@@ -49,7 +49,7 @@ function matsHtml(cost, have) {
 
 /** Stat rows for the compare panel: [label, this, equipped, higher is better]. */
 function statRows(it, cur) {
-  const a = gearStats(it), b = cur ? gearStats(cur) : { pow: 0, arm: 0, hp: 0, crit: 0, leech: 0, thorns: 0, swift: 0, wit: 0, nimble: 0 };
+  const a = gearStats(it), b = cur ? gearStats(cur) : { pow: 0, arm: 0, hp: 0, crit: 0, leech: 0, thorns: 0, swift: 0, wit: 0, nimble: 0, warm: 0, grip: 0, dark: 0 };
   const rows = [];
   if (a.pow || b.pow) rows.push(['Power', a.pow, b.pow, 1]);
   if (a.arm || b.arm) rows.push(['Armor', a.arm, b.arm, 1]);
@@ -60,6 +60,9 @@ function statRows(it, cur) {
   if (a.swift || b.swift) rows.push(['Fleetness', a.swift * 100, b.swift * 100, 0, '%']);
   if (a.wit || b.wit) rows.push(['Wit (AP back)', a.wit * 100, b.wit * 100, 0, '%']);
   if (a.nimble || b.nimble) rows.push(['Nimble (dodge)', a.nimble * 100, b.nimble * 100, 0, '%']);
+  if (a.warm || b.warm) rows.push(['Warmth (cold)', a.warm * 100, b.warm * 100, 0, '%']);
+  if (a.grip || b.grip) rows.push(['Grip (ice)', a.grip, b.grip, 0]);
+  if (a.dark || b.dark) rows.push(['Sight below', a.dark, b.dark, 1, ' m']);
   rows.push(['Item level', it.il, cur ? cur.il : 0, 0]);
   return rows;
 }
@@ -78,6 +81,9 @@ function itemLine(it) {
   if (s.swift) parts.push(`+${Math.round(s.swift * 100)}% speed`);
   if (s.wit) parts.push(`+${Math.round(s.wit * 100)}% AP back`);
   if (s.nimble) parts.push(`${Math.round(s.nimble * 100)}% quicker dodge`);
+  if (s.warm) parts.push(`${Math.round(s.warm * 100)}% warmth`);
+  if (s.grip) parts.push('grips ice');
+  if (s.dark) parts.push(`+${s.dark.toFixed(1)} m sight below`);
   if (d.trophy) parts.push('trophy');
   if (d.kind) parts.push(d.kind === 'melee' ? 'melee' : 'ranged');
   return parts.join(' · ');

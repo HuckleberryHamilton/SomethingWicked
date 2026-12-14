@@ -61,6 +61,11 @@ export function newLedger(house, gen, season, time, level) {
     bossKills: 0,
     gold: 0,
     crafted: 0,
+    // rev10: fires lit, summits reached, deepest monster level met below, fell in a cave's deep hall with fury burning
+    fires: 0,
+    summits: 0,
+    deepest: 0,
+    deepBlaze: 0,
     status: 'alive',
     epitaph: '',
   };
@@ -115,6 +120,10 @@ export function epitaph(L, now) {
     s.push(L.pk ? 'Lived to fight another day.' : 'Lived to fight another day, and never saw a ' + FACTION_INFO[enemyOf(L.faction)].single + '.');
     return s.join(' ');
   }
+  // rev10: the mountain and the deep
+  if (L.summits) s.push(L.summits > 1 ? `Raised ${L.summits} stones on the summit cairn.` : 'Raised a stone on the summit cairn.');
+  if (L.deepest >= 20) s.push('Went down to the deep halls.');
+  if ((L.fires || 0) >= 5) s.push('Kept the mountain fires.');
   if (L.status !== 'slain') return s.join(' ');
 
   const where = L.zone != null ? ZONES[L.zone].name : 'the valley';
@@ -142,7 +151,8 @@ export function epitaph(L, now) {
   }
   if (L.pile >= 5) s.unshift(`Died atop a pile of ${L.pile}.`);
   s.push(death);
-  if (L.blaze) s.push(`Went out in a blaze of ${L.blaze}.`);
+  if (L.deepBlaze && L.blaze) s.push(`Went down into the dark in a blaze of ${L.blaze}.`);
+  else if (L.blaze) s.push(`Went out in a blaze of ${L.blaze}.`);
   return s.join(' ');
 }
 
@@ -178,7 +188,7 @@ export function computeHonors(records) {
 
 /** Renown a House earns from an heir's finished life. */
 export function renownFor(L) {
-  return Math.round(L.peak * 2 + monsterKills(L) / 8 + L.valor * 6 + L.caps * 3 + L.bastions * 15 + L.bossKills * 20 + (L.status === 'retired' ? 20 : 0));
+  return Math.round(L.peak * 2 + monsterKills(L) / 8 + L.valor * 6 + L.caps * 3 + L.bastions * 15 + L.bossKills * 20 + (L.status === 'retired' ? 20 : 0) + (L.deepBlaze ? 5 : 0));
 }
 
 export const monsterLabel = (type) => MONSTERS[type]?.name ?? type;

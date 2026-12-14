@@ -1,6 +1,7 @@
 // @ts-check
 import { VALLEY, ZONES, WITCH } from './constants.js';
-import { hinterlandAt } from './shape.js';
+import { hinterlandAt, passAt, SNOWLINE } from './shape.js';
+import { inCaveSpace } from './caves.js';
 
 /** Zone index 0..4 from the Witch haven to the Hunter haven. */
 export function zoneAt(z) {
@@ -72,3 +73,37 @@ export function depthForLevel(level) {
 }
 
 export const zoneInfo = (z) => ZONES[zoneAt(z)];
+
+// ── rev10 areas: the passes and the caves ───────────────────────────────
+// The bands above still decide most rules. Two places add to them, by x as
+// well as z: the mountain passes (above the snowline the climb costs your bag)
+// and the caves (never sheltered below: Ham, Dec 14).
+
+/** On a pass trail, ledge or landing: the passAt reading, else null. */
+export function passHere(x, z) {
+  const at = passAt(x, z);
+  return at && at.d <= 0.5 ? at : null;
+}
+
+/**
+ * deathRuling with rev10's areas: a pass is sheltered below the snowline and
+ * "fallen, not slain" above it; in a cave the shelter of the haven above
+ * doesn't reach down (fallen instead of safe). Pass x = 0 for a delve (its
+ * mouth's z already stands in for where you are).
+ * @returns {'safe'|'fallen'|'slain'}
+ */
+export function deathRulingAt(faction, x, z) {
+  const r = deathRuling(faction, z);
+  if (r !== 'safe') return r;
+  if (inCaveSpace(x)) return 'fallen';
+  const at = passHere(x, z);
+  if (at && at.climb >= SNOWLINE) return 'fallen';
+  return r;
+}
+
+/** Monster level at a point: on a pass it climbs with the trail (6 at the foot, 17 at the summit), else levelAt(z). Caves set their own levels by depth. */
+export function levelAtXZ(x, z) {
+  const at = passHere(x, z) || (inCaveSpace(x) ? null : passAt(x, z));
+  if (at && at.d <= 6) return 6 + 11 * at.climb;
+  return levelAt(z);
+}

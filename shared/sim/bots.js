@@ -16,6 +16,7 @@ import { PERKS } from '../data/progression.js';
 import { EQUIP_SLOTS } from './guard.js';
 import { makeItem, houseFootprint, recomputeComfort, have, bagCap } from './economy.js';
 import { newLedger } from './lineage.js';
+import * as specials from './specials.js';
 import { PLOT_W, PLOT_D } from '../world.js';
 
 /** Ability kinds a bot would only misuse. */
@@ -137,6 +138,8 @@ export function think(sim, p) {
     // a full Wrath or Zeal is spent in the thick of it
     if (p.fury >= FURY_MAX) unleash(sim, p);
   }
+  // rev10: on a pass or below ground the area's own brain may take over
+  if (specials.botBrain(sim, p, B)) return;
 
   B.hunt = P.hunt === true || (P.hunt === 'contested' && p.rel >= 2);
 
