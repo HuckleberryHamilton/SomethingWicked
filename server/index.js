@@ -8,6 +8,7 @@
 //   STATIC=dist   (serve the built bundle instead of the source tree)
 //   STOP_FILE=path   (creating this file makes the server save and exit; used on Windows)
 //   REVENANTS=1   (slain heirs may rise as named revenants; off unless set)
+//   CALENDAR_DAY_MINUTES=5   (testing only: make the valley's week-long year run on short days)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +38,7 @@ const cfg = {
   origins: env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : null,
   trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
   revenants: env.REVENANTS === '1' || env.REVENANTS === 'true',
+  calendar: num(env.CALENDAR_DAY_MINUTES, 0) > 0 ? { dayMs: num(env.CALENDAR_DAY_MINUTES, 0) * 60000 } : undefined,
   static: env.STATIC === 'dist' || process.argv.includes('--dist') ? 'dist' : 'src',
 };
 
@@ -90,7 +92,7 @@ if (saveProblem) {
   store.close();
   process.exit(3);
 }
-const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers, revenants: cfg.revenants });
+const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers, revenants: cfg.revenants, calendar: cfg.calendar });
 
 const server = http.createServer((req, res) => {
   const url = req.url || '/';

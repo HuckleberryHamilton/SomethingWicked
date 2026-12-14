@@ -141,6 +141,14 @@ Every level-up offers three random boons; pick one. They stack and die with the 
 - **The Gorb Mother** waits in the Warren: level 25, telegraphed 5.5 m slams, summons gorblets, enrages below 30%. Killing her scores 120, drops rare gear and sends a *Mother's Eye* trophy to the killer's home. Both factions can fight her (and each other) there.
 - **Season end:** every living heir retires with *"Lived to fight another day"*, honors are named, and a new season starts with the next heir of every House.
 
+## The valley's year
+
+- Separate from the competitive Season above. The year follows the real clock, one real week long, turning at the server's local midnight. Year 1 began Monday 7 December 2026 (`CALENDAR` in `shared/constants.js`, code in `shared/sim/calendar.js`).
+- **A plain year:** spring 2 days, summer 2, autumn 2, winter 1.
+- **A long freeze year:** spring 1, summer 2, autumn 1, winter 3. Each year rolls 1 in 4 for a long freeze (`longFreezeChance`), never two years running, so about one week in five. Every server and phone works it out from the date, so nothing is saved. Year 2 is plain and year 3 is the first long freeze.
+- What it changes today: the light and ground lean toward the time of year (green spring, warm summer, amber autumn with falling leaves, cold winter with snow on the ground and snowfall, heavier in a long freeze), a line under the map banner, a line on the season sheet, and a feed line when it turns. It touches nothing about heirs, renown, Raid Night or the Season's end.
+- `CALENDAR_DAY_MINUTES=5` on the server runs the year on short days, for testing only.
+
 ## Home, crafting and decor
 
 - Homes sit on a 6x6 plot in town. Hovel (6 decor slots), Cottage (12), Manor (20). Everyone's home is visible to everyone.

@@ -10,6 +10,7 @@ import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
 import { wellView } from './sim/well.js';
+import { calendarWire } from './sim/calendar.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys. */
 export const PROTOCOL = 7;
@@ -139,7 +140,9 @@ export function buildSnapshot(sim, p, session, events) {
       lr: lairsNear(sim, p),
       se: { n: s.n, name: s.name, left: Math.max(0, Math.round(s.len - (sim.time - s.start))), raid: s.raid, rl: s.raid ? Math.round(s.raidEnd - sim.time) : Math.round(s.nextRaid - sim.time), sc: s.score,
         // where you stand: [mode, score, place, of, ahead, aheadScore, behind, behindScore]
-        st: standingFor(sim, p) },
+        st: standingFor(sim, p),
+        // the valley's year (calendar.js): [year, key, day, days, freeze, secondsLeft, nextKey]
+        cal: calendarWire(sim.calendar) },
     },
     nodes: [...sim.nodesDown].map((n) => n.id),
     ev: events,

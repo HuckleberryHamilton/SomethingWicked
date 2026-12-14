@@ -3,7 +3,8 @@
 // the browser (offline / single-player mode). Clients only send intent:
 // movement, taps, ability presses and menu commands. Everything with a
 // consequence is decided here.
-import { DT, TICK_HZ, VALLEY, SIGHT_RANGE, LEVEL_CAP, PARTY_MAX, BAG_SLOTS, SEASON_DEFAULTS, ZONES, FACTION_INFO, enemyOf, INTEREST_RADIUS, WORLD_GEN, GRUDGE_NEAR } from '../constants.js';
+import { DT, TICK_HZ, VALLEY, SIGHT_RANGE, LEVEL_CAP, PARTY_MAX, BAG_SLOTS, SEASON_DEFAULTS, ZONES, FACTION_INFO, enemyOf, INTEREST_RADIUS, WORLD_GEN, GRUDGE_NEAR, CALENDAR } from '../constants.js';
+import { calendarAt, tickCalendar } from './calendar.js';
 import { RNG, token } from '../rng.js';
 import { buildWorld } from '../world.js';
 import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
@@ -80,7 +81,7 @@ const realItems = (list) => (Array.isArray(list) ? list.filter(isItem) : []);
 
 export class Sim {
   /**
-   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number, revenants?:boolean}} opts
+   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number, revenants?:boolean, calendar?:Partial<typeof CALENDAR>}} opts
    */
   constructor(opts = {}) {
     this.opts = { seed: 20261204, bots: 24, ...opts };
@@ -88,6 +89,9 @@ export class Sim {
     this.rng = new RNG((opts.rngSeed ?? Date.now()) >>> 0);
     /** wall-clock milliseconds, for things that follow the real day (the House Well) */
     this.clock = opts.clock || (() => Date.now());
+    /** the valley's year, on the real clock (calendar.js); refreshed once a second */
+    this.calendarCfg = { ...CALENDAR, ...(opts.calendar || {}) };
+    this.calendar = calendarAt(this.clock(), this.calendarCfg);
     /** @type {any} the standings board, re-sorted every few seconds (standings.js) */
     this._st = null;
     this.world = buildWorld(this.opts.seed);
@@ -664,6 +668,7 @@ export class Sim {
     mon.tickRespawns(this);
     revenants.tick(this);
     obj.tick(this);
+    if (this.tickN % TICK_HZ === 0) tickCalendar(this);
   }
 
   tickPlayer(p) {

@@ -866,6 +866,10 @@ export class Hud {
     if (this.vals.get('ev:lbl') !== label) { this.vals.set('ev:lbl', label); this.el('evb').setAttribute('aria-label', label); }
     // the valley's numbers, under the map (the season clock already hangs on the standing banner)
     this.html('world-score', `<b class="w">Witches ${se.sc.witch}</b> <span>·</span> <b class="h">${se.sc.hunter} Hunters</b>`);
+    // the valley's year (a real week), under that
+    const yr = yearLine(se.cal);
+    this.txt('world-year', yr);
+    if (se.cal && this.vals.get('yr:k') !== se.cal[1]) { this.vals.set('yr:k', se.cal[1]); this.el('world-year').className = se.cal[1]; }
   }
 
   /** The House Well's bucket hangs under the first banner while the well is full. */
@@ -1142,4 +1146,18 @@ export class Hud {
     btn.dataset.act = act;
     btn.classList.toggle('dim', act === 'none');
   }
+}
+
+/**
+ * One short line for where the valley's year stands, from snap.obj.se.cal
+ * ([year, key, day, days, freeze, secondsLeft, nextKey]): "Summer · day 1 of 2",
+ * or "Long freeze · winter day 2 of 3".
+ * @param {any[]|undefined} cal
+ */
+export function yearLine(cal) {
+  if (!cal) return '';
+  const [, k, day, days, freeze] = cal;
+  const name = k.charAt(0).toUpperCase() + k.slice(1);
+  const when = days > 1 ? `day ${day} of ${days}` : 'one day';
+  return freeze && k === 'winter' ? `Long freeze · winter ${when}` : `${name} · ${when}`;
 }

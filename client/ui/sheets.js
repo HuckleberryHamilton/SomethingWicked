@@ -617,6 +617,7 @@ export class Sheets {
     const last = data?.last;
     return `<div class="score"><div class="w"><b>${se.sc.witch}</b>Witches</div><div class="h"><b>${se.sc.hunter}</b>Hunters</div></div>
       <p class="note">Season ${se.n}: ${esc(se.name)} · ends in ${fmtTime(se.left)} · ${se.raid ? `Raid Night, ${fmtTime(se.rl)} left` : `next Raid Night in ${fmtTime(se.rl)}`}</p>
+      ${se.cal ? `<p class="note">${esc(yearNote(se.cal))}</p>` : ''}
       <div class="sec">Shrines</div><div class="zones">${shrines}</div>
       <p class="note">Held shrines score every few seconds, double on Raid Night. Hold two on Raid Night and the enemy bastion can be breached.</p>
       <div class="sec">How death works here</div>
@@ -1164,4 +1165,13 @@ export class Sheets {
   abilityHelp() {
     return ABILITIES[this.app.faction].map((a) => `${a.name}: ${a.desc}`).join('\n');
   }
+}
+
+/** The valley's year, said in full for the season sheet. */
+function yearNote(cal) {
+  const [year, k, day, days, freeze, left, next] = cal;
+  const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+  const part = days > 1 ? `day ${day} of ${days} of ${k}` : `${k}, its only day`;
+  const kind = freeze ? 'a long freeze year (a short spring and autumn, three days of winter)' : 'a plain year';
+  return `Year ${year} of the valley, ${kind}: ${part}. ${cap(next)} comes in ${fmtLong(left)}. A year is one real week.`;
 }

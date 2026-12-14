@@ -1051,6 +1051,8 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
 #locb.r2 .rule, #locb.r3 .rule { color: #ffd0c8; font-weight: 800; }
 #locb .world { margin-top: 4px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--tr) 30%, transparent); display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11.5px; color: #e9d8b4; }
 #world-score b.w { color: #d2b6ff; } #world-score b.h { color: #ffc699; }
+#world-year { text-align: center; font-size: 11px; color: #cfe0d8; white-space: nowrap; }
+#world-year.winter { color: #d8e6ff; } #world-year.autumn { color: #f0c48c; } #world-year.summer { color: #f2e39a; }
 
 /* the small buttons: a column at the far edge */
 #banners #mapbtns { position: static; flex: none; display: flex; flex-direction: column; gap: 5px; padding-top: 2px; pointer-events: auto; }

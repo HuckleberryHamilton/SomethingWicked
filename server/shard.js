@@ -27,7 +27,7 @@ const cleanName = (s, max) => (typeof s === 'string' ? s.normalize('NFC').replac
 
 export class Shard {
   /**
-   * @param {{store:any, seed:number, bots:number, season:any, log:(lvl:string,msg:string,f?:any)=>void, maxPlayers?:number, revenants?:boolean, authCost?:{N:number,r:number,p:number}}} o
+   * @param {{store:any, seed:number, bots:number, season:any, log:(lvl:string,msg:string,f?:any)=>void, maxPlayers?:number, revenants?:boolean, calendar?:any, authCost?:{N:number,r:number,p:number}}} o
    */
   constructor(o) {
     this.store = o.store;
@@ -35,7 +35,7 @@ export class Shard {
     this.botTarget = o.bots;
     this.maxPlayers = o.maxPlayers ?? 100;
     const saved = this.store.getMeta('season');
-    this.sim = new Sim({ seed: o.seed, bots: 0, season: o.season, seasonNumber: saved?.n ?? 1, revenants: !!o.revenants });
+    this.sim = new Sim({ seed: o.seed, bots: 0, season: o.season, seasonNumber: saved?.n ?? 1, revenants: !!o.revenants, calendar: o.calendar });
     const sim = this.sim;
     if (saved) {
       sim.season.start = -(saved.elapsed ?? 0);

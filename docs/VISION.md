@@ -118,6 +118,7 @@ Caves, crypts, hidden glades and old mines open around the valley for 10 to 20 m
 - **Raid Night** comes on a timer. Dusk falls, then a cold moon and deep fog. Shrine scoring doubles, and a faction holding two shrines can breach the enemy Bastion. Every fire and lantern matters at night.
 - **The Gorb Mother** waits in the Gorb Warren: a level 25 raid boss that both factions can fight, and fight each other at.
 - **Season end:** every living heir retires with "Lived to fight another day", honors are named, and every House starts again with its next heir.
+- **The valley's year** is a separate, real-week calendar (Ham, Dec 13): two days each of spring, summer and autumn and one of winter, and some weeks a long freeze of two summer days, three winter days and one each of the others. It changes how the valley looks, not the Season.
 
 ### Monsters
 
