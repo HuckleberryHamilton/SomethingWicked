@@ -141,32 +141,31 @@ test('a grudge shows on the map when its heir is near, and settling it pays', ()
   assert.equal(a.house.renown, r0 + 5);
 });
 
-test('boons for a skill are only offered to heirs who carry that skill', async () => {
+test('boons for a skill are only offered to heirs who can use that skill (in the arc or the quick fan)', async () => {
   const { BOONS } = await import('../shared/data/progression.js');
   const { offerBoons } = await import('../shared/sim/economy.js');
-  const { loadoutOf } = await import('../shared/sim/combat.js');
+  const { loadoutOf, spareAbilities } = await import('../shared/sim/combat.js');
   const sim = quiet();
   for (const [faction, aff, level] of /** @type {[string, string|null, number][]} */ ([['witch', null, 2], ['witch', 'druid', 5], ['hunter', 'tracker', 12], ['hunter', null, 9]])) {
     const p = heir(sim, faction, level, { name: 'B' + faction + level });
     p.affinity = aff;
-    const carried = new Set(loadoutOf(p).map((a) => a.key));
+    const usable = new Set([...loadoutOf(p), ...spareAbilities(p)].map((a) => a.key));
     for (let i = 0; i < 150; i++) {
       offerBoons(sim, p);
       for (const k of p.boonOffer) {
         const b = BOONS[k];
-        if (b.skill) assert.ok(b.skill.some((x) => carried.has(x)), `${k} offered without ${b.skill} (carries ${[...carried]})`);
+        if (b.skill) assert.ok(b.skill.some((x) => usable.has(x)), `${k} offered without ${b.skill} (can use ${[...usable]})`);
       }
     }
   }
-  // a level-5 druid has Call the Pack (level 3) but not the Wild Bear (level 8)
-  const p = heir(sim, 'witch', 5, { name: 'Druid' });
-  p.affinity = 'druid';
-  p.house.loadout = ['hexfire', 'pack', 'ward_shell'];
+  // a level-5 Templar has Challenge (level 3) but not Judgement (level 8), slotted or not
+  const p = heir(sim, 'hunter', 5, { name: 'Templar' });
+  p.affinity = 'templar';
+  p.house.loadout = ['volley', 'iron_trap', 'tonic'];
   const seen = new Set();
   for (let i = 0; i < 300; i++) { offerBoons(sim, p); p.boonOffer.forEach((k) => seen.add(k)); }
-  assert.ok(seen.has('packleader') && seen.has('hexweaver') && seen.has('moonward'));
-  p.house.loadout = ['hexfire', 'bramble', 'soul_leech'];
-  seen.clear();
-  for (let i = 0; i < 300; i++) { offerBoons(sim, p); p.boonOffer.forEach((k) => seen.add(k)); }
-  assert.ok(!seen.has('packleader') && !seen.has('ursine') && !seen.has('moonward'), [...seen].join());
+  assert.ok(seen.has('bulwark') && seen.has('trapper'), 'Challenge waits in the fan, so its boon is offered');
+  assert.ok(!seen.has('crusader'), [...seen].join());
+  // and no other calling's boons
+  assert.ok(!seen.has('grace') && !seen.has('barbs') && !seen.has('packleader'));
 });

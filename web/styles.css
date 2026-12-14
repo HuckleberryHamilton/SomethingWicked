@@ -535,7 +535,9 @@ body.hunter { --ap: #ffb052; --ap2: #b85f12; } body.witch { --ap: #9c7bff; --ap2
 .affc b { font: 700 19px/1 var(--display); color: var(--c); } .affc small { font: 800 10px var(--ui); letter-spacing: 1px; text-transform: uppercase; color: var(--faint); }
 .affc p { margin: 2px 0 0 !important; font-size: 12.5px !important; color: var(--dim); }
 .affc ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; color: var(--ink); } .affc li b { font: 700 12.5px var(--ui); color: var(--ink); }
-@media (max-width: 380px) { .affs { grid-template-columns: minmax(0, 1fr); } }
+/* five callings a side: the odd one out takes the whole last row */
+.affc:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 380px) { .affs { grid-template-columns: minmax(0, 1fr); gap: 6px; } .affc { padding: 8px 10px; } .affc b { font-size: 17px; } }
 
 /* the boot screen: Something Wicked */
 #boot { background: radial-gradient(ellipse at 50% 38%, #34243f, #160f1b 55%, #0b080e); }

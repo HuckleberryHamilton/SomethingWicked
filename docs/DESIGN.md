@@ -50,14 +50,29 @@ Caves, crypts, hidden glades and old mines open at delve sites around the valley
 ### AP and callings
 Every ability spends **AP** (cost grows with cooldown, 20-45). AP refills over time (faster out of a fight), with every blow you land, and by 25 from a draught. Abilities you cannot afford dim on the arc.
 
-At level 3 every heir chooses a **calling**, open to witches and hunters alike. It brings a passive, two abilities for the arc (the House remembers the slot for the next heir on that path), and boons of its own. It can be changed at home or in camp, for gold.
+At level 3 every heir chooses a **calling**. Each side has five of its own, mirrored role for role: a healer, a damage dealer, a tank, a controller and a creature caller. A calling brings a passive, two abilities for the arc (the House remembers the slot for the next heir on that path), and two boons of its own. It can be changed at home or in camp, for gold. Code: `AFFINITIES` in `shared/data/progression.js`.
 
-| Calling | Gift | Abilities (level 3, 8) |
+Witches:
+
+| Calling (role) | Gift | Abilities (level 3, 8) |
 |---|---|---|
-| **Dark Healer** (buffs and medicine) | Heals and shields 25% stronger; a draught also mends kin within 6 m | Blood Mend (burst + mend over time, party), Dark Covenant (party +20% damage, +15% attack speed, 8 s) |
-| **Warlock** (damage and destruction) | Abilities 12% harder, blasts 15% wider | Doombolt (a slow bolt that bursts), Rain of Cinders (burning ground, 5 s) |
-| **Siren** (illusion and coercion) | Foes that strike you may be beguiled (they forget to fight for 1.2 s) | Mirror Self (illusions draw the foe's eye, then shatter and beguile), Siren's Call (charm a creature to fight for you; a player is beguiled) |
-| **Druid** (the wild at your side) | Wild beasts ignore you until struck; your creatures stay 30% longer | Call the Pack (two spirit wolves), Wild Bear (a guardian that taunts) |
+| **Dark Healer** (healer) | Heals and shields 25% stronger; a draught also mends kin within 6 m | Blood Mend (burst + mend over time, party), Dark Covenant (party +20% damage, +15% attack speed, 8 s) |
+| **Warlock** (damage) | Abilities 12% harder, blasts 15% wider | Doombolt (a slow bolt that bursts), Rain of Cinders (burning ground, 5 s) |
+| **Hexguard** (tank) | +10% health; 4% less harm for each foe within 6 m fighting you (up to 20%) | Cursed Mantle (creatures near turn on you; 30% less harm and whatever strikes you rots, 6 s), Black Reckoning (hits every foe around you for the harm you took in the last 6 s, capped, and mends a third of it) |
+| **Siren** (control) | Foes that strike you may be beguiled (they forget to fight for 1.2 s) | Mirror Self (illusions draw the foe's eye, then shatter and beguile), Siren's Call (charm a creature to fight for you; a player is beguiled) |
+| **Druid** (creatures) | Wild beasts ignore you until struck; your creatures stay 30% longer | Call the Pack (two spirit wolves), Wild Bear (a guardian that taunts) |
+
+Hunters:
+
+| Calling (role) | Gift | Abilities (level 3, 8) |
+|---|---|---|
+| **Purifier** (healer) | Heals and shields 25% stronger; a draught also mends kin within 6 m | Cleansing Light (mend, and clear rot, roots and beguiling), Sanctify (party +20% damage, +15% attack speed, 8 s) |
+| **Slayer** (damage) | Critical hits bleed (40% of the hit over 4 s); foes bleeding from your blows (bleeds, caltrops) take 10% more from you | Serrated Bolt (a hit, then a heavy 6 s bleed), Executioner's Shot (one big shot, twice as hard below 35% health, +25% on a bleeding foe) |
+| **Templar** (tank) | +15% health, 10% less harm | Challenge (creatures near turn on you, and a shield), Judgement (smite and pin everything around you) |
+| **Inquisitor** (control) | Cannot be beguiled; strikes illusions twice as hard | Binding Writ (root a group), Witchfinder's Eye (shatter illusions; foes revealed take 20% more) |
+| **Tracker** (creatures) | 12% faster out of a fight; your creatures stay 30% longer | Loose the Hounds (two hounds), War Mastiff (a guardian that taunts) |
+
+The two tanks hold the front differently: the Templar is a wall (health, a shield), the Hexguard grows harder the more foes crowd it and pays the harm back. Damage over time is mostly the witches' way (Blight, Curse of Frailty's rot, Rain of Cinders); the Slayer is the hunters' answer, with bleeds.
 
 Creatures on a player's side follow them, fight what they fight, are hostile only to the other side where PvP is legal, never hurt kin, and credit their kills to their owner.
 
@@ -149,13 +164,13 @@ A second ribbon hangs from the vial beside the XP ribbon, always on the other si
 - **Epitaphs** are generated from the ledger, e.g.: *"Died atop a pile of 16. Slew 550 gorbs, and 74 witches, in 3 hours. 74 to one. Killed by a level-3 nobody, after cutting down 2 level-15s who came at once."*
 - **Honors** (season-wide, no ranks): Atop the Pile, Held the Line, Giant Slayer, The Long Ledger, Lived to Fight Another Day, Never Saw Them Coming, Breaker of Bastions, Motherbane, Gorb-Reaper.
 - **Renown** for the House comes from each finished heir's ledger (peak level, kills, valor, captures, breaches, boss kills, +20 for surviving the season) and from XP earned past the level cap.
-- **Bloodline perks** (permanent, bought with renown): Hardy Stock, Keen Eye, Old Blood (heirs start at level 3/5/7), Heirloom (next heir inherits the weapon, then armor), Deep Pockets, Blood Grudge (+damage against the House that killed your last heir), Affinity.
+- **Bloodline perks** (permanent, bought with renown): Hardy Stock, Keen Eye, Old Blood (heirs start at level 3/5/7), Heirloom (next heir inherits the weapon, then armor), Deep Pockets, Blood Grudge (+damage against the House that killed your last heir), Attunement (+ability damage and healing).
 - **Heirlooms have names and histories.** The first heir to pass an item down names it (*Aric IV's Saber*); every carrier is remembered with how they ended and at what level, and the item shows "carried by 3 heirs". Heirlooms pass on at death and at season's end.
 - **Epitaph cards.** The death and season-end screens can draw the heir's epitaph and numbers as a portrait image and share it (Web Share on phones) or save it.
 
 ## Roguelite boons
 
-Every level-up offers three random boons; pick one. They stack and die with the heir. Pool: Vigor, Fury, Haste, Fleet Foot, Keen Edge, Leech, Bloodlust, Stonehide, Focus, Scavenger, Last Stand, Thorns, Second Wind (once per life, survive a killing blow), plus three per faction. The pick is never forced mid-fight: a "Boon ready" button waits until you tap it.
+Every level-up offers three random boons; pick one. They stack and die with the heir. Pool: Vigor, Brutality, Haste, Fleet Foot, Keen Edge, Leech, Bloodlust, Stonehide, Focus, Scavenger, Last Stand, Thorns, Second Wind (once per life, survive a killing blow), plus three per faction. The pick is never forced mid-fight: a "Boon ready" button waits until you tap it.
 
 ## Seasons and Raid Night
 

@@ -104,20 +104,26 @@ test('start a new House replaces the one under the name', async (t) => {
   assert.equal((await join({ player: 'Huck' })).welcome().house.name, 'Thorne');
 });
 
-test('each side has four callings of its own', () => {
-  assert.deepEqual(affinityKeys('hunter'), ['purifier', 'templar', 'inquisitor', 'tracker']);
-  assert.deepEqual(affinityKeys('witch'), ['healer', 'warlock', 'siren', 'druid']);
+test('each side has five callings of its own: healer, damage, tank, control, creatures', () => {
+  assert.deepEqual(affinityKeys('hunter'), ['purifier', 'slayer', 'templar', 'inquisitor', 'tracker']);
+  assert.deepEqual(affinityKeys('witch'), ['healer', 'warlock', 'hexguard', 'siren', 'druid']);
 });
 
-test('a hunter saved on a witch calling moves to the matching hunter one', () => {
+test('a saved calling of the other side is dropped, and the old Zeal boon comes back as Fervor', () => {
   const sim = new Sim({ seed: 20261204, bots: 0 });
   const house = sim.createHouse({ ...found, human: true });
-  house.loadout = cleanLoadout('hunter', ['pack', 'bear', 'volley']);
-  assert.deepEqual(house.loadout, ['hounds', 'mastiff', 'volley']);
+  // another side's abilities are not this side's to slot
+  assert.deepEqual(cleanLoadout('hunter', ['pack', 'bear', 'volley']), cleanLoadout('hunter', null));
   const p = sim.spawnHeir(house, { human: true });
-  const st = { ...sim.heirState(p), level: 9, affinity: 'druid', boons: { packleader: 2, fury: 1 } };
+  const st = { ...sim.heirState(p), level: 9, affinity: 'druid', boons: { fury: 1 } };
   sim.removePlayer(p);
   const back = sim.spawnHeir(house, { human: true, state: sim.restoreHeirState(st) });
-  assert.equal(back.affinity, 'tracker');
-  assert.deepEqual(back.boons, { kennelmaster: 2, fury: 1 });
+  assert.equal(back.affinity, null, 'a hunter cannot walk the Druid path; the calling is offered again');
+  assert.deepEqual(back.boons, { fury: 1 });
+  const st2 = { ...sim.heirState(back), level: 9, affinity: 'purifier', boons: { zeal: 2, grace: 1 } };
+  sim.removePlayer(back);
+  const again = sim.spawnHeir(house, { human: true, state: sim.restoreHeirState(st2) });
+  assert.equal(again.affinity, 'purifier');
+  assert.deepEqual(again.boons, { fervor: 2, grace: 1 });
+  assert.equal(again.pendingBoons || 0, 0, 'nothing lost, nothing to choose again');
 });

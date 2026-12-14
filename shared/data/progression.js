@@ -59,8 +59,9 @@ export const RELIC_KEYS = RELICS.map((a) => a.key);
 /**
  * Class affinities: at level 3 every heir chooses a calling. Each gives a
  * passive, two abilities that join the faction's thirteen to choose from, and boons
- * of its own. Each side has its own four, mirrored role for role:
- * support, power/frontline, control, and creatures.
+ * of its own. Each side has its own five, mirrored role for role and listed
+ * in that order: support (healer), power (damage), frontline (tank),
+ * control, and creatures.
  */
 /** @type {Record<string, {faction:string, role:string, name:string, icon:string, color:string, tag:string, passive:string, abilities:any[]}>} */
 export const AFFINITIES = {
@@ -80,6 +81,15 @@ export const AFFINITIES = {
     abilities: [
       { key: 'doombolt', name: 'Doombolt', kind: 'bomb', cd: 9, mult: 2.3, r: 3.2, range: 9, lvl: 3, icon: 'stake', desc: 'A slow black bolt that bursts where it lands.' },
       { key: 'cinders', name: 'Rain of Cinders', kind: 'zone', cd: 16, mult: 0.34, r: 3.6, dur: 5, range: 9, lvl: 8, icon: 'fire', desc: 'Burning ash falls on the ground at your target for 5s.' },
+    ],
+  },
+  hexguard: {
+    faction: 'witch', role: 'frontline',
+    name: 'Hexguard', icon: 'curse', color: '#e2d2a8', tag: 'curses worn as armor',
+    passive: 'You have 10% more health, and you take 4% less harm for every foe within 6 m that is fighting you (up to 20%).',
+    abilities: [
+      { key: 'cursed_mantle', name: 'Cursed Mantle', kind: 'mantle', cd: 16, r: 7, dur: 6, dr: 0.3, rot: 0.35, lvl: 3, icon: 'shield', desc: 'Wrap yourself in curses for 6s: nearby creatures turn on you, you take 30% less harm, and whatever strikes you rots.' },
+      { key: 'reckoning', name: 'Black Reckoning', kind: 'reckoning', cd: 14, mult: 1.0, take: 0.6, mend: 0.33, within: 6, r: 4, lvl: 8, icon: 'skull', desc: 'The curses burst: every foe around you is hit for the harm you took in the last 6s, and you mend a third of it.' },
     ],
   },
   siren: {
@@ -107,6 +117,15 @@ export const AFFINITIES = {
     abilities: [
       { key: 'cleansing_light', name: 'Cleansing Light', kind: 'mend', cd: 14, frac: 0.2, hot: 0.18, dur: 5, r: 9, cleanse: true, fx: 'purify', lvl: 3, icon: 'heart', desc: 'Mend you and nearby kin, and burn away rot, roots and beguiling.' },
       { key: 'sanctify', name: 'Sanctify', kind: 'buff', cd: 22, dmg: 0.2, haste: 0.15, dur: 8, r: 10, fx: 'sanctify', lvl: 8, icon: 'star', desc: 'You and nearby kin strike 20% harder and 15% faster for 8s.' },
+    ],
+  },
+  slayer: {
+    faction: 'hunter', role: 'power',
+    name: 'Slayer', icon: 'drop', color: '#e63946', tag: 'bleeds and killing shots',
+    passive: 'Your critical hits make foes bleed, and foes bleeding from your blows take 10% more harm from you.',
+    abilities: [
+      { key: 'serrated', name: 'Serrated Bolt', kind: 'serrate', cd: 8, mult: 1.3, bleed: 1.6, dur: 6, range: 9.5, lvl: 3, icon: 'spikes', desc: 'A barbed bolt at your target: it hits, then bleeds for 6s.' },
+      { key: 'execute', name: 'Executioner\u2019s Shot', kind: 'execute', cd: 12, mult: 2.4, low: 0.35, range: 10, lvl: 8, icon: 'bow', desc: 'One killing shot. Twice as hard on a foe below 35% health, and harder still if it bleeds.' },
     ],
   },
   templar: {
@@ -138,24 +157,14 @@ export const AFFINITIES = {
   },
 };
 export const AFFINITY_KEYS = Object.keys(AFFINITIES);
+/** The role of a calling in a word, as players say it. */
+export const ROLE_WORD = { support: 'Healer', power: 'Damage', frontline: 'Tank', control: 'Control', wild: 'Creatures' };
 /** The callings open to a side. */
 export const affinityKeys = (faction) => AFFINITY_KEYS.filter((k) => AFFINITIES[k].faction === faction);
 
-// Before the hunters had callings of their own they walked the witches'.
-// Saves from then move across role for role.
-const HUNTER_CALLINGS = { healer: 'purifier', warlock: 'templar', siren: 'inquisitor', druid: 'tracker' };
-const HUNTER_SKILLS = { blood_mend: 'cleansing_light', covenant: 'sanctify', doombolt: 'challenge', cinders: 'judgement', mirror: 'writ', call: 'witch_eye', pack: 'hounds', bear: 'mastiff' };
-const HUNTER_BOONS = { sanguine: 'grace', devotion: 'zeal', hellfire: 'bulwark', pyre: 'crusader', echo: 'chains', thrall: 'truesight', packleader: 'kennelmaster', ursine: 'fangs' };
-
-/** A saved calling as this side knows it, or null. */
+/** A saved calling, if this side walks it, or null. */
 export function affinityFor(faction, key) {
-  const k = faction === 'hunter' ? HUNTER_CALLINGS[key] || key : key;
-  return k && AFFINITIES[k]?.faction === faction ? k : null;
-}
-/** Saved boons with any old witch-calling boons turned into the hunter ones. */
-export function boonsFor(faction, boons) {
-  if (faction !== 'hunter') return boons;
-  return Object.fromEntries(Object.entries(boons).map(([k, n]) => [HUNTER_BOONS[k] || k, n]));
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(AFFINITIES, key) && AFFINITIES[key].faction === faction ? key : null;
 }
 /** Level at which an heir chooses an affinity. */
 export const AFFINITY_LVL = 3;
@@ -195,7 +204,7 @@ export function knows(ab, level, relics = []) {
 export function cleanLoadout(faction, keys) {
   const pool = [...ABILITIES[faction], ...RELICS, ...affinityKeys(faction).flatMap((k) => AFFINITIES[k].abilities)].map((a) => a.key);
   if (!Array.isArray(keys)) return defaultLoadout(faction);
-  const now = faction === 'hunter' ? keys.map((k) => HUNTER_SKILLS[k] || k) : keys.slice();
+  const now = keys.slice();
   if (now.length !== 3 || new Set(now).size !== 3 || !now.every((k) => pool.includes(k))) return defaultLoadout(faction);
   return now;
 }
@@ -229,7 +238,7 @@ export const DODGE = { cd: 4.5, dist: 4.6, dur: 0.22, iframes: 0.32 };
  */
 export const BOONS = {
   vigor: { name: 'Vigor', desc: '+12% max health' },
-  fury: { name: 'Fury', desc: '+10% damage' },
+  fury: { name: 'Brutality', desc: '+10% damage' },
   haste: { name: 'Haste', desc: '+12% attack speed' },
   swift: { name: 'Fleet Foot', desc: '+7% move speed' },
   keen: { name: 'Keen Edge', desc: '+6% critical chance' },
@@ -258,7 +267,11 @@ export const BOONS = {
   packleader: { name: 'Packleader', aff: 'druid', desc: 'Call the Pack brings one more wolf', max: 2, skill: ['pack'] },
   ursine: { name: 'Ursine Might', aff: 'druid', desc: 'Your creatures hit 30% harder', skill: ['pack', 'bear'] },
   grace: { name: 'Grace', aff: 'purifier', desc: 'Cleansing Light heals 30% more', skill: ['cleansing_light'] },
-  zeal: { name: 'Zeal', aff: 'purifier', desc: 'Sanctify lasts 4s longer', max: 2, skill: ['sanctify'] },
+  fervor: { name: 'Fervor', aff: 'purifier', desc: 'Sanctify lasts 4s longer', max: 2, skill: ['sanctify'] },
+  shroud: { name: 'Heavy Shroud', aff: 'hexguard', desc: 'Cursed Mantle lasts 2s longer and turns 10% more harm', max: 2, skill: ['cursed_mantle'] },
+  spite: { name: 'Spite', aff: 'hexguard', desc: 'Black Reckoning hits and mends 30% more', max: 2, skill: ['reckoning'] },
+  barbs: { name: 'Barbed Heads', aff: 'slayer', desc: 'Serrated Bolt bleeds 40% more', max: 2, skill: ['serrated'] },
+  headsman: { name: 'Headsman', aff: 'slayer', desc: 'Executioner\u2019s Shot treats a foe as low from 10% more health', max: 2, skill: ['execute'] },
   bulwark: { name: 'Bulwark', aff: 'templar', desc: 'Challenge shields 40% more', skill: ['challenge'] },
   crusader: { name: 'Crusader', aff: 'templar', desc: 'Judgement hits 25% harder', max: 2, skill: ['judgement'] },
   chains: { name: 'Cold Chains', aff: 'inquisitor', desc: 'Binding Writ holds 1s longer', max: 2, skill: ['writ'] },
@@ -290,7 +303,7 @@ export const PERKS = {
   heirloom: { name: 'Heirloom', max: 2, cost: (r) => 30 * r, desc: (r) => (r >= 2 ? 'Next heir inherits weapon and armor' : 'Next heir inherits the fallen heir’s weapon') },
   deep_pockets: { name: 'Deep Pockets', max: 3, cost: (r) => 12 * r, desc: (r) => `+${4 * r} bag slots` },
   grudge: { name: 'Blood Grudge', max: 3, cost: (r) => 18 * r, desc: (r) => `+${10 * r}% damage against the House that slew your last heir` },
-  affinity: { name: 'Affinity', max: 3, cost: (r) => 25 * r, desc: (r) => `+${6 * r}% ability damage and healing` },
+  affinity: { name: 'Attunement', max: 3, cost: (r) => 25 * r, desc: (r) => `+${6 * r}% ability damage and healing` },
 };
 
 /** XP needed to go from level L to L+1. */

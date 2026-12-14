@@ -138,7 +138,7 @@ export function buildSnapshot(sim, p, session, events) {
       sp: spareAbilities(p).map((a) => [a.key, r1(p.spare[a.key] || 0), r1(a.cd / (1 + 0.12 * (p.boons.focus || 0))), apCost(a)]),
       ag: p.gatherOn,
       bg: r1(Math.max(0, p.beguileT || 0)), vl: r1(Math.max(0, (p.veilUntil || 0) - sim.time)), aim: p.aimShot ? r1(Math.max(0, p.aimShot.at - sim.time)) : 0,
-      ws: p.waystep && p.waystep.until > sim.time ? r1(p.waystep.until - sim.time) : 0, oa: r1(Math.max(0, (p.oathUntil || 0) - sim.time)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), wd: !!p.wading,
+      ws: p.waystep && p.waystep.until > sim.time ? r1(p.waystep.until - sim.time) : 0, oa: r1(Math.max(0, (p.oathUntil || 0) - sim.time)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), mn: r1(Math.max(0, (p.mantleUntil || 0) - sim.time)), wd: !!p.wading,
       dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, fc: facing(sim, p) ? 1 : 0, gat: r2(p.gatherT), gtd: r2(p.gatherDur || 1.4), rec: r1(p.recallT),
       rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,
       wnd: Math.round(Math.max(0, p.wounded)), idle: p.idle, dead: p.dead, inv: p.invite ? { n: p.invite.name } : null,

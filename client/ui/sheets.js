@@ -5,7 +5,7 @@ import { ITEMS, QUALITY, RESOURCES, RECIPES, recipeAllowed, DECOR, HOME_TIERS, d
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
 import { shareCard } from './card.js';
-import { BOONS, PERKS, ABILITIES, AFFINITIES, ABILITY_BY_KEY, apCost, affinityKeys, RELICS, knows } from '../../shared/data/progression.js';
+import { BOONS, PERKS, ABILITIES, AFFINITIES, ABILITY_BY_KEY, apCost, affinityKeys, RELICS, knows, ROLE_WORD } from '../../shared/data/progression.js';
 import { BAG_SLOTS } from '../../shared/constants.js';
 import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
@@ -356,7 +356,7 @@ export class Sheets {
     this.modal(`<h2>Choose a calling</h2>
       <p class="lead">${me.aff ? `Walking a new path costs ${cost} gold, and the old path's boons fall away.` : 'Every heir walks one path. It brings a gift, two abilities for your arc, and boons of its own.'}</p>
       <div class="affs">${Object.entries(AFFINITIES).filter(([, A]) => A.faction === this.app.faction).map(([k, A]) => `<button class="affc${me.aff === k ? ' on' : ''}" style="--c:${A.color}" data-m="aff" data-k="${k}">
-        <div class="h">${icon(A.icon)}<div><b>${esc(A.name)}</b><small>${esc(A.tag)}</small></div></div>
+        <div class="h">${icon(A.icon)}<div><b>${esc(A.name)}</b><small>${esc(ROLE_WORD[A.role] || '')} · ${esc(A.tag)}</small></div></div>
         <p>${esc(A.passive)}</p>
         <ul>${A.abilities.map((a) => `<li><b>${esc(a.name)}</b> (lvl ${a.lvl}): ${esc(a.desc)}</li>`).join('')}</ul></button>`).join('')}</div>
       <div class="row-btns" style="margin-top:10px"><button class="btn ghost" data-m="close" style="flex:1">${me.aff ? 'Keep my path' : 'Later'}</button></div>`, 'affinity');
