@@ -211,12 +211,13 @@ test('the cutaway lives only in its own shader variant', () => {
   // every uniform the cutaway reads is declared in the fragment shader
   for (const u of ['uTime', 'uFocus', 'uCutR', 'uCutCol', 'uCam']) assert.match(SHADERS.FS_CUT, new RegExp(`uniform \\w+ ${u};`));
   assert.match(SHADERS.VS, /out float vCut;/);
-  // the see-through circle still reaches 9 m up the screen (one giant never
-  // hides you), but is lifted so its bottom edge stays near the feet and the
-  // ground in front of the player stays solid
+  // the see-through circle is big (twice the old 5.5 m, so one giant never
+  // hides you) and the player sits inside it near the middle, a little below
+  // centre so there is more opening ahead than behind
   const R = Number(gl.toString().match(/this\.cutR = ([\d.]+);/)[1]);
-  assert.ok(CUT_LIFT + R >= 9, `reaches ${CUT_LIFT + R} m up the screen`);
-  assert.ok(R - CUT_LIFT <= 2.5, `bottom edge ${R - CUT_LIFT} m below the player`);
+  assert.ok(R >= 10 && R <= 12, `radius ${R} m`);
+  assert.ok(CUT_LIFT >= 0 && CUT_LIFT <= R * 0.25, `centre ${CUT_LIFT} m above the player`);
+  assert.ok(R - CUT_LIFT >= 8, `opens ${R - CUT_LIFT} m below the player too`);
   assert.match(SHADERS.FS_CUT, new RegExp(`up \\* ${CUT_LIFT.toFixed(2)}`));
   assert.match(SHADERS.FS, /in float vCut;/);
 });

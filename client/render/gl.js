@@ -4,13 +4,14 @@
 // program for particles. No dependencies.
 
 /**
- * How far (m, at the player's depth) the see-through circle is lifted up the
- * screen from the player, toward the camera along the sight line. Its bottom
- * edge sits just below the player's feet, so things on the ground in front
- * of the player stay solid, while tall scenery between the camera and the
- * player still dissolves (Ham asked for this). The circle's radius is cutR.
+ * How far (m, at the player's depth) the centre of the see-through circle is
+ * lifted up the screen from the player, toward the camera along the sight
+ * line. Small, so the player sits just below the middle of the circle with a
+ * little more opening ahead (up the screen) than behind (Ham asked for the
+ * circle a little lower, Dec 13). The ground and anything below the knees
+ * stay solid either way. The circle's radius is cutR.
  */
-export const CUT_LIFT = 3.5;
+export const CUT_LIFT = 2.0;
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos;
@@ -107,11 +108,12 @@ float cutaway(){
   if (t <= 0.0 || t > dP - 0.5) return 0.0;
   // where this point lands at the player's depth, from the player: a circle
   // on screen, its centre lifted CUT_LIFT up the screen (toward the camera
-  // along the sight line) so its bottom edge stops just below the feet
+  // along the sight line) so the player sits just below its middle
   vec3 up = normalize(vec3(0.0, 1.0, 0.0) - dir * dir.y);
   vec3 q = toF * (dP / t) - toP;
   float perp = length(q - up * ${CUT_LIFT.toFixed(2)});
-  float a = 1.0 - smoothstep(uCutR * 0.6, uCutR, perp);
+  // a burning rim about 3 m wide, so the bigger circle keeps a crisp edge
+  float a = 1.0 - smoothstep(uCutR - 3.0, uCutR, perp);
   // ease in just in front of the player (so a crown right over them still
   // goes), and leave the ground and anything below their knees alone
   // (bridges, plots, stumps)
@@ -385,8 +387,9 @@ export class Renderer {
     /** cutaway focus: player x, y (chest), z, strength 0..1 */
     this.focus = new Float32Array(4);
     // the see-through circle (m at your depth), lifted CUT_LIFT up the
-    // screen: wide enough that one giant never hides you
-    this.cutR = 5.5;
+    // screen: wide enough that one giant never hides you, and a clear patch
+    // of ground around you (Ham asked for twice the old 5.5 m, Dec 13)
+    this.cutR = 11;
     this.cutCol = new Float32Array([1, 0.7, 0.35]);
     this.pts = program(gl, PVS, PFS);
     this.sdw = program(gl, SVS, SFS);
