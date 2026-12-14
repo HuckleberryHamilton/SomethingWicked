@@ -12,7 +12,7 @@ import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { VALLEY } from '../shared/constants.js';
 import { zoneAt } from '../shared/zones.js';
-import { outsideCore, outside, passAt, flankOf, hinterlandAt, PASSES, FLANKS, SNOWLINE } from '../shared/shape.js';
+import { outsideCore, outside, passAt, beckAt, onBeckBridge, flankOf, hinterlandAt, PASSES, FLANKS, SNOWLINE } from '../shared/shape.js';
 import { roadX } from '../shared/world.js';
 import { buildCaves, caveFloor, caveWarded, CTILE } from '../shared/caves.js';
 
@@ -22,7 +22,7 @@ const seed = Number(args.find((a) => /^\d+$/.test(a)) || 20261204);
 const si = args.indexOf('--scale');
 const S = si >= 0 ? Number(args[si + 1]) : 1;
 
-const MX = 340, H = VALLEY.half;
+const MX = 420, H = VALLEY.half;
 const W = Math.ceil(MX * 2 * S), Hh = Math.ceil(H * 2 * S);
 const px = new Uint8Array(W * Hh * 4);
 // in-game band colours (hud.js BAND) and the hinterland tints
@@ -50,6 +50,9 @@ for (let j = 0; j < Hh; j++) {
     for (const n of caves) {
       if (caveFloor(n, x, z)) c = caveWarded(n, z) ? [150, 64, 56] : [196, 104, 70];
     }
+    // the becks run under the mountain too: show their whole course
+    const bk = Math.abs(z) > VALLEY.havenEdge && outsideCore(x, z) > 0 ? beckAt(x, z) : 0;
+    if (bk > 0) c = [70, 130, 210];
     if (o <= 0) {
       const P = passAt(x, z);
       if (P && outsideCore(x, z) > 0 && !flankOf(x, z)) c = P.climb >= SNOWLINE ? [222, 228, 236] : [92, 150, 80];
@@ -61,6 +64,7 @@ for (let j = 0; j < Hh; j++) {
       }
       if (Math.abs(x - rx) < 1.6 && outsideCore(x, z) < 0) c = [140, 118, 86];
       if (o > -1.5) c = c.map((v) => v * 0.55);
+      if (bk > 0) c = onBeckBridge(x, z) ? [120, 90, 60] : [70, 130, 210];
     }
     set(i, j, c);
   }
@@ -69,10 +73,10 @@ const dot = (x, z, r, c) => { for (let dj = -r; dj <= r; dj++) for (let di = -r;
 for (const n of caves) {
   for (const m of n.mouths) dot(m.x, m.z, Math.round(4 * S), m.kind === 'home' ? (n.owner === 'witch' ? [180, 140, 255] : [255, 170, 90]) : [255, 240, 120]);
   // the seal: a bar across the tunnel
-  for (let k = -9; k <= 9; k++) dot(n.seal.x + k, n.seal.z, Math.round(1.5 * S), [20, 20, 24]);
+  for (const g of n.seal.gates) for (let k = -5; k <= 5; k++) dot(g.x + k, g.z, Math.round(1.5 * S), [20, 20, 24]);
   dot(n.hall.x, n.hall.z, Math.round(3 * S), [255, 90, 70]);
 }
-for (const P of PASSES) for (const [k, p] of Object.entries(P.named)) dot(p.x, p.z, Math.round((k === 'summit' || k === 'lookout' ? 3 : 2) * S), [40, 60, 40]);
+for (const P of PASSES) for (const [k, p] of Object.entries(P.named)) dot(p.x, p.z, Math.round((p.tier === 0 && k !== 'summit' ? 2 : 3) * S), p.tier === 2 ? [160, 60, 160] : [40, 60, 40]);
 
 // PNG
 const crcT = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -87,8 +91,8 @@ writeFileSync(out, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 const r = (v) => Math.round(v);
 console.log(`map: ${out} (${W}x${Hh}, seed ${seed})`);
 for (const F of FLANKS) console.log(`flank ${F.id} "${F.name}" side ${F.side < 0 ? 'west' : 'east'} up to ${F.w} m wide, centred z ${F.z}`);
-for (const P of PASSES) console.log(`pass ${P.id} "${P.name}" (${P.faction}) trail ${r(P.length)} m + spur ${r(P.spurLength)} m; ` + Object.entries(P.named).map(([k, p]) => `${k} (${r(p.x)}, ${r(p.z)})`).join(', '));
+for (const P of PASSES) console.log(`pass ${P.id} "${P.name}" (${P.faction}) trail ${r(P.length)} m + spur ${r(P.spurLength)} m; ` + Object.entries(P.named).map(([k, p]) => `${k}${p.tier === 2 ? '*' : ''} (${r(p.x)}, ${r(p.z)})`).join(', ') + `; beck crosses at (${r(P.beck.bridge.x)}, ${r(P.beck.bridge.z)}), ${P.beck.feature} (* = side ledge)`);
 for (const n of caves) {
   const area = n.tiles.reduce((a, t) => a + t, 0) * CTILE * CTILE;
-  console.log(`cave ${n.id} "${n.name}" (${n.owner}) floor ${area} m², ${n.chambers.length} chambers, ${n.spots.length} spots; ` + n.mouths.map((m) => `${m.kind} mouth (${r(m.x)}, ${r(m.z)})`).join(', ') + `; seal z ${n.seal.z}; hall (${r(n.hall.x)}, ${r(n.hall.z)}); sim dx ${n.dx}`);
+  console.log(`cave ${n.id} "${n.name}" (${n.owner}) floor ${area} m², ${n.chambers.length} chambers, ${n.spots.length} spots; ` + n.mouths.map((m) => `${m.kind} mouth (${r(m.x)}, ${r(m.z)})`).join(', ') + `; ${n.links.length} links, seal z ${n.seal.z} with ${n.seal.gates.length} gate(s); hall (${r(n.hall.x)}, ${r(n.hall.z)}); sim dx ${n.dx}`);
 }

@@ -133,7 +133,12 @@ export const SNOWLINE = 0.45;
  * Points are (z, d): d metres out past that side's wall (negative = inside
  * the valley). r widens a point into a landing. The witch pass is the hunter
  * pass turned half round the valley. `spur` branches off the main trail at
- * point `from` and runs along the ridge to a lookout.
+ * point `from` and runs along the ridge to a lookout. `ledges` are the next
+ * tier down: short side paths, one off each stretch of the climb and one off
+ * the spur, each ending in a small place of its own (`rise`: metres it climbs
+ * from where it leaves). `beck` is the meltwater stream: it comes down off
+ * the mountain, crosses the main trail once between bend1 and bend2 (a
+ * footbridge), and sinks into a tarn in the rocks below.
  */
 const PASS_PLAN = {
   main: [
@@ -151,49 +156,116 @@ const PASS_PLAN = {
     { z: 440, d: 110 },
     { name: 'lookout', z: 414, d: 100, r: 10 },
   ],
+  ledges: [
+    // the Foot: a sheltered fold below the scree
+    { name: 'shieling', stretch: 'foot', at: { main: 1 }, rise: 2, pts: [{ z: 474, d: 30 }, { z: 462, d: 36, r: 6 }] },
+    // the Scree: a shelf of cairns above the first bend
+    { name: 'cairnfield', stretch: 'scree', at: { main: 2 }, rise: 5, pts: [{ z: 520, d: 36 }, { z: 532, d: 44, r: 7 }] },
+    // the Snowline: an ice shelf under a frozen fall
+    { name: 'icefall', stretch: 'snowline', at: { main: 3 }, rise: 3, pts: [{ z: 474, d: 72 }, { z: 462, d: 82, r: 7 }] },
+    // the Crown: a tor above the summit plateau, the highest ground there is
+    { name: 'tor', stretch: 'crown', at: { main: 6 }, rise: 5, pts: [{ z: 574, d: 136 }, { z: 584, d: 150, r: 8 }] },
+    // off the spur: an eyrie out on the ridge, past the lookout's path
+    { name: 'eyrie', stretch: 'lookout', at: { spur: 2 }, rise: 3, pts: [{ z: 432, d: 128 }, { z: 422, d: 142, r: 7 }] },
+  ],
+  beck: {
+    course: [{ z: 538, d: 80 }, { z: 518, d: 70 }, { z: 504, d: 60 }, { z: 497, d: 54 }, { z: 489, d: 47 }, { z: 480, d: 50 }],
+    tarn: { z: 480, d: 50, r: 5 },
+    w: 2.6, // half-width of the channel
+  },
 };
 
 const wallX = (side, z) => edges(z)[side < 0 ? 0 : 1];
+/** Where segment p-q meets segment r-s, if it does. */
+function meet(p, q, r, s) {
+  const d = (q.x - p.x) * (s.z - r.z) - (q.z - p.z) * (s.x - r.x);
+  if (Math.abs(d) < 1e-9) return null;
+  const t = ((r.x - p.x) * (s.z - r.z) - (r.z - p.z) * (s.x - r.x)) / d;
+  const u = ((r.x - p.x) * (q.z - p.z) - (r.z - p.z) * (q.x - p.x)) / d;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, t, u } : null;
+}
 
 function buildPass(id, name, faction, s) {
   const side = /** @type {-1|1} */ (s);
   const pt = (q) => ({ x: wallX(side, s * q.z) + side * q.d, z: s * q.z, r: q.r || 0, name: q.name });
   const main = PASS_PLAN.main.map(pt);
   const spur = [main[PASS_PLAN.from], ...PASS_PLAN.spur.map(pt)];
-  /** @type {{ax:number,az:number,bx:number,bz:number,s0:number,len:number,h0:number,h1:number,spur:boolean}[]} */
+  /** @type {{ax:number,az:number,bx:number,bz:number,s0:number,len:number,h0:number,h1:number,spur:boolean,ledge:string|null}[]} */
   const segs = [];
   let len = 0;
   for (let i = 1; i < main.length; i++) len += Math.hypot(main[i].x - main[i - 1].x, main[i].z - main[i - 1].z);
   // height along the main trail eases in at the foot and levels out at the top
   const hMain = (u) => 1.2 + (PASS_SUMMIT_H - 1.2) * (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u)) ;
+  const mainS = [0], mainH = [hMain(0)];
   let acc = 0;
   for (let i = 1; i < main.length; i++) {
     const a = main[i - 1], b = main[i], l = Math.hypot(b.x - a.x, b.z - a.z);
-    segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: acc, len: l, h0: hMain(acc / len), h1: hMain((acc + l) / len), spur: false });
+    segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: acc, len: l, h0: hMain(acc / len), h1: hMain((acc + l) / len), spur: false, ledge: null });
     acc += l;
+    mainS.push(acc); mainH.push(hMain(acc / len));
   }
   let sl = 0;
   for (let i = 1; i < spur.length; i++) sl += Math.hypot(spur[i].x - spur[i - 1].x, spur[i].z - spur[i - 1].z);
-  const fromS = segs[PASS_PLAN.from - 1].s0 + segs[PASS_PLAN.from - 1].len;
-  const hFrom = hMain(fromS / len);
+  const fromS = mainS[PASS_PLAN.from];
+  const hFrom = mainH[PASS_PLAN.from];
+  const spurS = [fromS], spurH = [hFrom];
   acc = 0;
   for (let i = 1; i < spur.length; i++) {
     const a = spur[i - 1], b = spur[i], l = Math.hypot(b.x - a.x, b.z - a.z);
     const k0 = acc / sl, k1 = (acc + l) / sl;
-    segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: fromS + acc, len: l, h0: hFrom + (PASS_LOOKOUT_H - hFrom) * k0, h1: hFrom + (PASS_LOOKOUT_H - hFrom) * k1, spur: true });
+    segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: fromS + acc, len: l, h0: hFrom + (PASS_LOOKOUT_H - hFrom) * k0, h1: hFrom + (PASS_LOOKOUT_H - hFrom) * k1, spur: true, ledge: null });
     acc += l;
+    spurS.push(fromS + acc); spurH.push(hFrom + (PASS_LOOKOUT_H - hFrom) * (acc / sl));
   }
-  const pts = [...main, ...spur.slice(1)];
-  /** @type {Record<string, {x:number,z:number,r:number}>} */
+  // the side ledges, the next tier down
+  /** @type {{name:string, stretch:string, x:number, z:number, r:number, h:number, length:number}[]} */
+  const ledges = [];
+  /** @type {any[]} */
+  const ledgePts = [];
+  for (const L of PASS_PLAN.ledges) {
+    const start = 'main' in L.at ? main[/** @type {number} */ (L.at.main)] : spur[/** @type {number} */ (L.at.spur)];
+    const s0 = 'main' in L.at ? mainS[/** @type {number} */ (L.at.main)] : spurS[/** @type {number} */ (L.at.spur)];
+    const h0 = 'main' in L.at ? mainH[/** @type {number} */ (L.at.main)] : spurH[/** @type {number} */ (L.at.spur)];
+    const pts = [start, ...L.pts.map(pt)];
+    let ll = 0;
+    for (let i = 1; i < pts.length; i++) ll += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+    acc = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], l = Math.hypot(b.x - a.x, b.z - a.z);
+      segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: s0 + acc, len: l, h0: h0 + (L.rise * acc) / ll, h1: h0 + (L.rise * (acc + l)) / ll, spur: !('main' in L.at), ledge: L.name });
+      acc += l;
+    }
+    const end = pts[pts.length - 1];
+    end.name = L.name;
+    ledgePts.push(end);
+    ledges.push({ name: L.name, stretch: L.stretch, x: Math.round(end.x * 10) / 10, z: end.z, r: end.r, h: Math.round((h0 + L.rise) * 10) / 10, length: Math.round(ll) });
+  }
+  const pts = [...main, ...spur.slice(1), ...ledgePts];
+  /** @type {Record<string, {x:number,z:number,r:number,tier:number}>} */
   const named = {};
-  for (const p of pts) if (p.name) named[p.name] = { x: Math.round(p.x * 10) / 10, z: p.z, r: p.r };
+  for (const p of pts) if (p.name) named[p.name] = { x: Math.round(p.x * 10) / 10, z: p.z, r: p.r, tier: p.name === 'lookout' ? 1 : ledgePts.includes(p) ? 2 : 0 };
+  // the beck: its course, where it crosses the main trail, and the footbridge there
+  const B = PASS_PLAN.beck;
+  const course = B.course.map(pt);
+  /** @type {{x:number,z:number,dx:number,dz:number,len:number}|null} */
+  let bridge = null;
+  for (let i = 1; i < course.length && !bridge; i++) {
+    for (const g of segs) {
+      if (g.spur || g.ledge) continue;
+      const m = meet(course[i - 1], course[i], { x: g.ax, z: g.az }, { x: g.bx, z: g.bz });
+      if (m) { bridge = { x: Math.round(m.x * 10) / 10, z: Math.round(m.z * 10) / 10, dx: (g.bx - g.ax) / g.len, dz: (g.bz - g.az) / g.len, len: B.w * 2 + 3 }; break; }
+    }
+  }
+  const tarn = pt(B.tarn);
+  const beck = { course: course.map((p) => ({ x: Math.round(p.x * 10) / 10, z: p.z })), w: B.w, tarn: { x: Math.round(tarn.x * 10) / 10, z: tarn.z, r: tarn.r }, bridge, feature: faction === WITCH ? 'waterfall' : 'frozen pool' };
   const pad = 40;
+  const all = [...pts, ...course];
   const box = {
-    x0: Math.min(...pts.map((p) => p.x)) - pad, x1: Math.max(...pts.map((p) => p.x)) + pad,
-    z0: Math.min(...pts.map((p) => p.z)) - pad, z1: Math.max(...pts.map((p) => p.z)) + pad,
+    x0: Math.min(...all.map((p) => p.x)) - pad, x1: Math.max(...all.map((p) => p.x)) + pad,
+    z0: Math.min(...all.map((p) => p.z)) - pad, z1: Math.max(...all.map((p) => p.z)) + pad,
   };
   const landings = pts.filter((p) => p.r > 0);
-  return { id, name, snowName: name.replace(' Pass', ' Snows'), faction, side, segs, landings, named, box, length: len, spurLength: sl };
+  return { id, name, snowName: name.replace(' Pass', ' Snows'), faction, side, segs, landings, named, ledges, beck, box, length: len, spurLength: sl };
 }
 
 /** The two passes: hunter on the east wall of its haven, witch on the west wall of its own. */
@@ -208,28 +280,62 @@ export const PASSES = [
  *   s      metres along the trail from the foot (the spur counts on from its fork)
  *   climb  0 at the foot, 1 at the summit (the lookout is a little lower)
  *   h      the trail's height here
- * @returns {{pass:any, d:number, s:number, climb:number, h:number, spur:boolean}|null}
+ *   ledge  the side ledge's name when on one (null on the main trail and spur)
+ * @returns {{pass:any, d:number, s:number, climb:number, h:number, spur:boolean, ledge:string|null}|null}
  */
 export function passAt(x, z) {
   for (const P of PASSES) {
     const b = P.box;
     if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
-    let best = Infinity, bs = 0, bh = 0, bspur = false;
+    let best = Infinity, bs = 0, bh = 0, bspur = false, bledge = null;
     for (const g of P.segs) {
       const vx = g.bx - g.ax, vz = g.bz - g.az;
       const t = Math.max(0, Math.min(1, ((x - g.ax) * vx + (z - g.az) * vz) / (g.len * g.len)));
       const px = g.ax + vx * t, pz = g.az + vz * t;
       const d = Math.hypot(x - px, z - pz) - PASS_HALF;
-      if (d < best) { best = d; bs = g.s0 + g.len * t; bh = g.h0 + (g.h1 - g.h0) * t; bspur = g.spur; }
+      if (d < best) { best = d; bs = g.s0 + g.len * t; bh = g.h0 + (g.h1 - g.h0) * t; bspur = g.spur; bledge = g.ledge; }
     }
     for (const L of P.landings) {
       const d = Math.hypot(x - L.x, z - L.z) - L.r;
       if (d < best) best = d; // a landing keeps the trail's height and place
     }
     if (best > 36) continue;
-    return { pass: P, d: best, s: bs, climb: Math.max(0, Math.min(1, (bh - 1.2) / (PASS_SUMMIT_H - 1.2))), h: bh, spur: bspur };
+    return { pass: P, d: best, s: bs, climb: Math.max(0, Math.min(1, (bh - 1.2) / (PASS_SUMMIT_H - 1.2))), h: bh, spur: bspur, ledge: bledge };
   }
   return null;
+}
+
+/**
+ * Depth of a pass beck at (x, z): 0 on dry ground, up to 1 mid-channel
+ * (the tarn it sinks into counts too).
+ */
+export function beckAt(x, z) {
+  for (const P of PASSES) {
+    const b = P.box, B = P.beck;
+    if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+    let d = 0;
+    for (let i = 1; i < B.course.length; i++) {
+      const a = B.course[i - 1], c = B.course[i], vx = c.x - a.x, vz = c.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz)));
+      const dd = Math.hypot(x - a.x - vx * t, z - a.z - vz * t);
+      if (dd < B.w) d = Math.max(d, 1 - dd / B.w);
+    }
+    const dt = Math.hypot(x - B.tarn.x, z - B.tarn.z);
+    if (dt < B.tarn.r) d = Math.max(d, 1 - dt / B.tarn.r);
+    return d;
+  }
+  return 0;
+}
+
+/** On a beck's footbridge (2.4 m wide, along the trail)? */
+export function onBeckBridge(x, z) {
+  for (const P of PASSES) {
+    const g = P.beck.bridge;
+    if (!g) continue;
+    const rx = x - g.x, rz = z - g.z, along = rx * g.dx + rz * g.dz, across = -rx * g.dz + rz * g.dx;
+    if (Math.abs(along) < g.len / 2 + 0.5 && Math.abs(across) < 1.2) return true;
+  }
+  return false;
 }
 
 /** The pass whose trail (x, z) is on, or null. */

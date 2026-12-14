@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { buildWorld } from '../shared/world.js';
 import { Sim } from '../shared/sim/sim.js';
 import { VALLEY } from '../shared/constants.js';
-import { FLANKS, PASSES, passAt, outsideCore, outsideWide, flankOf } from '../shared/shape.js';
+import { FLANKS, PASSES, passAt, beckAt, onBeckBridge, outsideCore, outsideWide, flankOf } from '../shared/shape.js';
 import { buildCaves, caveFloor, caveWalkable, CTILE } from '../shared/caves.js';
 import { worldPrint } from './fixtures/worldprint.js';
 
@@ -48,7 +48,7 @@ test('an heir can walk the whole pass trail, and the gorge walls hold them on it
   const sim = new Sim({ seed: 20261204, bots: 0, rngSeed: 1 });
   for (const P of PASSES) {
     const p = { faction: P.faction, x: P.named.foot.x, z: P.named.foot.z, r: 0.5 };
-    for (const s of P.segs.filter((q) => !q.spur)) {
+    for (const s of P.segs.filter((q) => !q.spur && !q.ledge)) {
       for (let n = 0; n < 2000; n++) {
         const dx = s.bx - p.x, dz = s.bz - p.z, d = Math.hypot(dx, dz);
         if (d < 0.6) break;
@@ -58,6 +58,27 @@ test('an heir can walk the whole pass trail, and the gorge walls hold them on it
       }
     }
     assert.ok(Math.hypot(p.x - P.named.summit.x, p.z - P.named.summit.z) < 2, `${P.id}: stuck at ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+    // every side ledge can be walked out to its end from where it leaves
+    for (const L of P.ledges) {
+      const legs = P.segs.filter((q) => q.ledge === L.name);
+      const q = { faction: P.faction, x: legs[0].ax, z: legs[0].az, r: 0.5 };
+      for (const s of legs) {
+        for (let n = 0; n < 600; n++) {
+          const dx = s.bx - q.x, dz = s.bz - q.z, d = Math.hypot(dx, dz);
+          if (d < 0.6) break;
+          const ox = q.x, oz = q.z;
+          q.x += (dx / d) * 0.4; q.z += (dz / d) * 0.4;
+          sim.clampPlayer(q, ox, oz);
+        }
+      }
+      assert.ok(Math.hypot(q.x - L.x, q.z - L.z) < 2, `${P.id}: could not reach the ${L.name}`);
+      assert.equal(passAt(L.x, L.z).ledge, L.name);
+    }
+    // the beck crosses the main trail once, under a footbridge
+    const B = P.beck.bridge;
+    assert.ok(B && onBeckBridge(B.x, B.z) && beckAt(B.x + B.dz * 2, B.z - B.dx * 2) >= 0);
+    assert.ok(beckAt(B.x, B.z) > 0.5 && passAt(B.x, B.z).d < 0, `${P.id}: beck crossing is on the trail`);
+    assert.ok(sim.onBridge(B.x, B.z) && !sim.onBridge(B.x + B.dz * 3.5, B.z - B.dx * 3.5));
     // shove sideways off the trail at the first bend: the wall holds
     const b = P.named.bend1;
     for (const dir of [-1, 1]) {
@@ -116,6 +137,14 @@ test('each cave runs from its owners\' country to a deep hall; enemies from the 
       const foes = reach(n, mid, n.owner === 'hunter' ? 'witch' : 'hunter');
       assert.ok(foes(n.hall), `${n.id}: raiders reach the deep hall`);
       assert.ok(!foes(home), `${n.id}: raiders walk through the seal to the home mouth`);
+      // a web, not a line: more links than a tree needs, so the tunnels loop
+      assert.ok(n.links.length >= n.chambers.length + 1, `${n.id}: only ${n.links.length} links for ${n.chambers.length} knots`);
+      assert.ok(n.seal.gates.length >= 1 && n.seal.gates.length <= 2);
+      // it stays under the mountain on its owners' side, within reach of the wall
+      for (const c of n.chambers) {
+        assert.ok(own * c.z > 0, `${n.id}: chamber ${c.id} crosses to the other side`);
+        if (c.kind !== 'mouth') assert.ok(outsideWide(c.x, c.z) > 8, `${n.id}: chamber ${c.id} under the valley floor`);
+      }
     }
   }
 });

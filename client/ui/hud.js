@@ -8,7 +8,7 @@ import { RESOURCES, ITEMS, gearStats } from '../../shared/data/items.js';
 import { PERKS } from '../../shared/data/progression.js';
 import { relZone, zoneAt } from '../../shared/zones.js';
 import { F } from '../../shared/protocol.js';
-import { edges, edgesWide, hinterlandAt, outlinePoly, passAt, PASSES, SNOWLINE } from '../../shared/shape.js';
+import { edges, edgesWide, hinterlandAt, outlinePoly, passAt, beckAt, onBeckBridge, PASSES, SNOWLINE } from '../../shared/shape.js';
 import { roadX } from '../../shared/world.js';
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { dyeOf } from '../../shared/data/looks.js';
@@ -55,7 +55,7 @@ export function valleyImage() {
       // the rev10 passes: trails past the wall, snow above the snowline
       const P = passRow && (x < l + 1.5 || x > r - 1.5) ? passAt(x, z) : null;
       if (P && P.d < 1.5 && (x < cl || x > cr)) {
-        const c3 = P.climb >= SNOWLINE ? snow : scree, k = P.d > -1.5 ? 0.55 : 1;
+        const c3 = beckAt(x, z) > 0.3 && !onBeckBridge(x, z) ? [70, 130, 210] : P.climb >= SNOWLINE ? snow : scree, k = P.d > -1.5 ? 0.55 : 1;
         img.data[o] = c3[0] * k; img.data[o + 1] = c3[1] * k; img.data[o + 2] = c3[2] * k; img.data[o + 3] = 255;
         continue;
       }

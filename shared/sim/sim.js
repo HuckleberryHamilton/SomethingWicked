@@ -9,7 +9,7 @@ import { setRally } from './raids.js';
 import { RNG, token } from '../rng.js';
 import { buildWorld } from '../world.js';
 import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
-import { edgesWide, outsideWide, passAt, HINTERLANDS, wardX } from '../shape.js';
+import { edgesWide, outsideWide, passAt, onBeckBridge, HINTERLANDS, wardX } from '../shape.js';
 import { ITEMS, STARTER } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { upgradeHouse, upgradeHeir, sortBoons } from '../save.js';
@@ -902,7 +902,7 @@ export class Sim {
 
   onBridge(x, z) {
     for (const b of this.world.bridges) if (Math.abs(z - b.z) < b.len / 2 + 0.5 && Math.abs(x - b.x) < 2.4) return true;
-    return false;
+    return Math.abs(z) > VALLEY.havenEdge && onBeckBridge(x, z);
   }
 
   /** Where the rules come from: the delve's mouth while below, else your feet. */

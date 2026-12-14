@@ -10,7 +10,7 @@ import { centerX, coreHalf, edges, outsideCore, outsideWide, passAt, smooth, LOB
 import { LAIR_KINDS } from './data/lairs.js';
 import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, regionPairCore, RIVERS, riverZ, bridgeOf } from './regions.js';
 import { giantSizes, coreOf, SOLID_GAP } from './scenery.js';
-import { FLANKS, PASSES, flankAt, flankOf, edgesWide, outsideWide as outsideWideG, wallSideX } from './shape.js';
+import { FLANKS, PASSES, flankAt, flankOf, edgesWide, outsideWide as outsideWideG, wallSideX, beckAt } from './shape.js';
 import { buildCaves } from './caves.js';
 
 /** Winding road from haven to haven, following the valley's spine. */
@@ -146,6 +146,9 @@ export function makeTerrain(seed) {
       if (dd < R.w) d = Math.max(d, 1 - dd / R.w);
     }
     if (d < 1) d = Math.max(d, poolDepth(x, z, regionPair(x, z)));
+    // rev10: the meltwater becks on the passes (outside the old valley, so
+    // nothing generated inside it sees them)
+    if (d < 1 && Math.abs(z) > VALLEY.havenEdge && outsideCore(x, z) > 0) d = Math.max(d, beckAt(x, z));
     return d;
   }
   /** Ground height. Walls rise outside the outline. */
@@ -212,7 +215,7 @@ export function makeTerrain(seed) {
       const P = passAt(x, z);
       if (P) {
         const po = P.d + 3;
-        const hp = P.h + base * 0.25 + (fbm(x * 0.11, z * 0.11, seed + 41, 2) - 0.5) * 0.9 + (po > 0 ? wall(po) : 0);
+        const hp = P.h + base * 0.25 + (fbm(x * 0.11, z * 0.11, seed + 41, 2) - 0.5) * 0.9 + (po > 0 ? wall(po) : 0) - beckAt(x, z) * 0.7;
         if (hp < h) h = hp;
       }
     }
@@ -866,7 +869,7 @@ function addRev10(world, seed, props, blockers, bgrid, keepOut) {
   }
   // the passes: scree and pines low down, bare rock and snow higher up, and
   // crags on the walls either side of the trail
-  /** @type {{x:number,z:number,pass:string,s:number,climb:number,h:number}[]} */
+  /** @type {{x:number,z:number,pass:string,ledge:string|null,s:number,climb:number,h:number}[]} */
   const passSpots = [];
   for (const P of PASSES) {
     for (const g of P.segs) {
@@ -889,7 +892,7 @@ function addRev10(world, seed, props, blockers, bgrid, keepOut) {
       for (let k = 6; k < g.len; k += 12) {
         const t = k / g.len, x = g.ax + (g.bx - g.ax) * t, z = g.az + (g.bz - g.az) * t, h = g.h0 + (g.h1 - g.h0) * t;
         if (outsideWideG(x, z) < 0) continue;
-        passSpots.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, pass: P.id, s: Math.round(g.s0 + k), climb: Math.round(((h - 1.2) / 32.8) * 100) / 100, h: Math.round(h * 10) / 10 });
+        passSpots.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, pass: P.id, ledge: g.ledge, s: Math.round(g.s0 + k), climb: Math.round(((h - 1.2) / 32.8) * 100) / 100, h: Math.round(h * 10) / 10 });
       }
     }
   }
