@@ -187,6 +187,8 @@ Every level-up offers three random boons; pick one. They stack and die with the 
 - Homes sit on a 6x6 plot in town. Hovel (6 decor slots), Cottage (12), Manor (20). Everyone's home is visible to everyone.
 - Decor is crafted and placed in the House sheet. Each piece has **comfort**; total comfort gives **hearth warmth**, a bonus to XP for every heir of the House (1.5% per comfort, max 45%).
 - Crafting only happens in your Haven, from stash + bag. Gear comes in three tiers (item level capped at 9 / 17 / 25) with quality rolls (Common, Fine, Rare, Mythic). Tier 3 needs Moonshard and Grave dust from the contested middle.
+- Five worn slots: weapon, armor, trinket, **hat** and **boots**. Each piece has a job. Hats give crit and *wit* (AP comes back faster, capped at +35%); boots give fleetness (move speed, the shared cap is 20%) and *nimble* (the dodge comes back sooner, capped at 35%). Each side has four hats and four boots across the tiers, found as drops and crafted at home. Trinket, hat and boots always fall with the heir; armor and weapon are kept by the heirloom perk.
+- What you wear shows on the heir: the hat and boots each have their own shape and colour (feathercaps, red slippers, a witchfinder's capotain), and the robe or coat takes the armor's colour unless the player picks a dye in the Bag. The portrait wears them too. A trinket shows as a brief glint at the chest every ten seconds or so (staggered per heir): its colour is the trinket's main bonus, its brightness the item level and the number of sparks its tier.
 - Resources: timber, stone, herbs, ore (gathered at nodes: tap a node, or stand next to one), hide, gorb gel, grave dust (monster drops), moonshard (contested nodes).
 
 ## First run

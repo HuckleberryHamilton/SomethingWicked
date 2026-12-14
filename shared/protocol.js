@@ -12,12 +12,13 @@ import { standingFor } from './sim/standings.js';
 import { dailyLine, dailyView, ribbonsOf } from './sim/daily.js';
 import { wellView } from './sim/well.js';
 import { calendarWire } from './sim/calendar.js';
+import { dyeOf } from './data/looks.js';
 import { seasonLeft } from './sim/objectives.js';
 import { rallyView } from './sim/raids.js';
 import { furyView } from './sim/fury.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages. */
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 
 /** Client → server message types. */
 export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping', CHAT: 'chat', SIGNOUT: 'signout', PASSWD: 'passwd' };
@@ -95,7 +96,7 @@ export function buildSnapshot(sim, p, session, events) {
       if (e.dead && e !== p) continue;
       // the other side cannot see you under the veil unless they are on top of you
       if (e.faction !== p.faction && e.veilUntil > sim.time && Math.hypot(e.x - p.x, e.z - p.z) > 2) continue;
-      ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '']);
+      ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '', gearLook(e)]);
       if (!session.known.has(e.id)) {
         session.known.add(e.id);
         meta[e.id] = { n: e.name, h: e.house.name, f: e.faction, bot: e.bot, lk: e.house.look ?? 0 };
@@ -139,7 +140,7 @@ export function buildSnapshot(sim, p, session, events) {
       ag: p.gatherOn,
       bg: r1(Math.max(0, p.beguileT || 0)), vl: r1(Math.max(0, (p.veilUntil || 0) - sim.time)), aim: p.aimShot ? r1(Math.max(0, p.aimShot.at - sim.time)) : 0,
       ws: p.waystep && p.waystep.until > sim.time ? r1(p.waystep.until - sim.time) : 0, oa: r1(Math.max(0, (p.oathUntil || 0) - sim.time)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), wd: !!p.wading,
-      dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, fc: facing(sim, p) ? 1 : 0, gat: r2(p.gatherT), gtd: r2(p.gatherDur || 1.4), rec: r1(p.recallT),
+      dg: r1(Math.max(0, p.dodgeCd)), dgm: r1(p.dodgeMax || DODGE.cd), auto: p.autoOn, tgt: p.target, fc: facing(sim, p) ? 1 : 0, gat: r2(p.gatherT), gtd: r2(p.gatherDur || 1.4), rec: r1(p.recallT),
       rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,
       wnd: Math.round(Math.max(0, p.wounded)), idle: p.idle, dead: p.dead, inv: p.invite ? { n: p.invite.name } : null,
       party: !!p.partyId, lead: p.partyId ? sim.parties.get(p.partyId)?.leader === p.id : false,
@@ -181,16 +182,27 @@ export function buildSnapshot(sim, p, session, events) {
   return snap;
 }
 
+/**
+ * What an heir's gear looks like to others: [hat, boots, robe dye, trinket,
+ * trinket item level]. Keys are '' for an empty slot.
+ * @returns {[string, string, number, string, number]}
+ */
+export function gearLook(p) {
+  const q = p.equip || {};
+  return [q.hat ? q.hat.k : '', q.boots ? q.boots.k : '', dyeOf(p.faction, p.dye, q.armor?.k), q.trinket ? q.trinket.k : '', q.trinket ? q.trinket.il : 0];
+}
+
 /** Private inventory, house and ledger state for the HUD and sheets. */
 export function invData(sim, p) {
   const h = p.house;
   return {
     name: p.name,
     equip: p.equip,
+    dye: p.dye ?? null,
     bag: p.bag,
     stash: h.stash,
     boons: p.boons,
-    stats: { power: r1(p.power), armor: r1(p.armor), crit: r2(p.crit), speed: r2(p.speed), range: r1(p.range), kind: p.kind, aps: r2(1 / p.atkInterval) },
+    stats: { power: r1(p.power), armor: r1(p.armor), crit: r2(p.crit), speed: r2(p.speed), range: r1(p.range), kind: p.kind, aps: r2(1 / p.atkInterval), apr: r2(p.apRegen || 1), dgm: r1(p.dodgeMax || DODGE.cd) },
     ledger: p.ledger,
     // the Raid Night build-up (raids.js): who answered the rally, and how the last one went
     raid: sim.seasonCfg.raidAt ? { rally: rallyView(sim, p), last: sim.season.lastRaid || null } : null,

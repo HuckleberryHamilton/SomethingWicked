@@ -109,7 +109,8 @@ export function dropCache(sim, p, includeGear) {
   const loot = { gold: p.bag.gold, res: p.bag.res, items: [...p.bag.items], draughts: p.bag.draughts };
   if (includeGear) {
     const keep = p.house.perks.heirloom || 0;
-    if (p.equip.trinket) loot.items.push(p.equip.trinket);
+    // the light pieces (trinket, hat, boots) always fall with the heir
+    for (const sl of ['trinket', 'hat', 'boots']) if (p.equip[sl]) loot.items.push(p.equip[sl]);
     if (keep < 2 && p.equip.armor) loot.items.push(p.equip.armor);
     if (keep < 1 && p.equip.weapon) loot.items.push(p.equip.weapon);
   }

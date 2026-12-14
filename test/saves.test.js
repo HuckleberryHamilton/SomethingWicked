@@ -80,7 +80,8 @@ function durable(house, heir) {
     gold: house.stash.gold, draughts: house.stash.draughts, res: house.stash.res, decor: house.stash.decor,
     stashItems: house.stash.items.map(itemSig),
     level: heir.level, xp: heir.xp, affinity: heir.affinity, boons: heir.boons, pendingBoons: heir.pendingBoons,
-    equip: Object.fromEntries(Object.entries(heir.equip).map(([k, v]) => [k, itemSig(v)])),
+    // an empty slot is the same as no slot: a rev5 save has no hat or boots keys
+    equip: Object.fromEntries(Object.entries(heir.equip).filter(([, v]) => v).map(([k, v]) => [k, itemSig(v)])),
     bag: { gold: heir.bag.gold, res: heir.bag.res, draughts: heir.bag.draughts, items: heir.bag.items.map(itemSig) },
     kills: heir.ledger.kills, quests: heir.quests.active.map((q) => ({ key: q.key, have: q.have, need: q.need })), questsDone: heir.quests.done,
   };

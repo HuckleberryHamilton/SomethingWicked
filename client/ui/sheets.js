@@ -12,7 +12,7 @@ import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
 import { houseFootprint } from '../../shared/sim/economy.js';
 import { BUCKETS } from '../../shared/sim/well.js';
 import { GIVEN, HOUSES } from '../../shared/data/names.js';
-import { LOOKS } from '../../shared/data/looks.js';
+import { LOOKS, DYES, dyeOf } from '../../shared/data/looks.js';
 import { portraitSVG } from './portrait.js';
 import { heirCard, slotCard, ribbonChip, ribbonWords } from './roster.js';
 import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '../../shared/player.js';
@@ -33,7 +33,9 @@ const SUBS = {
 };
 
 const TIER_COL = { 1: '#c9c2b8', 2: '#7fd18b', 3: '#9fc8ff' };
-const SLOT_ICON = { weapon: 'wand', armor: 'robe', trinket: 'ring' };
+const SLOT_ICON = { weapon: 'wand', armor: 'robe', trinket: 'ring', hat: 'hat', boots: 'boot' };
+/** The worn row, in the order it is laid out: weapon and armor wide on top, the light pieces under them. */
+const WORN = ['weapon', 'armor', 'trinket', 'hat', 'boots'];
 
 /** Material chips: an icon, what you have and what it takes. */
 function matsHtml(cost, have) {
@@ -47,7 +49,7 @@ function matsHtml(cost, have) {
 
 /** Stat rows for the compare panel: [label, this, equipped, higher is better]. */
 function statRows(it, cur) {
-  const a = gearStats(it), b = cur ? gearStats(cur) : { pow: 0, arm: 0, hp: 0, crit: 0, leech: 0, thorns: 0, swift: 0 };
+  const a = gearStats(it), b = cur ? gearStats(cur) : { pow: 0, arm: 0, hp: 0, crit: 0, leech: 0, thorns: 0, swift: 0, wit: 0, nimble: 0 };
   const rows = [];
   if (a.pow || b.pow) rows.push(['Power', a.pow, b.pow, 1]);
   if (a.arm || b.arm) rows.push(['Armor', a.arm, b.arm, 1]);
@@ -56,6 +58,8 @@ function statRows(it, cur) {
   if (a.leech || b.leech) rows.push(['Lifedrink', a.leech * 100, b.leech * 100, 1, '%']);
   if (a.thorns || b.thorns) rows.push(['Thorns', a.thorns * 100, b.thorns * 100, 0, '%']);
   if (a.swift || b.swift) rows.push(['Fleetness', a.swift * 100, b.swift * 100, 0, '%']);
+  if (a.wit || b.wit) rows.push(['Wit (AP back)', a.wit * 100, b.wit * 100, 0, '%']);
+  if (a.nimble || b.nimble) rows.push(['Nimble (dodge)', a.nimble * 100, b.nimble * 100, 0, '%']);
   rows.push(['Item level', it.il, cur ? cur.il : 0, 0]);
   return rows;
 }
@@ -72,6 +76,8 @@ function itemLine(it) {
   if (s.leech) parts.push(`${(s.leech * 100).toFixed(1)}% lifedrink`);
   if (s.thorns) parts.push(`${Math.round(s.thorns * 100)}% thorns`);
   if (s.swift) parts.push(`+${Math.round(s.swift * 100)}% speed`);
+  if (s.wit) parts.push(`+${Math.round(s.wit * 100)}% AP back`);
+  if (s.nimble) parts.push(`${Math.round(s.nimble * 100)}% quicker dodge`);
   if (d.trophy) parts.push('trophy');
   if (d.kind) parts.push(d.kind === 'melee' ? 'melee' : 'ranged');
   return parts.join(' · ');
@@ -95,6 +101,8 @@ export class Sheets {
     /** which ability slot the Skills tab is filling */
     this.skillSlot = 0;
     this.craftFilter = 'all';
+    /** the Bag's row of robe dyes is open */
+    this.dyeOpen = false;
     /** a save file waiting for the player to confirm it */
     this.pending = null;
     this.panel = $('sheet-panel');
@@ -210,32 +218,43 @@ export class Sheets {
     }
     const st = inv.stats;
     const eq = inv.equip;
-    const slots = ['weapon', 'armor', 'trinket'].map((sl) => {
+    const slots = WORN.map((sl, i) => {
       const it = eq[sl];
-      if (!it) return `<div class="slot empty">${icon(SLOT_ICON[sl])}<span>No ${sl}</span></div>`;
-      return this.slotHtml(it, 'equip', sl);
+      if (!it) return `<div class="slot empty${i < 2 ? ' wide' : ''}">${icon(SLOT_ICON[sl])}<span class="nm">No ${sl}</span></div>`;
+      return this.slotHtml(it, 'equip', sl, i < 2);
     }).join('');
+    // the robe's colour: the armor's own unless the player picked one
+    const f = this.app.faction === 'hunter' ? 'hunter' : 'witch';
+    const worn = dyeOf(f, inv.dye, eq.armor?.k);
+    const D = DYES[worn];
+    const sw = (d) => `--a:${d.a};--b:${d.b}`;
+    const dyeRow = `<div class="dyebar"><button class="chip" data-act="dyes" aria-expanded="${this.dyeOpen ? 'true' : 'false'}"><i style="${sw(D)}"></i>${f === 'witch' ? 'Robe' : 'Coat'}: ${esc(D.name)}${inv.dye == null ? ' <small style="display:inline;color:var(--faint)">(from gear)</small>' : ''}</button></div>
+      ${this.dyeOpen ? `<div class="dyes"><button class="gear${inv.dye == null ? ' on' : ''}" data-act="dye" data-i="" title="Match my armor" aria-label="Match my armor">Gear</button>${DYES.map((d, i) => `<button class="${inv.dye === i ? 'on' : ''}" style="${sw(d)}" data-act="dye" data-i="${i}" title="${esc(d.name)}" aria-label="${esc(d.name)}"></button>`).join('')}</div>` : ''}`;
     const res = Object.entries(inv.bag.res).filter(([, n]) => n > 0);
     const boons = Object.entries(inv.boons).filter(([, n]) => n > 0);
     const cap = BAG_SLOTS + 4 * (inv.house.perks.deep_pockets || 0);
     const full = inv.bag.items.length >= cap;
-    return `<div class="equip">${slots}</div>
+    const pct = (v) => Math.round((v - 1) * 100);
+    return `<div class="sec" style="margin-top:4px">Worn</div>
+      <div class="equip">${slots}</div>
+      ${dyeRow}
       <div class="stats">
         <div class="stat"><b>${st.power}</b>Power</div><div class="stat"><b>${st.armor}</b>Armor</div><div class="stat"><b>${Math.round(st.crit * 100)}%</b>Crit</div>
-        <div class="stat"><b>${st.aps}/s</b>${st.kind === 'melee' ? 'Swings' : 'Shots'}</div><div class="stat"><b>${st.range}</b>Reach</div><div class="stat"><b>${me.dr}</b>Draughts</div>
+        <div class="stat"><b>${st.aps}/s</b>${st.kind === 'melee' ? 'Swings' : 'Shots'}</div><div class="stat"><b>${st.range}</b>Reach</div><div class="stat"><b>${st.speed != null ? st.speed.toFixed(1) : '—'}</b>Speed</div>
+        <div class="stat"><b>${st.apr ? `+${pct(st.apr)}%` : '+0%'}</b>AP back</div><div class="stat"><b>${st.dgm ?? '—'}s</b>Dodge</div><div class="stat"><b>${me.dr}</b>Draughts</div>
       </div>
       ${me.bo ? '<button class="btn wide gold" data-act="boon">Choose your boon</button>' : ''}
       <div class="sec">Carried <span class="cap${full ? ' full' : ''}">${inv.bag.items.length}/${cap}</span> <span class="cap">${icon('coin')}${inv.bag.gold}</span></div>
       ${inv.bag.items.length ? `<div class="grid">${this.sortItems(inv.bag.items).map((it) => this.slotHtml(it, 'bag')).join('')}</div>` : '<p class="note">Loot from kills lands here. Walk into your Haven or a camp to bank it.</p>'}
       ${full ? '<p class="note warn">Your bag is full: new gear stays on the ground. Salvage or bank something.</p>' : ''}
-      ${res.length ? `<div class="res" style="margin-top:8px">${res.map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>` : ''}
+      ${res.length ? `<div class="sec">Materials</div><div class="res mats">${res.map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>` : ''}
       <div class="sec">Boons of this heir</div>
       ${boons.length ? `<div class="chips">${boons.map(([k, n]) => `<span class="chip" title="${esc(BOONS[k].desc)}">${esc(BOONS[k].name)}${n > 1 ? ' ×' + n : ''}<small>${esc(BOONS[k].desc)}</small></span>`).join('')}</div>` : '<p class="note">Each level offers a choice of three boons. They die with the heir.</p>'}`;
   }
 
   /** Upgrades first, then by slot and item level. */
   sortItems(list) {
-    const rank = { weapon: 0, armor: 1, trinket: 2 };
+    const rank = { weapon: 0, armor: 1, trinket: 2, hat: 3, boots: 4 };
     return [...list].sort((a, b) => (this.verdict(b) - this.verdict(a)) || (rank[ITEMS[a.k].slot] - rank[ITEMS[b.k].slot]) || (b.il - a.il));
   }
 
@@ -250,13 +269,14 @@ export class Sheets {
     return a > b * 1.02 ? 1 : a < b * 0.98 ? -1 : 0;
   }
 
-  slotHtml(it, where, slotLabel = '') {
+  slotHtml(it, where, slotLabel = '', wide = false) {
     const d = ITEMS[it.k];
     const q = QUALITY[it.q];
     const sel = this.sel && this.sel.u === it.u ? ' sel' : '';
     const v = where === 'equip' ? 0 : this.verdict(it);
     const badge = v === 1 ? '<span class="vd up" title="Better than yours">▲</span>' : v === -1 ? '<span class="vd dn" title="Worse than yours">▼</span>' : v === -2 ? '<span class="vd no" title="Not for your kind">✕</span>' : '';
-    return `<button class="slot${sel}${v === -2 ? ' wrong' : ''}" data-act="sel" data-u="${it.u}" data-w="${where}" style="--q:${q.color}">${icon(d.icon)}<span>${esc(itemName(it))}</span>${slotLabel ? `<small class="sl">${slotLabel}</small>` : ''}<span class="il">${it.il}</span>${badge}${it.hl ? '<span class="n" title="Heirloom">H</span>' : ''}</button>`;
+    const name = itemName(it);
+    return `<button class="slot${wide ? ' wide' : ''}${sel}${v === -2 ? ' wrong' : ''}" data-act="sel" data-u="${it.u}" data-w="${where}" style="--q:${q.color}" aria-label="${esc(name)}, item level ${it.il}">${icon(d.icon)}<span class="nm${name.length > 15 ? ' long' : ''}">${esc(name)}</span>${slotLabel ? `<small class="sl">${slotLabel}</small>` : ''}<span class="il">${it.il}</span>${badge}${it.hl ? '<span class="n" title="Heirloom">H</span>' : ''}</button>`;
   }
 
   /** The pinned item panel: what it is, how it compares, what you can do. */
@@ -659,6 +679,8 @@ export class Sheets {
       case 'unsel': this.sel = null; this.salvageArm = null; this.render(false); return;
       case 'equip': await C({ c: 'equip', u: +(/** @type {string} */ (b.dataset.u)) }); break;
       case 'unequip': await C({ c: 'unequip', slot: b.dataset.slot }); break;
+      case 'dyes': this.dyeOpen = !this.dyeOpen; break;
+      case 'dye': await C({ c: 'dye', i: b.dataset.i === '' ? null : +(/** @type {string} */ (b.dataset.i)) }); break;
       case 'salvage': {
         const u = +(/** @type {string} */ (b.dataset.u));
         if (this.salvageArm !== u) { this.salvageArm = u; this.render(false); return; }

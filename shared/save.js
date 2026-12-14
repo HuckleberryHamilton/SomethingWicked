@@ -19,6 +19,7 @@ import { ITEMS, DECOR, RESOURCES } from './data/items.js';
 import { MONSTERS } from './data/monsters.js';
 import { DELVE_KINDS } from './delves.js';
 import { BOONS } from './data/progression.js';
+import { EQUIP_SLOTS } from './sim/guard.js';
 
 /** Keys that were renamed, old -> new, per kind of content. */
 export const RENAMED = {
@@ -156,7 +157,7 @@ function errandOk(q) {
  * does not know go to the House's `lost` box (when a House is given).
  * @param {any} st @param {any} [house] @param {readonly string[]} [slots]
  */
-export function upgradeHeir(st, house = null, slots = ['weapon', 'armor', 'trinket']) {
+export function upgradeHeir(st, house = null, slots = EQUIP_SLOTS) {
   const lost = house ? lostBox(house) : null;
   if (st.bag && typeof st.bag === 'object') {
     st.bag.items = sortItems(st.bag.items, lost);

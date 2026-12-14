@@ -24,6 +24,8 @@ export const TIER_CAP = { 1: 9, 2: 17, 3: 25 };
 
 /**
  * Gear. pow = weapon power at item level 1, arm/hp for armor, crit/hp for trinkets.
+ * Hats lean on crit and wit (faster AP regen); boots on swift (move speed)
+ * and nimble (a shorter dodge cooldown), with a little armor.
  * fac limits who can equip it; omit for shared.
  */
 export const ITEMS = {
@@ -71,6 +73,24 @@ export const ITEMS = {
   hexed_fetish: { name: 'Hexed Fetish', slot: 'trinket', crit: 0.05, leech: 0.03, tier: 2, icon: 'curse', trophy: 'hexed_shaman' },
   thorn_heart: { name: "Thorn Mother's Heart", slot: 'trinket', hp: 24, thorns: 0.14, tier: 2, icon: 'heart', trophy: 'thorn_mother' },
   barrow_circlet: { name: 'Barrow Circlet', slot: 'trinket', crit: 0.05, hp: 34, swift: 0.04, tier: 3, icon: 'crown', trophy: 'barrow_king' },
+  // Hats: a sharper eye (crit) and a quicker mind (wit: AP comes back faster)
+  pointed_hat: { name: 'Pointed Hat', slot: 'hat', fac: 'witch', crit: 0.03, wit: 0.06, hp: 4, tier: 1, icon: 'hat' },
+  hedge_hood: { name: 'Hedge Hood', slot: 'hat', fac: 'witch', wit: 0.12, hp: 8, tier: 1, icon: 'hood' },
+  owlfeather_hat: { name: 'Owlfeather Hat', slot: 'hat', fac: 'witch', crit: 0.04, wit: 0.12, hp: 14, tier: 2, icon: 'hat' },
+  starwoven_hat: { name: 'Starwoven Hat', slot: 'hat', fac: 'witch', crit: 0.06, wit: 0.16, hp: 22, tier: 3, icon: 'hat' },
+  tricorn: { name: 'Tricorn', slot: 'hat', fac: 'hunter', crit: 0.04, wit: 0.04, hp: 4, tier: 1, icon: 'tricorn' },
+  feathercap: { name: 'Feathercap', slot: 'hat', fac: 'hunter', crit: 0.02, wit: 0.08, hp: 10, tier: 1, icon: 'hood' },
+  plumed_hat: { name: 'Plumed Hat', slot: 'hat', fac: 'hunter', crit: 0.05, wit: 0.1, hp: 12, tier: 2, icon: 'tricorn' },
+  capotain: { name: "Witchfinder's Capotain", slot: 'hat', fac: 'hunter', crit: 0.07, wit: 0.12, hp: 22, tier: 3, icon: 'tricorn' },
+  // Boots: a lighter step (swift) and a quicker dodge (nimble)
+  red_slippers: { name: 'Red Slippers', slot: 'boots', fac: 'witch', arm: 0.6, swift: 0.06, tier: 1, icon: 'boot' },
+  hedgewalkers: { name: 'Hedgewalkers', slot: 'boots', fac: 'witch', arm: 1, hp: 4, nimble: 0.14, tier: 1, icon: 'boot' },
+  nightwalk_boots: { name: 'Nightwalk Boots', slot: 'boots', fac: 'witch', arm: 1.6, hp: 8, swift: 0.05, nimble: 0.12, tier: 2, icon: 'boot' },
+  moonstep_boots: { name: 'Moonstep Boots', slot: 'boots', fac: 'witch', arm: 2.6, hp: 14, swift: 0.06, nimble: 0.2, tier: 3, icon: 'boot' },
+  red_riding_boots: { name: 'Red Riding Boots', slot: 'boots', fac: 'hunter', arm: 1, swift: 0.05, tier: 1, icon: 'boot' },
+  hobnail_boots: { name: 'Hobnail Boots', slot: 'boots', fac: 'hunter', arm: 1.4, hp: 4, nimble: 0.12, tier: 1, icon: 'boot' },
+  trackers_boots: { name: "Tracker's Boots", slot: 'boots', fac: 'hunter', arm: 2, hp: 8, swift: 0.05, nimble: 0.12, tier: 2, icon: 'boot' },
+  silvered_greaves: { name: 'Silvered Greaves', slot: 'boots', fac: 'hunter', arm: 3.4, hp: 14, swift: 0.04, nimble: 0.2, tier: 3, icon: 'boot' },
 };
 
 /** Display name: heirlooms carry their own. @param {{k:string,hn?:string}} it */
@@ -89,6 +109,8 @@ export function gearStats(it) {
     leech: (d.leech || 0) * m,
     thorns: (d.thorns || 0) * m,
     swift: (d.swift || 0) * m,
+    wit: (d.wit || 0) * m,
+    nimble: (d.nimble || 0) * m,
   };
 }
 
@@ -192,6 +214,14 @@ export const RECIPES = [
   { id: 'rangers_leathers', cat: 'gear', out: { item: 'rangers_leathers' }, cost: { hide: 5, timber: 1, gold: 18 } },
   { id: 'rowan_charm', cat: 'gear', out: { item: 'rowan_charm' }, cost: { timber: 4, herb: 3, gold: 25 } },
   { id: 'hare_foot', cat: 'gear', out: { item: 'hare_foot' }, cost: { hide: 3, herb: 2, gold: 25 } },
+  { id: 'pointed_hat', cat: 'gear', out: { item: 'pointed_hat' }, cost: { herb: 3, hide: 2, gold: 18 } },
+  { id: 'hedge_hood', cat: 'gear', out: { item: 'hedge_hood' }, cost: { herb: 5, gel: 1, gold: 18 } },
+  { id: 'tricorn', cat: 'gear', out: { item: 'tricorn' }, cost: { hide: 4, gold: 18 } },
+  { id: 'feathercap', cat: 'gear', out: { item: 'feathercap' }, cost: { hide: 3, herb: 2, gold: 18 } },
+  { id: 'red_slippers', cat: 'gear', out: { item: 'red_slippers' }, cost: { herb: 3, hide: 2, gold: 18 } },
+  { id: 'hedgewalkers', cat: 'gear', out: { item: 'hedgewalkers' }, cost: { hide: 3, timber: 2, gold: 18 } },
+  { id: 'red_riding_boots', cat: 'gear', out: { item: 'red_riding_boots' }, cost: { hide: 4, gold: 18 } },
+  { id: 'hobnail_boots', cat: 'gear', out: { item: 'hobnail_boots' }, cost: { hide: 3, ore: 1, gold: 18 } },
   // tier 2
   { id: 'blackthorn_staff', cat: 'gear', out: { item: 'blackthorn_staff' }, cost: { timber: 8, ore: 5, gel: 3, gold: 90 } },
   { id: 'hexed_sickle', cat: 'gear', out: { item: 'hexed_sickle' }, cost: { ore: 7, gel: 4, gold: 90 } },
@@ -204,6 +234,10 @@ export const RECIPES = [
   { id: 'briar_cloak', cat: 'gear', out: { item: 'briar_cloak' }, cost: { herb: 6, timber: 4, hide: 3, gold: 95 } },
   { id: 'studded_jerkin', cat: 'gear', out: { item: 'studded_jerkin' }, cost: { hide: 7, ore: 4, stone: 2, gold: 95 } },
   { id: 'witch_bottle', cat: 'gear', out: { item: 'witch_bottle' }, cost: { stone: 4, herb: 5, dust: 2, gold: 80 } },
+  { id: 'owlfeather_hat', cat: 'gear', out: { item: 'owlfeather_hat' }, cost: { herb: 6, gel: 3, dust: 1, gold: 85 } },
+  { id: 'plumed_hat', cat: 'gear', out: { item: 'plumed_hat' }, cost: { hide: 6, dust: 2, gold: 85 } },
+  { id: 'nightwalk_boots', cat: 'gear', out: { item: 'nightwalk_boots' }, cost: { hide: 5, gel: 3, timber: 2, gold: 85 } },
+  { id: 'trackers_boots', cat: 'gear', out: { item: 'trackers_boots' }, cost: { hide: 6, ore: 3, gold: 85 } },
   // tier 3
   { id: 'moonshard_scepter', cat: 'gear', out: { item: 'moonshard_scepter' }, cost: { moonshard: 6, dust: 4, timber: 6, gold: 300 } },
   { id: 'moonsilver_repeater', cat: 'gear', out: { item: 'moonsilver_repeater' }, cost: { moonshard: 6, ore: 8, dust: 3, gold: 300 } },
@@ -213,6 +247,10 @@ export const RECIPES = [
   { id: 'hagbone_reaper', cat: 'gear', out: { item: 'hagbone_reaper' }, cost: { moonshard: 5, dust: 6, timber: 4, gold: 300 } },
   { id: 'saints_greatsword', cat: 'gear', out: { item: 'saints_greatsword' }, cost: { moonshard: 5, ore: 10, gold: 300 } },
   { id: 'saints_finger', cat: 'gear', out: { item: 'saints_finger' }, cost: { moonshard: 3, dust: 5, gold: 220 } },
+  { id: 'starwoven_hat', cat: 'gear', out: { item: 'starwoven_hat' }, cost: { moonshard: 3, herb: 8, dust: 3, gold: 220 } },
+  { id: 'capotain', cat: 'gear', out: { item: 'capotain' }, cost: { moonshard: 3, hide: 6, dust: 3, gold: 220 } },
+  { id: 'moonstep_boots', cat: 'gear', out: { item: 'moonstep_boots' }, cost: { moonshard: 3, hide: 5, gel: 4, gold: 220 } },
+  { id: 'silvered_greaves', cat: 'gear', out: { item: 'silvered_greaves' }, cost: { moonshard: 3, ore: 8, hide: 4, gold: 220 } },
   // decor
   ...Object.entries(DECOR)
     .filter(([, d]) => d.cost)

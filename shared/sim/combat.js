@@ -63,6 +63,9 @@ export function setLoadout(sim, p, slot, key) {
   return { ok: true, msg: `${ab.name} readied${other < 0 && p.cds[slot] > 0 ? ' (it needs a moment to attune)' : ''}` };
 }
 
+/** How far gear alone can push move speed, AP regen and the dodge cooldown. */
+export const SWIFT_CAP = 0.2, WIT_CAP = 0.35, NIMBLE_CAP = 0.35;
+
 /** Recompute derived player stats from level, gear, boons, perks. */
 export function recalc(sim, p) {
   const b = p.boons, perks = p.house.perks;
@@ -70,7 +73,7 @@ export function recalc(sim, p) {
   let hp = base.hp, power = base.power, armor = base.armor, crit = 0.05;
   let kind = 'ranged', interval = 1.1, range = RANGED_RANGE;
   // gear's quieter gifts: a little life back from each blow, thorns, a lighter step
-  let leech = 0, thorns = 0, swift = 0;
+  let leech = 0, thorns = 0, swift = 0, wit = 0, nimble = 0;
   const w = p.equip.weapon;
   if (w) {
     const s = gearStats(w);
@@ -79,12 +82,14 @@ export function recalc(sim, p) {
     kind = ITEMS[w.k].kind;
     if (kind === 'melee') { interval = 0.85; range = MELEE_RANGE; }
   }
-  for (const slot of ['armor', 'trinket']) {
+  // a save from before hats and boots has no such keys: missing reads as empty
+  for (const slot of ['armor', 'trinket', 'hat', 'boots']) {
     const it = p.equip[slot];
     if (!it) continue;
     const s = gearStats(it);
     armor += s.arm; hp += s.hp; crit += s.crit;
     leech += s.leech; thorns += s.thorns; swift += s.swift;
+    wit += s.wit; nimble += s.nimble;
   }
   hp *= 1 + 0.12 * (b.vigor || 0);
   hp *= 1 + 0.06 * (perks.hardy || 0);
@@ -102,7 +107,10 @@ export function recalc(sim, p) {
   p.kind = kind;
   p.range = range;
   p.atkInterval = interval / (1 + 0.12 * (b.haste || 0));
-  p.speed = MOVE_SPEED * (1 + 0.07 * (b.swift || 0) + Math.min(0.15, swift));
+  p.speed = MOVE_SPEED * (1 + 0.07 * (b.swift || 0) + Math.min(SWIFT_CAP, swift));
+  // a hat's wit: AP comes back faster; boots' nimbleness: the dodge is ready sooner
+  p.apRegen = 1 + Math.min(WIT_CAP, wit);
+  p.dodgeMax = DODGE.cd * (1 - Math.min(NIMBLE_CAP, nimble));
   p.gearLeech = Math.min(0.12, leech);
   p.gearThorns = Math.min(0.35, thorns);
   p.maxAp = AP_MAX + 20 * (b.wellspring || 0);
@@ -114,7 +122,7 @@ export function recalc(sim, p) {
 export function tickAp(sim, p) {
   if (p.ap >= p.maxAp) return;
   const calm = sim.time - p.inCombat > 4;
-  const rate = (calm ? 9 : 4) * (1 + 0.25 * (p.boons.wellspring || 0));
+  const rate = (calm ? 9 : 4) * (1 + 0.25 * (p.boons.wellspring || 0)) * (p.apRegen || 1);
   p.ap = Math.min(p.maxAp, p.ap + rate * DT);
 }
 
@@ -1022,7 +1030,7 @@ export function dodge(sim, p, dir = null) {
   p.dashVz = (dz / m) * v;
   p.dashT = DODGE.dur;
   p.iframes = DODGE.iframes;
-  p.dodgeCd = DODGE.cd;
+  p.dodgeCd = p.dodgeMax || DODGE.cd;
   p.recallT = 0;
   p.moveTo = null;
   sim.emit({ e: 'fx', k: 'dodge', id: p.id, x: p.x, z: p.z });

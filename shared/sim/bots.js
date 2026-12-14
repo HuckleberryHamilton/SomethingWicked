@@ -13,6 +13,7 @@ import { relZone } from '../zones.js';
 import { GIVEN, HOUSES, PERSONAS } from '../data/names.js';
 import { ITEMS, RECIPES, TIER_CAP, DECOR, HOME_TIERS, gearStats, recipeAllowed } from '../data/items.js';
 import { PERKS } from '../data/progression.js';
+import { EQUIP_SLOTS } from './guard.js';
 import { makeItem, houseFootprint, recomputeComfort, have, bagCap } from './economy.js';
 import { newLedger } from './lineage.js';
 import { PLOT_W, PLOT_D } from '../world.js';
@@ -92,6 +93,8 @@ export function addBot(sim, faction, used = new Set()) {
       weapon: makeItem(sim, rng.pick(weapons)[0], level - 1, rng.int(0, 1)),
       armor: makeItem(sim, rng.pick(armors)[0], level - 1, rng.int(0, 1)),
       trinket: level > 8 && rng.chance(0.5) ? makeItem(sim, 'hag_stone', level - 2, 0) : null,
+      hat: null,
+      boots: null,
     },
     bag: { gold: rng.int(0, 40), res: {}, items: [], draughts: rng.int(1, 4) },
     boons: {},
@@ -372,7 +375,7 @@ function botCraft(sim, p) {
   const rng = sim.rng;
   const h = p.house;
   if (p.bag.draughts < 3) sim.command(p, { c: 'craft', id: 'draught' });
-  for (const slot of ['weapon', 'armor', 'trinket']) {
+  for (const slot of EQUIP_SLOTS) {
     const cur = p.equip[slot];
     const curKind = cur ? ITEMS[cur.k].kind : null;
     const options = RECIPES.filter((r) => r.out.item && ITEMS[r.out.item].slot === slot && recipeAllowed(r, p.faction))

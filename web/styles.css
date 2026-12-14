@@ -204,24 +204,44 @@ body.lefty .ab:active { transform: scale(-.94, .94); }
 .note { font-size: 13px; color: var(--dim); margin: 6px 0 10px; }
 .sec { font: 700 16px var(--display); letter-spacing: .3px; margin: 14px 0 6px; color: var(--dim); }
 
-/* inventory */
-.equip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 7px; }
-.slot { position: relative; min-height: 64px; border-radius: 12px; background: rgba(0,0,0,.28); border: 1px solid var(--line); display: grid; place-items: center; align-content: center; gap: 2px; padding: 6px 4px; text-align: center; font-size: 11px; color: var(--dim); }
-.slot svg { width: 26px; height: 26px; color: var(--q, var(--ink)); }
-.slot .n { position: absolute; right: 5px; bottom: 3px; font-weight: 800; font-size: 12px; color: var(--ink); }
-.slot .il { position: absolute; left: 5px; top: 3px; font-weight: 800; font-size: 11px; color: var(--q, var(--dim)); }
+/* inventory: the Bag reads top to bottom. Worn gear (weapon and armor wide on
+   the first row, trinket, hat and boots under them), the heir's numbers, what
+   is carried, materials, boons. Item cards put the icon over the name and let
+   a name take two lines (and shrink a little when it is long), so a name never
+   runs under the next card. */
+.equip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
+.equip > :nth-child(-n+2) { grid-column: span 3; }
+.equip > :nth-child(n+3) { grid-column: span 2; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 7px; }
+.slot { position: relative; min-height: 78px; border-radius: 12px; background: rgba(0,0,0,.28); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px 6px 7px; text-align: center; color: var(--ink); min-width: 0; }
+.slot svg { flex: none; width: 26px; height: 26px; color: var(--q, var(--ink)); }
+.slot .nm { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; font-size: clamp(11px, 3.2vw, 12.5px); line-height: 1.2; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
+.slot .nm.long { font-size: clamp(10px, 2.9vw, 11.5px); }
+.slot.wide { flex-direction: row; justify-content: flex-start; text-align: left; gap: 9px; padding: 16px 10px 8px; min-height: 64px; }
+.slot.wide svg { width: 30px; height: 30px; }
+.slot .n { position: absolute; right: 6px; bottom: 4px; font-weight: 800; font-size: 11px; color: var(--xp); }
+.slot .il { position: absolute; left: 7px; top: 4px; font-weight: 800; font-size: 11px; line-height: 1; color: var(--q, var(--dim)); }
 .slot.sel { border-color: var(--acc); background: rgba(255,255,255,.08); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 45%, transparent), inset 0 0 18px color-mix(in srgb, var(--q) 20%, transparent); }
 .slot { transition: transform .1s; } .slot:active { transform: scale(.95); }
 .slot svg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--q, #fff) 35%, transparent)); }
-.slot .vd { position: absolute; right: 5px; top: 2px; font-size: 11px; font-weight: 900; }
+.slot .vd { position: absolute; right: 7px; top: 3px; font-size: 11px; line-height: 1; font-weight: 900; }
 .slot .vd.up { color: var(--good); } .slot .vd.dn { color: #ff8a7a; opacity: .8; } .slot .vd.no { color: var(--faint); }
 .slot.wrong { opacity: .55; }
-.slot .sl { position: absolute; right: 6px; top: 3px; font: 800 9px var(--ui); letter-spacing: .8px; text-transform: uppercase; color: var(--faint); }
-.slot.empty { opacity: .5; }
+.slot .sl { position: absolute; right: 7px; top: 4px; font: 800 9px/1 var(--ui); letter-spacing: .8px; text-transform: uppercase; color: var(--faint); }
+.slot.empty { opacity: .5; border-style: dashed; color: var(--dim); }
+.slot.empty .nm { font-weight: 500; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
-.stat { background: rgba(0,0,0,.25); border-radius: 10px; padding: 6px 8px; font-size: 12px; color: var(--dim); }
-.stat b { display: block; font-size: 16px; color: var(--ink); }
+.stat { background: rgba(0,0,0,.25); border-radius: 10px; padding: 5px 9px; font-size: 11.5px; color: var(--dim); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat b { display: block; font-size: 15px; color: var(--ink); }
+.res.mats { margin-top: 2px; }
+/* the robe's colour: a chip under the worn gear opens a row of dyes */
+.dyebar { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.dyebar .chip { min-height: 32px; padding: 4px 12px; font-size: 12.5px; }
+.dyebar .chip i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; background: linear-gradient(135deg, var(--b), var(--a)); box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+.dyes { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.dyes button { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, var(--b), var(--a)); box-shadow: 0 0 0 1px rgba(255,255,255,.18); display: grid; place-items: center; }
+.dyes button.on { box-shadow: 0 0 0 2px var(--acc), 0 0 10px color-mix(in srgb, var(--acc) 50%, transparent); }
+.dyes button.gear { background: rgba(255,255,255,.08); font: 800 9px var(--ui); letter-spacing: .4px; color: var(--dim); text-transform: uppercase; }
 .detail { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.3); border: 1px solid var(--line); }
 .detail h3 { margin: 0 0 4px; font: 700 18px var(--display); color: var(--q, var(--ink)); }
 .detail p { margin: 0 0 8px; font-size: 13px; color: var(--dim); }
@@ -775,11 +795,12 @@ body.lefty #chat:not(.open) #chat-log { text-align: right; }
 .pause-acts .btn { display: flex; align-items: center; gap: 6px; justify-content: center; font-size: 13px; }
 .pause-acts svg { width: 16px; height: 16px; }
 .slots { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.slot { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: rgba(0,0,0,.25); text-align: left; color: var(--ink); border: 1px solid transparent; }
-.slot.on { border-color: var(--acc); }
-.slot b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); font-size: 12px; flex: none; }
-.slot span { flex: 1; font-size: 13px; } .slot span small { display: block; color: var(--faint); font-size: 11px; }
-.slot em { font: 800 10px var(--ui); letter-spacing: .8px; text-transform: uppercase; color: var(--acc); font-style: normal; }
+/* the Login tab's character rows (kept to .slots so they never reach the Bag's item cards) */
+.slots .slot { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: rgba(0,0,0,.25); text-align: left; color: var(--ink); border: 1px solid transparent; }
+.slots .slot.on { border-color: var(--acc); }
+.slots .slot b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); font-size: 12px; flex: none; }
+.slots .slot span { flex: 1; font-size: 13px; } .slots .slot span small { display: block; color: var(--faint); font-size: 11px; }
+.slots .slot em { font: 800 10px var(--ui); letter-spacing: .8px; text-transform: uppercase; color: var(--acc); font-style: normal; }
 
 /* ── yard builder: top-down pieces, facing, joined fences ── */
 .plotwrap { max-width: 330px; margin: 6px auto 0; }

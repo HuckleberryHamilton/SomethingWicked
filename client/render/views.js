@@ -13,11 +13,11 @@ export const FADE_MS = 600;
 export function intake(views, ents, now, interval, age = 0) {
   const live = new Set();
   for (const e of ents) {
-    const [id, kind, x, z, rot, hp, flags, level, extra, wk] = e;
+    const [id, kind, x, z, rot, hp, flags, level, extra, wk, gl] = e;
     live.add(id);
     let v = views.get(id);
     if (!v) {
-      v = { id, kind, x, z, rot, fx: x, fz: z, frot: rot, tx: x, tz: z, trot: rot, t0: now, dur: interval, hp, flags, level, extra, wk, hitT: -9, swingT: -9, born: now, seen: now, walk: Math.random() * 6 };
+      v = { id, kind, x, z, rot, fx: x, fz: z, frot: rot, tx: x, tz: z, trot: rot, t0: now, dur: interval, hp, flags, level, extra, wk, gl, hitT: -9, swingT: -9, born: now, seen: now, walk: Math.random() * 6 };
       views.set(id, v);
     }
     // back in sight while still fading out (it stepped over the edge of what
@@ -30,7 +30,7 @@ export function intake(views, ents, now, interval, age = 0) {
     v.fx = jump ? x : v.tx; v.fz = jump ? z : v.tz; v.frot = jump ? rot : v.trot;
     v.tx = x; v.tz = z; v.trot = rot;
     v.t0 = now - age; v.dur = interval;
-    v.hp = hp; v.flags = flags; v.level = level; v.extra = extra; v.wk = wk; v.seen = now;
+    v.hp = hp; v.flags = flags; v.level = level; v.extra = extra; v.wk = wk; v.gl = gl; v.seen = now;
   }
   for (const [id, v] of views) {
     if (!live.has(id)) {
