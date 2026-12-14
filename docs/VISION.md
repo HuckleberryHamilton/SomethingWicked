@@ -115,7 +115,7 @@ Caves, crypts, hidden glades and old mines open around the valley for 10 to 20 m
 
 - **A season** is the unit of play, with a soft level cap of 25. On a server each season is one part of the valley's year: spring, summer or autumn (2 days each) or winter (1 day, or 3 in a long freeze). Ham chose this on Dec 13.
 - **Shrines** in the contested middle are held by standing on them and score for your faction.
-- **Raid Night** comes on a timer. Dusk falls, then a cold moon and deep fog. Shrine scoring doubles, and a faction holding two shrines can breach the enemy Bastion. Every fire and lantern matters at night.
+- **Raid Night** falls twice a day at set times (12:30 PM and 8 PM on the server), and should feel like an event: a countdown, a rally, and a result at dawn. Dusk falls, then a cold moon and deep fog. Shrine scoring doubles, and a faction holding two shrines can breach the enemy Bastion. Every fire and lantern matters at night.
 - **The Gorb Mother** waits in the Gorb Warren: a level 25 raid boss that both factions can fight, and fight each other at.
 - **Season end:** every living heir retires with "Lived to fight another day", honors are named, and every House starts again with its next heir.
 - **The valley's year** is a separate, real-week calendar (Ham, Dec 13): two days each of spring, summer and autumn and one of winter, and some weeks a long freeze of two summer days, three winter days and one each of the others. Each part of it is one Season, so heirs live 1 to 3 days (Ham: "Match the weekyears seasons").

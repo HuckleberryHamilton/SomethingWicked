@@ -3,6 +3,7 @@
 // interest-managed snapshots, reconnect/linger, bot backfill and saving.
 import { Sim } from '../shared/sim/sim.js';
 import { addBot } from '../shared/sim/bots.js';
+import { rallyFor } from '../shared/sim/raids.js';
 import { DT, SNAPSHOT_EVERY, FACTIONS, WORLD_GEN } from '../shared/constants.js';
 import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
 import { Accounts, Tries, passProblem } from './auth.js';
@@ -503,7 +504,10 @@ export function worldState(sim) {
     season: s.n,
     shrines: sim.shrines.map((sh) => ({ id: sh.id, prog: Math.round(sh.prog * 100) / 100, owner: sh.owner })),
     bastions: sim.bastions.map((b) => ({ id: b.id, hp: Math.round(b.hp), ruined: !!b.ruined })),
-    raid: s.raid ? { left: Math.max(0, s.raidEnd - sim.time) } : null,
+    raid: s.raid ? { left: Math.max(0, s.raidEnd - sim.time), base: s.raidBase || null, breach: s.raidBreach || [], at: s.raidAt || 0, n: s.raidN || 0 } : null,
+    // the rally for the next Raid Night, so an update in the hour before keeps it
+    rally: sim.rally ? { at: sim.rally.at, who: [...sim.rally.who].map(([id, r]) => [id, r.n, r.f]), warned: sim.rally.warned } : null,
+    lastRaid: s.lastRaid || null,
   };
 }
 
@@ -528,5 +532,23 @@ export function restoreWorld(sim, w) {
   if (left) {
     sim.season.raid = true;
     sim.season.raidEnd = sim.time + left;
+    const base = w.raid.base;
+    if (base && typeof base.witch === 'number' && typeof base.hunter === 'number') sim.season.raidBase = { witch: base.witch, hunter: base.hunter };
+    sim.season.raidBreach = Array.isArray(w.raid.breach) ? w.raid.breach.filter((b) => Array.isArray(b) && FACTIONS.includes(b[0]) && typeof b[1] === 'string').slice(0, 20) : [];
+    if (typeof w.raid.at === 'number') sim.season.raidAt = w.raid.at;
+    if (typeof w.raid.n === 'number') sim.season.raidN = w.raid.n | 0;
+  }
+  // who answered the rally for the next Raid Night
+  const r = w.rally;
+  if (r && typeof r.at === 'number' && Array.isArray(r.who)) {
+    const R = rallyFor(sim, r.at);
+    for (const x of r.who.slice(0, 500)) if (Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string' && FACTIONS.includes(x[2])) R.who.set(x[0], { n: x[1].slice(0, 40), f: x[2] });
+    if (Array.isArray(r.warned)) R.warned = r.warned.filter((m) => typeof m === 'number');
+  }
+  const lr = w.lastRaid;
+  if (lr && typeof lr === 'object' && lr.got && typeof lr.got.witch === 'number' && typeof lr.got.hunter === 'number') {
+    sim.season.lastRaid = { n: lr.n | 0, got: { witch: lr.got.witch, hunter: lr.got.hunter }, won: FACTIONS.includes(lr.won) ? lr.won : null,
+      top: Array.isArray(lr.top) && typeof lr.top[0] === 'string' ? [lr.top[0], +lr.top[1] || 0, FACTIONS.includes(lr.top[2]) ? lr.top[2] : ''] : null,
+      breach: Array.isArray(lr.breach) ? lr.breach.filter((b) => Array.isArray(b) && FACTIONS.includes(b[0]) && typeof b[1] === 'string').slice(0, 20) : [] };
   }
 }

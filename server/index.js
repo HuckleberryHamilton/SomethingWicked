@@ -4,7 +4,8 @@
 //   PORT=8080 HOST=0.0.0.0 DATA_DIR=./data BOTS=20 MAX_PLAYERS=100
 //   SEASON_CLOCK=calendar   (default: each Season is one part of the valley's week-long year;
 //                            fixed = SEASON_MINUTES of game time instead)
-//   SEASON_MINUTES=720 RAID_EVERY_MINUTES=45 RAID_MINUTES=10 SEED=20261204
+//   RAID_TIMES=12:30,20:00   (calendar seasons: Raid Night's local start times; RAID_MINUTES long, 20 by default)
+//   SEASON_MINUTES=720 RAID_EVERY_MINUTES=45 RAID_MINUTES=10 SEED=20261204   (fixed seasons)
 //   ALLOWED_ORIGINS=https://play.example.com   (comma list; empty = any; https://*.trycloudflare.com matches any name under it)
 //   TRUST_PROXY=1   (believe X-Forwarded-For; only behind your own proxy)
 //   STATIC=dist   (serve the built bundle instead of the source tree)
@@ -19,6 +20,7 @@ import { attachWs } from './ws.js';
 import { openStore, checkSaveFormat } from './store.js';
 import { Shard } from './shard.js';
 import { VERSION, SAVE_FORMAT } from '../shared/constants.js';
+import { parseRaidTimes } from '../shared/sim/raids.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -36,7 +38,9 @@ const cfg = {
     length: num(env.SEASON_MINUTES, 720) * 60,
     firstRaid: num(env.FIRST_RAID_MINUTES, 20) * 60,
     raidEvery: num(env.RAID_EVERY_MINUTES, 45) * 60,
-    raidLength: num(env.RAID_MINUTES, 10) * 60,
+    raidLength: num(env.RAID_MINUTES, env.SEASON_CLOCK === 'fixed' ? 10 : 20) * 60,
+    // on the calendar, Raid Night falls twice a day at set local times (RAID_TIMES=12:30,20:00)
+    raidAt: env.SEASON_CLOCK === 'fixed' ? null : parseRaidTimes(env.RAID_TIMES || '12:30,20:00'),
   },
   origins: env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : null,
   trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',

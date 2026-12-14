@@ -5,6 +5,7 @@
 // consequence is decided here.
 import { DT, TICK_HZ, VALLEY, SIGHT_RANGE, LEVEL_CAP, PARTY_MAX, BAG_SLOTS, SEASON_DEFAULTS, ZONES, FACTION_INFO, enemyOf, INTEREST_RADIUS, WORLD_GEN, GRUDGE_NEAR, CALENDAR } from '../constants.js';
 import { calendarAt, tickCalendar } from './calendar.js';
+import { setRally } from './raids.js';
 import { RNG, token } from '../rng.js';
 import { buildWorld } from '../world.js';
 import { zoneAt, relZone, deathRuling, isWarded } from '../zones.js';
@@ -489,6 +490,7 @@ export class Sim {
       case 'unplace': res = eco.removeDecor(this, p, cmd.i | 0); break;
       case 'perk': res = eco.buyPerk(this, p, cmd.key); break;
       case 'well': res = well.draw(this, p); break;
+      case 'rally': res = setRally(this, p, !!cmd.on); if (res.ok) p.invDirty = true; break;
       case 'invite': res = this.invite(p, cmd.id); break;
       case 'accept': res = this.acceptInvite(p); break;
       case 'decline': p.invite = null; res = { ok: true }; break;

@@ -1,10 +1,12 @@
 // @ts-check
 // Shrines (contested control points), Bastions (each side's ward/watchfire),
 // Raid Night events and the Season clock.
-import { DT, FACTION_INFO, enemyOf } from '../constants.js';
+import { DT, TICK_HZ, FACTION_INFO, enemyOf } from '../constants.js';
 import { fire, recalc } from './combat.js';
 import { epitaph, computeHonors, heirName } from './lineage.js';
 import { seasonLine } from './calendar.js';
+import { syncRaid, raidBegins, raidEnds } from './raids.js';
+import { board } from './standings.js';
 
 const SEASON_NAMES = ['The Thinning Veil', 'Ash and Silver', 'The Long Moon', 'Gorbfall', 'The Hollow Harvest', 'Wardbreak'];
 
@@ -83,18 +85,13 @@ export function tick(sim) {
   }
 
   // ── raid night ──
-  if (!s.raid && t >= s.nextRaid && !s.over) {
-    s.raid = true;
-    s.raidN = (s.raidN || 0) + 1;
-    s.raidEnd = t + sim.seasonCfg.raidLength;
-    sim.feedLine('Raid Night! Hold two shrines to breach the enemy bastion.', 'raid');
-    sim.emit({ e: 'raid', all: true, on: true });
+  if (sim.seasonCfg.raidAt) {
+    // at set times of day (raids.js), checked once a second
+    if (sim.tickN % TICK_HZ === 1) syncRaid(sim, { start: startRaid, end: endRaid });
+  } else if (!s.raid && t >= s.nextRaid && !s.over) {
+    startRaid(sim);
   } else if (s.raid && t >= s.raidEnd) {
-    s.raid = false;
-    s.nextRaid = t + sim.seasonCfg.raidEvery;
-    for (const b of sim.bastions) { b.hp = b.maxHp; b.ruined = false; b.contrib = {}; }
-    sim.feedLine('Dawn breaks. The bastions are rebuilt.', 'raid');
-    sim.emit({ e: 'raid', all: true, on: false });
+    endRaid(sim);
   }
 
   // ── bastions ──
@@ -134,6 +131,26 @@ export function seasonLeft(sim) {
   return sim.seasonCfg.calendar ? sim.calendar.left : Math.max(0, Math.round(s.len - (sim.time - s.start)));
 }
 
+function startRaid(sim) {
+  const s = sim.season;
+  s.raid = true;
+  s.raidN = (s.raidN || 0) + 1;
+  if (!sim.seasonCfg.raidAt) s.raidEnd = sim.time + sim.seasonCfg.raidLength;
+  raidBegins(sim);
+  sim.feedLine('Raid Night! Hold two shrines to breach the enemy bastion.', 'raid');
+  sim.emit({ e: 'raid', all: true, on: true });
+}
+
+function endRaid(sim) {
+  const s = sim.season;
+  const rows = board(sim).rows;
+  s.raid = false;
+  if (!sim.seasonCfg.raidAt) s.nextRaid = sim.time + sim.seasonCfg.raidEvery;
+  for (const b of sim.bastions) { b.hp = b.maxHp; b.ruined = false; b.contrib = {}; }
+  sim.feedLine(sim.seasonCfg.raidAt ? raidEnds(sim, rows) : 'Dawn breaks. The bastions are rebuilt.', 'raid');
+  sim.emit({ e: 'raid', all: true, on: false });
+}
+
 export function breach(sim, b, src) {
   b.hp = 0;
   b.ruined = true;
@@ -141,6 +158,7 @@ export function breach(sim, b, src) {
   const attackers = Object.keys(b.contrib).map((id) => sim.ents.get(+id)).filter((p) => p && p.t === 'p');
   for (const p of attackers) p.ledger.bastions++;
   sim.season.score[src.faction] += 150;
+  if (sim.season.raidBreach) sim.season.raidBreach.push([src.faction, b.name]);
   sim.feedLine(`${src.name} breached the ${b.name}! The ${FACTION_INFO[src.faction].name} claim the night.`, 'raid');
   sim.emit({ e: 'fx', k: 'breach', x: b.x, z: b.z });
 }

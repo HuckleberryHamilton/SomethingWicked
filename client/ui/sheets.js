@@ -618,6 +618,7 @@ export class Sheets {
     return `<div class="score"><div class="w"><b>${se.sc.witch}</b>Witches</div><div class="h"><b>${se.sc.hunter}</b>Hunters</div></div>
       <p class="note">Season ${se.n}: ${esc(se.name)} · ends in ${fmtLong(se.left)} · ${se.raid ? `Raid Night, ${fmtTime(se.rl)} left` : `next Raid Night in ${fmtTime(se.rl)}`}</p>
       ${se.cal ? `<p class="note">${esc(yearNote(se.cal, se.cm))}</p>` : ''}
+      ${se.rn ? this.raidNight(se, snap, inv) : ''}
       <div class="sec">Shrines</div><div class="zones">${shrines}</div>
       <p class="note">Held shrines score every few seconds, double on Raid Night. Hold two on Raid Night and the enemy bastion can be breached.</p>
       <div class="sec">How death works here</div>
@@ -678,6 +679,7 @@ export class Sheets {
       case 'decline': await C({ c: 'decline' }); break;
       case 'leave': await C({ c: 'leave' }); break;
       case 'memf': this.memFilter = b.dataset.k || 'all'; break;
+      case 'rally': { const r = await C({ c: 'rally', on: b.dataset.on === '1' }); if (r?.msg) this.app.hud?.toast(r.msg, r.ok ? 'info' : 'warn'); break; }
       case 'qtake': await C({ c: 'qtake', id: +(/** @type {string} */ (b.dataset.id)) }); break;
       case 'qdrop': await C({ c: 'qdrop', id: +(/** @type {string} */ (b.dataset.id)) }); break;
       case 'board': this.sub.quests = 'board'; this.render(true); return;
@@ -685,6 +687,46 @@ export class Sheets {
     }
     this.renderAt = 0;
     this.render(false);
+  }
+
+  /**
+   * Raid Night, as an event to gather for: the countdown, what is at stake,
+   * who has answered the rally, and how the last one went.
+   */
+  raidNight(se, snap, inv) {
+    const R = inv?.raid;
+    const [nw, nh, mine, ww, hh] = R?.rally || [0, 0, 0, [], []];
+    const at = (sec) => {
+      const d = new Date(Date.now() + sec * 1000);
+      const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return d.toDateString() === new Date().toDateString() ? `today at ${t}` : `tomorrow at ${t}`;
+    };
+    const mins = Math.round((se.rlen || 0) / 60);
+    const bast = this.app.world.bastions.map((b, i) => {
+      const st = snap.obj.bs[i] || [100, null, false];
+      return `<b class="${b.faction === 'witch' ? 'w' : 'h'}">${esc(b.name)} ${st[2] ? 'breached' : st[0] + '%'}</b>`;
+    }).join(' · ');
+    const held = { witch: 0, hunter: 0 };
+    for (const s of snap.obj.sh) if (s[1]) held[s[1]]++;
+    const names = (list, n) => (list.length ? esc(list.join(', ')) + (n > list.length ? ` and ${n - list.length} more` : '') : 'no one yet');
+    const last = R?.last;
+    const lastLine = last ? `${last.won ? `The ${FACTION_INFO[last.won].name} took the last Raid Night, ${last.got[last.won]} to ${last.got[last.won === 'witch' ? 'hunter' : 'witch']}.` : `The last Raid Night ended even.`}${last.top ? ` ${esc(last.top[0])} earned the most renown (${last.top[1]}).` : ''}${last.breach.length ? ` Breached: ${esc(last.breach.map((b) => b[1]).join(', '))}.` : ''}` : '';
+    return `<div class="sec">Raid Night</div>
+      <div class="raidnight${se.raid ? ' on' : ''}">
+        <div class="clock"><b>${se.raid ? fmtTime(se.rl) : fmtLong(se.rn[0])}</b><span>${se.raid ? 'until dawn' : 'until night falls'}</span></div>
+        <p class="when">${se.raid ? 'Night has fallen. To the shrines!' : `Falls ${at(se.rn[0])}, then ${at(se.rn[1])}.`} Twice a day, ${mins} minutes from dusk to dawn.</p>
+        <div class="zones">
+          <div><b>Shrines score double</b><span>Held now: ${held.witch} by the Witches, ${held.hunter} by the Hunters.</span></div>
+          <div><b>Bastions can fall</b><span>Hold two shrines and the enemy bastion can be breached: 150 to your side, and every attacker's ledger remembers it. ${bast}</span></div>
+          <div><b>Your own night</b><span>Only the renown you earn that night counts on the Raid Night standing, so a new heir can top it.</span></div>
+        </div>
+        ${se.raid ? '' : `<div class="rally">
+          <p><b class="w">${nw} Witch${nw === 1 ? '' : 'es'}</b> · <b class="h">${nh} Hunter${nh === 1 ? '' : 's'}</b> answered the rally</p>
+          <p class="who"><span class="w">${names(ww, nw)}</span><br><span class="h">${names(hh, nh)}</span></p>
+          <button class="btn${mine ? ' ghost' : ''}" data-act="rally" data-on="${mine ? 0 : 1}">${mine ? 'Stand down' : 'Answer the rally'}</button>
+        </div>`}
+        ${lastLine ? `<p class="note">${lastLine}</p>` : ''}
+      </div>`;
   }
 
   // ── modals ──

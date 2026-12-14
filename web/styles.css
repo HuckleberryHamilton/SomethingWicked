@@ -1165,3 +1165,12 @@ body.mapleft #locb { order: -1; }
 .cslot.empty .cs-n { position: absolute; left: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 12px/1 var(--ui); font-style: normal; color: #e9d8b4; background: #241a2c; box-shadow: 0 0 0 1.5px rgba(201, 164, 99, .6); }
 .cs-txt b { display: block; font: 700 19px/1.15 var(--display); letter-spacing: .4px; color: #e9d8b4; }
 .cs-txt small { display: block; margin-top: 3px; font: 600 13.5px/1.3 var(--ui); color: var(--dim); }
+
+/* Raid Night on the Season page: a countdown and a rally to gather for */
+.raidnight { background: linear-gradient(180deg, rgba(58,36,48,.55), rgba(20,26,44,.55)); border: 1px solid rgba(255,138,106,.35); border-radius: 14px; padding: 10px 12px; }
+.raidnight.on { border-color: #ff8a6a; box-shadow: 0 0 18px rgba(255,138,106,.35); }
+.raidnight .clock { text-align: center; } .raidnight .clock b { display: block; font: 700 32px var(--display); color: #ffcfa8; } .raidnight .clock span { font-size: 12px; opacity: .8; }
+.raidnight .when { text-align: center; margin: 4px 0 8px; font-size: 13px; }
+.raidnight .zones b.w, .raidnight .rally b.w, .raidnight .rally .w { color: #d2b6ff; } .raidnight .zones b.h, .raidnight .rally b.h, .raidnight .rally .h { color: #ffc699; }
+.raidnight .rally { margin-top: 10px; text-align: center; } .raidnight .rally p { margin: 4px 0; } .raidnight .rally .who { font-size: 12px; opacity: .9; }
+.raidnight .rally .btn { margin-top: 6px; }

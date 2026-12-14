@@ -418,6 +418,7 @@ class App {
         hud.splash({ title: ev.name, sub: 'The line continues', icon: 'crown', color: this.faction === 'witch' ? '#b88cff' : '#ff9a52', big: true, lines: ['takes up the name'] }); this.pred = null; this.face = null; break;
       case 'season_end': this.sheets.seasonEnd(ev.summary, ev.record, ev.next); break;
       case 'well': this.onWell(ev); break;
+      case 'raidsoon': hud.toast(ev.m === 1 ? 'Raid Night falls in a minute. To the shrines!' : `Raid Night falls in ${ev.m} minutes.${ev.n ? ` ${ev.n} answered the rally.` : ''}`, 'warn'); break;
       case 'raid': sfx('raid'); hud.toast(ev.on ? 'Raid Night falls. Hold two shrines to breach their bastion.' : 'Dawn. The bastions are rebuilt.', 'warn'); break;
       case 'invite': hud.toast(`${ev.from} invites you to their party`, 'good'); break;
       case 'zone': {

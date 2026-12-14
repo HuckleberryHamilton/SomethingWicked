@@ -110,4 +110,10 @@ export const SEASON_DEFAULTS = {
    * is ignored. false: a fixed length of game time (offline play, tests).
    */
   calendar: false,
+  /**
+   * Raid Night at set local times of day (minutes after midnight), instead of
+   * firstRaid/raidEvery. null = on the timer (offline play, tests).
+   * @type {number[]|null}
+   */
+  raidAt: null,
 };
