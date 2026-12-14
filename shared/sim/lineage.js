@@ -142,6 +142,7 @@ export function epitaph(L, now) {
   }
   if (L.pile >= 5) s.unshift(`Died atop a pile of ${L.pile}.`);
   s.push(death);
+  if (L.blaze) s.push(`Went out in a blaze of ${L.blaze}.`);
   return s.join(' ');
 }
 

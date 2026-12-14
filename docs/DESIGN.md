@@ -116,6 +116,17 @@ Enemy traps are not replicated to the other faction: they are genuinely hidden.
 - Dodge: 4.6-unit dash, 0.32 s invulnerability, 4.5 s cooldown. A thumb flick on the world dashes the way it was thrown; the flick can be bound to any ability instead (even a slotted one), or turned off. Telegraphed slams (Gorb Brute, Gorb Mother) show a red circle first.
 - Projectiles home lightly; dodging is about i-frames and leaving the circle, not aim.
 
+### Wrath and Zeal (the fury ribbon)
+
+A second ribbon hangs from the vial beside the XP ribbon, always on the other side of the glass so neither covers the other. Witches fill **Wrath** (crimson, embers), hunters fill **Zeal** (silver, sparks). It wakes at level 5.
+
+- **It fills from fighting:** every blow landed (pets count half), crits a little more, kills more again (elites, keepers and heirs most), and the hits you take (a whole health bar of hits is a fifth of it). About a minute of steady fighting fills it. It cools slowly once you have been out of a fight for 6 s. It flutters on every hit, landed or taken.
+- **Unleash it** with the seal that appears in the bend of the ability arc (or X). 20 s of mayhem: blows 30% harder on monsters (15% on heirs), swings and shots 25% quicker, cooldowns run 50% faster, AP keeps refilling. The ribbon burns down from the tail as the clock.
+- **Wrath** opens with a ring of witchfire that hits and roots everything within 5.5 m; while it burns every blow sets the foe burning and drinks a little life back.
+- **Zeal** shakes off roots, rot and beguiling and looses silver at up to six foes within 9 m; while it burns every shot is echoed at a second foe nearby, and blows on you land 15% softer.
+- **Blaze of glory (levels 24 and 25):** the ribbon fills half again as fast, cools half as fast, burns for 30 s and opens with a full AP jar. An heir who falls with it burning gets "Went out in a blaze of Wrath/Zeal" on the Memorial.
+- Burning heirs shed embers or sparks in the world, so the other side sees the mayhem coming. Bots unleash theirs when full. Fury is not saved: a restart or a new heir starts it empty.
+
 ## Lineage, the Ledger and honors
 
 - A House has a given name ("Aric") and a House name ("Vane"). Heirs are "Aric I", "Aric II"... in roman numerals.

@@ -10,6 +10,7 @@ import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
 import { wellView } from './sim/well.js';
+import { furyView } from './sim/fury.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys. */
 export const PROTOCOL = 7;
@@ -22,7 +23,7 @@ export const S = { WELCOME: 'welcome', SNAP: 'snap', TOWN: 'town', REPLY: 'reply
 export const F = {
   MOVING: 1, ROOTED: 4, SHIELD: 8, DEAD: 16, DASH: 32, GATHER: 64, RECALL: 128,
   PARTY: 256, TARGETED: 512, ENRAGED: 1024, WINDUP: 2048, LINGER: 4096, WOUNDED: 8192, MARKED: 16384,
-  ALLY: 32768, MINE: 65536, BEGUILED: 131072, EMPOWERED: 262144, WADING: 524288,
+  ALLY: 32768, MINE: 65536, BEGUILED: 131072, EMPOWERED: 262144, WADING: 524288, FURY: 1048576,
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -48,6 +49,7 @@ function flagsOf(e, viewer, now) {
   if (e.beguileT > 0 || e.beguiled > now) f |= F.BEGUILED;
   if (e.empowerUntil > now) f |= F.EMPOWERED;
   if (e.wading) f |= F.WADING;
+  if (e.furyUntil > now) f |= F.FURY;
   return f;
 }
 
@@ -129,6 +131,7 @@ export function buildSnapshot(sim, p, session, events) {
       x: r2(p.x), z: r2(p.z), gold: p.bag.gold, ic: p.iframes > 0,
       camp: !!p.atCamp, way: p.inst ? -1 : sim.wayAt(p)?.id ?? -1, lair: p.inst ? -1 : lairAt(sim, p.x, p.z)?.id ?? -1, tr: !!p.travelTo,
       dl: delveMine(sim, p), dv: delveAt(sim, p)?.id ?? -1,
+      ...furyView(sim, p),
     },
     ents,
     meta,
