@@ -222,13 +222,15 @@ test('the cutaway lives only in its own shader variant', () => {
   assert.match(SHADERS.FS, /in float vCut;/);
 });
 
-test('the see-through hole is a shape for your side: moons for witches, ankhs for hunters', () => {
+test('the see-through hole is eaten away in shapes for your side: moons for witches, ankhs for hunters', () => {
   const cut = SHADERS.FS_CUT;
   assert.match(cut, /uniform float uCutShape;/);
   assert.match(cut, /float sdMoon\(/);
   assert.match(cut, /float sdAnkh\(/);
-  // the small shapes sit on a grid pinned to the world, so they slide past as you walk
-  assert.match(cut, /floor\(w \/ 5\.5\)/);
+  // the shapes sit on a grid pinned to the world, so they hold still on the trees
+  assert.match(cut, /floor\(\(p \+ an\) \/ 2\.8\) - 1\.0/);
+  // each shape is in or out whole as you move, never part-grown
+  assert.match(cut, /if \(dc > uCutR \* \(/);
   // the old speckled noise is gone, so the hole costs no more than it did
   assert.doesNotMatch(cut, /float vn\(/);
   // GLSL leaves smoothstep undefined when its edges run backwards

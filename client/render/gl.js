@@ -88,13 +88,15 @@ uniform vec3 uCutCol;
 out vec4 o;
 #ifdef CUT
 // Cutaway: marked scenery inside a cone from the camera to the player, and
-// nearer than the player, is cut away in a shape: a big crescent moon with
-// small moons around it for witches, a big ankh with small ankhs for hunters
-// (Ham, Dec 14). The shapes are signed distances in the plane through the
-// player that faces the camera (metres, x to the right of the screen, y up
-// it), so they read the same however tall the tree. The small ones sit on a
-// grid pinned to the world: as you walk they slide past, growing in as they
-// come inside the circle and popping out as they leave it. Discard keeps
+// nearer than the player, is eaten away by small shapes that lap over each
+// other: crescent moons for witches, ankhs for hunters (Ham, Dec 14). The
+// shapes sit on a grid pinned to the world and each one is in or out whole:
+// in while its centre is inside the circle (a little further or nearer for
+// each, so the edge is ragged), so as you walk whole moons or ankhs click on
+// ahead of you and off behind, nothing dissolving by degrees. The ones near
+// you swell into blobs that run together, so the middle is clear as before.
+// Shapes are signed distances in the plane through the player that faces
+// the camera (metres, x to the right of the screen, y up it). Discard keeps
 // depth honest (no sorting), and only the draws that touch the cone use this
 // variant of the shader.
 uniform float uCutShape;
@@ -111,25 +113,13 @@ float sdAnkh(vec2 p){
   float loop = abs(length(l) - 0.33) - 0.12;
   return min(min(stem, arms), loop);
 }
-// the big shape, round the circle's centre (r = the circle's radius)
-float bigShape(vec2 p, float r){
-  if (uCutShape > 0.5) {
-    // the crossing sits just above you, so you stand in the stem with the
-    // arms opening out either side of your head
-    float k = r * 0.78;
-    return sdAnkh((p - vec2(0.0, -0.4)) / k) * k;
-  }
-  // you stand in the fat of the moon, its horns curling up and right
-  return sdMoon(p - vec2(-0.6, -0.4), r * 0.86, vec2(r * 0.5, r * 0.46), r * 0.62);
-}
 float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-// one small shape per grid cell, scaled by g (0 = gone, 1 = full size)
-float smallShape(vec2 p, float g, float seed){
-  if (uCutShape > 0.5) { float k = 1.15 * g; return sdAnkh(p / max(k, 0.01)) * k; }
-  float a = (seed - 0.5) * 1.2;
-  p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
-  float r = 1.6 * g;
-  return sdMoon(p, r, vec2(r * 0.55, r * 0.35), r * 0.8);
+// one shape of size sz (m, about its half height), tipped a little by its seed
+float shapeAt(vec2 p, float sz, float seed){
+  vec2 r = normalize(vec2(1.0, (seed - 0.5) * (uCutShape > 0.5 ? 0.5 : 1.8)));
+  p = vec2(r.x * p.x + r.y * p.y, r.x * p.y - r.y * p.x);
+  if (uCutShape > 0.5) return sdAnkh(p / sz) * sz;
+  return sdMoon(p, sz, vec2(sz * 0.55, sz * 0.35), sz * 0.8);
 }
 // Signed distance (m) to the edge of the hole: below 0 is cut away. Large
 // when this fragment is not in the cone at all.
@@ -149,26 +139,31 @@ float cutaway(){
   vec3 q = toF * (dP / t) - toP - up * ${CUT_LIFT.toFixed(2)};
   vec2 p = vec2(dot(q, rt), dot(q, up));
   float perp = length(p);
-  if (perp > uCutR + 1.0) return 99.0;
+  if (perp > uCutR + 2.5) return 99.0;
   // ease in just in front of the player (so a crown right over them still
   // goes), and leave the ground and anything below their knees alone
-  // (bridges, plots, stumps): the shapes shrink away rather than fade
+  // (bridges, plots, stumps): the hole shrinks away rather than fades
   float f = (1.0 - smoothstep(dP - 1.2, dP - 0.2, t)) * smoothstep(uFocus.y - 0.75, uFocus.y - 0.4, vW.y) * uFocus.w;
   if (f <= 0.01) return 99.0;
-  float d = bigShape(p, uCutR);
-  // the small shapes: a grid of 5.5 m cells pinned to the world, about two
-  // in three of them holding a shape, grown by how far inside the circle
-  // their cell sits (none in the middle, where the big shape is)
-  vec2 w = p + vec2(dot(uFocus.xyz, rt), dot(uFocus.xyz, up));
-  vec2 id = floor(w / 5.5);
-  vec2 cc = (id + 0.5) * 5.5 - (w - p);
-  float seed = h2(id);
-  float dc = length(cc);
-  float g = (1.0 - smoothstep(uCutR - 2.5, uCutR + 1.0, dc)) * smoothstep(uCutR * 0.45, uCutR * 0.7, dc) * step(0.33, seed);
-  // none that would only bump the big shape's edge
-  g *= smoothstep(0.8, 2.6, bigShape(cc, uCutR));
-  g *= 0.92 + 0.08 * sin(uTime * 1.7 + seed * 6.28);
-  if (g > 0.05) d = min(d, smallShape(p - cc + (vec2(h2(id + 7.1), h2(id + 3.3)) - 0.5) * 1.6, g, seed));
+  // the shapes: one per 2.8 m cell of a grid pinned to the world, nudged off
+  // its centre. A swollen one reaches about 3.4 m, so the nine nearest cells
+  // are all that can touch this point.
+  vec2 an = vec2(dot(uFocus.xyz, rt), dot(uFocus.xyz, up));
+  vec2 b = floor((p + an) / 2.8) - 1.0;
+  float d = 99.0;
+  for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
+    vec2 id = b + vec2(float(i), float(j));
+    vec2 c = (id + 0.5 + (vec2(h2(id + 7.1), h2(id + 3.3)) - 0.5) * 0.4) * 2.8 - an;
+    float dc = length(c);
+    float k = h2(id + 5.7);
+    // whole or not at all: out past its own edge, between 70% and 90% of the circle
+    if (dc > uCutR * (0.7 + 0.2 * k)) continue;
+    float h = h2(id);
+    float sh = shapeAt(p - c, 1.74 * (0.85 + 0.3 * h), h);
+    // near you (inside 40% to 60% of the circle) it swells to run into its neighbours
+    if (dc < uCutR * (0.4 + 0.2 * k)) sh -= 1.4;
+    d = min(d, sh);
+  }
   return d + (1.0 - f) * uCutR * 0.6;
 }
 #endif
