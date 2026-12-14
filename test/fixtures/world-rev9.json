@@ -9,8 +9,9 @@
   "spawns": "e4206d8aa6109e35",
   "delveSites": "a3fb9802e7f24f83",
   "blockers": "36f0edf97d2f8b30",
-  "props": "8e3fcd7518ca4a7f",
-  "trunks": "be48a86c205937be",
+  "props": "b15e2ca41b02c838",
+  "giants": "aea142e1d08781db",
+  "trunks": "30cd2e59f293f1c2",
   "regions": "b9016f3ed2a1232b"
  },
  "7": {
@@ -23,8 +24,9 @@
   "spawns": "7a05e74b0a9547af",
   "delveSites": "27f66050736288dc",
   "blockers": "a5b734b5ff22b6ad",
-  "props": "38714f303ae2d58f",
-  "trunks": "33868ffc47a47f61",
+  "props": "23012f99d4e365a4",
+  "giants": "d5ace768bca35551",
+  "trunks": "e80be60bf4394edc",
   "regions": "b9016f3ed2a1232b"
  },
  "20261204": {
@@ -37,8 +39,9 @@
   "spawns": "225d98ba62bc6c32",
   "delveSites": "5e9c3de365a9a16d",
   "blockers": "72c0f7c047c0a37b",
-  "props": "18a812a34c235210",
-  "trunks": "3d9c91d98b0ee4fc",
+  "props": "a4922466cc49a8ed",
+  "giants": "91930cc5a7c1f682",
+  "trunks": "760f7f714a8de338",
   "regions": "b9016f3ed2a1232b"
  },
  "20261207": {
@@ -51,8 +54,9 @@
   "spawns": "00bcdded306f9a65",
   "delveSites": "01e3fc1a209d41ac",
   "blockers": "0c56c950a3bd7fe7",
-  "props": "365a93eee6b29268",
-  "trunks": "0fac6dee46f4c5ca",
+  "props": "1f7068136325aca4",
+  "giants": "e01a95414d9a26d7",
+  "trunks": "ff94df35390bbcfd",
   "regions": "b9016f3ed2a1232b"
  }
 }

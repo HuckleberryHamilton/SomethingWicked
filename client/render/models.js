@@ -1,7 +1,7 @@
 // @ts-check
 // Procedural low-poly models. Everything is built from code at load time, so
 // the whole art set costs a few kilobytes instead of megabytes of assets.
-import { Geo, hex, shade, mix } from './geo.js';
+import { Geo, hex, shade, mix, STRIDE } from './geo.js';
 import { VALLEY } from '../../shared/constants.js';
 import { roadX, WATER_Y, DECK_Y } from '../../shared/world.js';
 import { edges, edgesWide, outside, hinterlandAt, HINTERLANDS, wardX, PASSES } from '../../shared/shape.js';
@@ -568,7 +568,9 @@ export function prop(g, k, x, y, z, s, r, zi, m = 1) {
       g.box(0.1, 1.0, -0.2, 0.5, 0.07, 0.07, C.dead, 2.2);
       break;
     case 'rock':
-      g.at(x, y - 0.1, z, ry, s).ball(0, 0.3, 0, 0.6, zi === 2 ? C.rock2 : C.rock, { detail: 0, jitter: 0.45, sy: 0.65 });
+      // a giant boulder's trunk is a 0.55 circle at size 1: a rounder stone
+      // keeps the drawn rock within a step of where it is solid
+      g.at(x, y - 0.1, z, ry, s).ball(0, 0.3, 0, 0.6, zi === 2 ? C.rock2 : C.rock, { detail: 0, jitter: 0.28, sy: 0.65 });
       break;
     case 'bush':
       g.at(x, y, z, ry, s).wind(0.35, 0);
@@ -691,19 +693,20 @@ export function prop(g, k, x, y, z, s, r, zi, m = 1) {
       const r = s;
       g.at(x, y - 0.3, z, ry, 1, m);
       const col = zi === 2 ? C.rock2 : C.crag;
-      g.ball(0, r * 0.55, 0, r * 0.95, col, { detail: 1, jitter: 0.35, sy: 0.8 });
-      g.ball(r * 0.55, r * 0.3, r * 0.3, r * 0.6, shade(col, 1.1), { detail: 0, jitter: 0.4 });
-      g.ball(-r * 0.5, r * 0.25, -r * 0.35, r * 0.55, shade(col, 0.88), { detail: 0, jitter: 0.4 });
+      // the lobes stay inside the collision circle (give or take a hand's width)
+      g.ball(0, r * 0.55, 0, r * 0.97, col, { detail: 1, jitter: 0.22, sy: 0.8 });
+      g.ball(r * 0.42, r * 0.3, r * 0.24, r * 0.55, shade(col, 1.1), { detail: 0, jitter: 0.28 });
+      g.ball(-r * 0.4, r * 0.25, -r * 0.28, r * 0.5, shade(col, 0.88), { detail: 0, jitter: 0.28 });
       g.ball(r * 0.1, r * 1.15, -r * 0.1, r * 0.45, shade(col, 1.05), { detail: 0, jitter: 0.45 });
       break;
     }
     case 'spire': {
       const r = s;
       g.at(x, y - 0.4, z, ry, 1, m);
-      g.cyl(0, 0, 0, r * 0.95, r * 0.3, r * 3.6, 6, C.spire, { tipX: r * 0.25, tipZ: -r * 0.1 });
-      g.cyl(r * 0.6, 0, r * 0.4, r * 0.55, r * 0.08, r * 2.2, 5, C.spire2, { tipX: r * 0.2 });
-      g.cyl(-r * 0.55, 0, -r * 0.3, r * 0.5, r * 0.05, r * 1.6, 5, shade(C.spire, 1.15), { tipX: -r * 0.15 });
-      g.ball(0, 0.1, 0, r * 1.05, C.rock2, { detail: 0, jitter: 0.4, sy: 0.35 });
+      g.cyl(0, 0, 0, r * 0.98, r * 0.3, r * 3.6, 6, C.spire, { tipX: r * 0.25, tipZ: -r * 0.1 });
+      g.cyl(r * 0.45, 0, r * 0.3, r * 0.5, r * 0.08, r * 2.2, 5, C.spire2, { tipX: r * 0.2 });
+      g.cyl(-r * 0.42, 0, -r * 0.24, r * 0.46, r * 0.05, r * 1.6, 5, shade(C.spire, 1.15), { tipX: -r * 0.15 });
+      g.ball(0, 0.1, 0, r * 1.0, C.rock2, { detail: 0, jitter: 0.2, sy: 0.35 });
       break;
     }
     case 'oak': {
@@ -946,14 +949,19 @@ const TINTED = new Set(['tree', 'pine', 'bush', 'fern', 'grass', 'heather', 'hed
 /** @type {Map<string, Geo>} */
 const PREFABS = new Map();
 /** A prop kind built once at the origin (per band and variant), smoothed, ready to stamp. */
-function prefab(k, zi, variant) {
+export function prefab(k, zi, variant) {
   const key = k + '|' + zi + '|' + variant;
   let pf = PREFABS.get(key);
   if (pf) return pf;
   pf = new Geo();
   pf.seed = 31 + variant * 977 + k.length * 13 + zi * 7;
-  // the x offset only feeds colour variety (autumn leaves, cap colours)
-  prop(pf, k, variant * 0.37, 0, variant * 0.61, 1, 0, zi);
+  // the x offset only feeds colour variety (autumn leaves, cap colours); the
+  // shape is moved back to the origin after, because stamp() scales whatever
+  // offset is left: a giant boulder (scale ~16) drew up to 17 m away from the
+  // solid trunk the server knows (Ham, Dec 14: rocks didn't line up)
+  const ox = variant * 0.37, oz = variant * 0.61;
+  prop(pf, k, ox, 0, oz, 1, 0, zi);
+  for (let o = 0; o < pf.n; o += STRIDE) { pf.v[o] -= ox; pf.v[o + 2] -= oz; }
   pf.smooth(0, pf.count, 0.8);
   PREFABS.set(key, pf);
   return pf;
@@ -1110,7 +1118,8 @@ export function buildChunk(world, x0, z0, x1, z1, props, extras, opts = {}) {
   for (const p of props) {
     if (!BUILT_IN_PLACE.has(p.k)) continue;
     const from = g.count;
-    prop(g, p.k, p.x, H(p.x, p.z), p.z, p.s, p.r, zi(p.z), p.m ?? sceneryScale(p.k, p.x, p.z, variety));
+    // a blocker's s is its collision radius; its own size (hs) only makes it taller
+    prop(g, p.k, p.x, H(p.x, p.z), p.z, p.s, p.r, zi(p.z), (p.m ?? sceneryScale(p.k, p.x, p.z, variety)) * (p.hs ?? 1));
     if (CUTAWAY.has(p.k)) g.flag(from, g.count, CUT_FLAG);
   }
   // towns, camps and ruins are tall enough to hide you too

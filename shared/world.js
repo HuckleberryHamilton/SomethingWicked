@@ -9,7 +9,7 @@ import { zoneAt, levelAt } from './zones.js';
 import { centerX, coreHalf, edges, outsideCore, outsideWide, passAt, smooth, LOBES, HINTERLANDS, hinterlandAt, lobeAt } from './shape.js';
 import { LAIR_KINDS } from './data/lairs.js';
 import { BIOMES, REGIONS, HINTER_REGIONS, regionPair, regionPairCore, RIVERS, riverZ, bridgeOf } from './regions.js';
-import { giantSizes, coreOf, SOLID_GAP } from './scenery.js';
+import { giantSizes, coreOf, widthOf, SOLID_GAP, SOLID_CORE, GIANT_MIN, GIANTS } from './scenery.js';
 import { FLANKS, PASSES, flankAt, flankOf, edgesWide, outsideWide as outsideWideG, wallSideX, beckAt } from './shape.js';
 import { buildCaves, dressOf } from './caves.js';
 import { dressPasses } from './passworld.js';
@@ -459,6 +459,14 @@ export function buildWorld(seed) {
     blockers.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, r: Math.round(r * 10) / 10, k, s: rng.range(0.85, 1.25), rot: rng.range(0, 6.28) });
     keepOut.push({ x, z, r: r + 1 });
   }
+  // rev12: the cave mouths came later and may stand on an old rock; the rock
+  // gives way (filtered after the loop, so every other rock keeps its place)
+  const caveNets = buildCaves(seed);
+  const caveMouths = caveNets.flatMap((n) => n.mouths);
+  for (let i = blockers.length - 1; i >= 0; i--) {
+    const b = blockers[i];
+    if (caveMouths.some((m) => Math.hypot(b.x - m.x, b.z - m.z) < b.r + MOUTH_ROCK)) blockers.splice(i, 1);
+  }
   /** @type {Map<number, any[]>} */
   const bgrid = new Map();
   // each rock goes in only the cells its circle (plus a body's width) touches
@@ -757,6 +765,7 @@ export function buildWorld(seed) {
   // Worked out last, so they fit around everything else; their trunks join
   // the rocks in the collision grid, for players and monsters alike.
   const giants = giantSizes(world, props, roadX);
+  const cutAtMouths = clearCaveMouths(props, giants, caveMouths);
   props.forEach((p, i) => {
     if (giants.m[i] > 1) p.g = Math.round(giants.m[i] * 1000) / 1000;
     if (giants.hidden[i]) p.hid = 1;
@@ -773,9 +782,63 @@ export function buildWorld(seed) {
     }
   }
   world.trunks = giants.trunks;
-  addRev10(world, seed, props, blockers, bgrid, keepOut);
+  // only for addCaveNodes: where the cut giants stood before rev12, so the
+  // glowcaps at the mouths keep the spots (and ids) they had
+  /** @type {any} */ (world).cutAtMouths = cutAtMouths;
+  addRev10(world, seed, props, blockers, bgrid, keepOut, caveNets);
   dressPasses(world, seed);
   return world;
+}
+
+/** A cave mouth's own ground: no giant's crown or boulder within this (m). */
+export const MOUTH_CLEAR = 7;
+/** ...no rock blocker's edge within this (m)... */
+export const MOUTH_ROCK = 5;
+/** ...and no everyday prop stands within this of a mouth (the arch is ~5 m across). */
+export const MOUTH_PROPS = 5.5;
+
+/**
+ * The rev10 cave mouths were placed after the old valley's giants, and some
+ * landed under a giant tree or inside a giant boulder (Ham, Dec 14: "the cave
+ * was buried"). Giants near a mouth are cut down to fit (only ever smaller, so
+ * nothing else in the valley moves or grows), and everyday props standing on
+ * a mouth are left out. Works on giantSizes' result in place. Returns the cut
+ * giants' trunks as they were: [x, z, r].
+ * @param {{k:string,x:number,z:number,s:number}[]} props
+ * @param {{m:Float32Array, trunks:{x:number,z:number,r:number}[], hidden:Uint8Array}} giants
+ * @param {{x:number,z:number}[]} mouths
+ */
+export function clearCaveMouths(props, giants, mouths) {
+  /** @type {number[][]} */
+  const cut = [];
+  const gone = new Set();
+  /** @type {Map<string, number>} */
+  const resized = new Map();
+  const key = (x, z) => Math.round(x * 100) / 100 + ',' + Math.round(z * 100) / 100;
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i];
+    let d = Infinity;
+    for (const m of mouths) if (Math.abs(m.z - p.z) < 60) d = Math.min(d, Math.hypot(p.x - m.x, p.z - m.z));
+    if (d > 60) continue;
+    const G = GIANTS[p.k], s = p.s || 1;
+    if (giants.m[i] > 1 && G) {
+      // the crown (wider than the trunk for every kind) keeps MOUTH_CLEAR off
+      const w = (d - MOUTH_CLEAR) / (G.crown * s);
+      if (w >= widthOf(p.k, giants.m[i])) continue;
+      const k = key(p.x, p.z);
+      cut.push([p.x, p.z, coreOf(p, giants.m[i])]);
+      let size = w > 0 ? Math.pow(w, 1 / G.slim) : 0;
+      if (size < GIANT_MIN) size = 1;
+      giants.m[i] = size;
+      const r = size > 1 ? coreOf(p, size) : 0;
+      if (r >= SOLID_CORE) resized.set(k, Math.round(r * 100) / 100); else gone.add(k);
+    }
+    if (giants.m[i] <= 1 && d < MOUTH_PROPS) giants.hidden[i] = 1;
+  }
+  if (!gone.size && !resized.size) return cut;
+  giants.trunks = giants.trunks.filter((t) => !gone.has(key(t.x, t.z)));
+  for (const t of giants.trunks) { const r = resized.get(key(t.x, t.z)); if (r !== undefined) t.r = r; }
+  return cut;
 }
 
 /**
@@ -785,13 +848,12 @@ export function buildWorld(seed) {
  * of the old valley stays exactly where it was. What it adds goes after the
  * old lists (world.*Core counts mark where the old ones end).
  */
-function addRev10(world, seed, props, blockers, bgrid, keepOut) {
+function addRev10(world, seed, props, blockers, bgrid, keepOut, caves = buildCaves(seed)) {
   const xr = new RNG((seed ^ 0x10a3b5) >>> 0);
   world.propsCore = props.length;
   world.blockersCore = blockers.length;
   world.trunksCore = world.trunks.length;
   world.regionsCore = world.regions.length;
-  const caves = buildCaves(seed);
   const mouths = caves.flatMap((n) => n.mouths);
   const nearMouth = (x, z, r) => mouths.some((m) => Math.abs(m.z - z) < r && Math.hypot(m.x - x, m.z - z) < r);
   const nearRock = (x, z, r) => blockers.some((b) => Math.abs(b.z - z) < b.r + r && Math.hypot(b.x - x, b.z - z) < b.r + r);
@@ -924,7 +986,9 @@ function addCaveNodes(world, seed) {
   const add = (k, x, z) => nodes.push({ id: nodes.length, k, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
   // a node in the valley keeps clear of the giants' trunks (as every node does)
   const giants = world.props.filter((p) => p.g);
-  const clear = (x, z) => giants.every((p) => Math.abs(p.x - x) > 30 || Math.abs(p.z - z) > 30 || coreOf(p, p.g) <= Math.hypot(p.x - x, p.z - z) - 2.3);
+  const was = world.cutAtMouths || [];
+  const clear = (x, z) => giants.every((p) => Math.abs(p.x - x) > 30 || Math.abs(p.z - z) > 30 || coreOf(p, p.g) <= Math.hypot(p.x - x, p.z - z) - 2.3)
+    && was.every((c) => c[2] <= Math.hypot(c[0] - x, c[1] - z) - 2.3);
   const addClear = (k, x, z) => {
     for (const [ox, oz] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [2.5, 2.5], [-2.5, -2.5]]) if (clear(x + ox, z + oz)) { add(k, x + ox, z + oz); return true; }
     return false;

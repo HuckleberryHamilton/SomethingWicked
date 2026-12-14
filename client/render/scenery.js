@@ -75,6 +75,8 @@ export function clearZones(world) {
   for (const b of world.blockers || []) out.push([b.x, b.z, b.r + 0.6]);
   for (const n of world.nodes || []) out.push([n.x, n.z, 1.6]);
   for (const t of world.trunks || []) out.push([t.x, t.z, t.r + 0.2]);
+  // the cave mouths: nothing grows over the way down
+  for (const net of world.caves || []) for (const m of net.mouths) out.push([m.x, m.z, 6]);
   return out;
 }
 
