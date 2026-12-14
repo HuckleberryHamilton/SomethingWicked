@@ -27,9 +27,9 @@ function foeNear(sim, p, dx = 0, dz = 4) {
   return m;
 }
 
-test('every faction has six abilities, three to start, all with an icon', () => {
+test('every faction has thirteen abilities, three to start, all with an icon', () => {
   for (const f of ['witch', 'hunter']) {
-    assert.equal(ABILITIES[f].length, 6);
+    assert.equal(ABILITIES[f].length, 13);
     assert.deepEqual(defaultLoadout(f), ABILITIES[f].slice(0, 3).map((a) => a.key));
     for (const a of ABILITIES[f]) assert.ok(a.icon && a.cd > 0 && a.lvl >= 1, a.key);
   }

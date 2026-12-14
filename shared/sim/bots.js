@@ -16,6 +16,9 @@ import { makeItem, houseFootprint, recomputeComfort, have, bagCap } from './econ
 import { newLedger } from './lineage.js';
 import { PLOT_W, PLOT_D } from '../world.js';
 
+/** Ability kinds a bot would only misuse. */
+const FIDDLY = new Set(['blink', 'broom', 'waystep', 'familiar', 'deadeye', 'bloodprice', 'raise', 'veil', 'oath', 'grapple', 'lodestone']);
+
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** A walkable spot at z that this faction may stand on. */
@@ -119,12 +122,13 @@ export function think(sim, p) {
     return;
   }
   if (p.boonOffer) sim.command(p, { c: 'boon', key: rng.pick(p.boonOffer) });
-  // bots use their abilities in a fight (heals and shields when hurt)
+  // bots use their abilities in a fight (heals and shields when hurt), leaving
+  // the ones that need a plan (movement, aims, prices) alone
   if (p.target != null && t - p.inCombat < 3 && rng.chance(0.35)) {
     const ab = loadoutOf(p);
     const hurt = p.hp / p.maxHp < 0.6;
     const healing = (k) => k === 'heal' || k === 'shield' || k === 'mend';
-    const ready = [0, 1, 2].filter((i) => p.cds[i] <= 0 && (healing(ab[i].kind) ? hurt : true) && ab[i].kind !== 'blink');
+    const ready = [0, 1, 2].filter((i) => p.cds[i] <= 0 && (healing(ab[i].kind) ? hurt : true) && !FIDDLY.has(ab[i].kind));
     if (ready.length) cast(sim, p, rng.pick(ready));
   }
 

@@ -11,8 +11,8 @@ import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
 import { wellView } from './sim/well.js';
 
-/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys. */
-export const PROTOCOL = 7;
+/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages. */
+export const PROTOCOL = 8;
 
 /** Client → server message types. */
 export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping', CHAT: 'chat', SIGNOUT: 'signout', PASSWD: 'passwd' };
@@ -23,6 +23,7 @@ export const F = {
   MOVING: 1, ROOTED: 4, SHIELD: 8, DEAD: 16, DASH: 32, GATHER: 64, RECALL: 128,
   PARTY: 256, TARGETED: 512, ENRAGED: 1024, WINDUP: 2048, LINGER: 4096, WOUNDED: 8192, MARKED: 16384,
   ALLY: 32768, MINE: 65536, BEGUILED: 131072, EMPOWERED: 262144, WADING: 524288,
+  VEILED: 1048576, BROOM: 2097152, OATH: 4194304, AIMING: 8388608,
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -44,6 +45,12 @@ function flagsOf(e, viewer, now) {
   if (e.linger > 0) f |= F.LINGER;
   if (e.wounded > 0) f |= F.WOUNDED;
   if (e.markUntil > now) f |= F.MARKED;
+  // a Wither or a Bounty Brand shows as a mark to the one who laid it and their side
+  if ((e.witherUntil > now || e.brandUntil > now) && viewer.faction !== e.faction) f |= F.MARKED;
+  if (e.veilUntil > now) f |= F.VEILED;
+  if (e.broomUntil > now) f |= F.BROOM;
+  if (e.oathUntil > now) f |= F.OATH;
+  if (e.aimShot) f |= F.AIMING;
   if (e.ally) { f |= F.ALLY; if (e.ally.ownerId === viewer.id) f |= F.MINE; }
   if (e.beguileT > 0 || e.beguiled > now) f |= F.BEGUILED;
   if (e.empowerUntil > now) f |= F.EMPOWERED;
@@ -80,6 +87,8 @@ export function buildSnapshot(sim, p, session, events) {
     if (Math.abs(e.x - p.x) > R || Math.abs(e.z - p.z) > R) continue;
     if (e.t === 'p') {
       if (e.dead && e !== p) continue;
+      // the other side cannot see you under the veil unless they are on top of you
+      if (e.faction !== p.faction && e.veilUntil > sim.time && Math.hypot(e.x - p.x, e.z - p.z) > 2) continue;
       ents.push([e.id, 'p', r2(e.x), r2(e.z), r2(e.rot), Math.round((e.hp / e.maxHp) * 100), flagsOf(e, p, sim.time), e.level, e.faction, e.equip.weapon ? e.equip.weapon.k : '']);
       if (!session.known.has(e.id)) {
         session.known.add(e.id);
@@ -95,7 +104,8 @@ export function buildSnapshot(sim, p, session, events) {
     } else if (e.t === 'proj') {
       ents.push([e.id, 'j', r2(e.x), r2(e.z), 0, 0, 0, 0, e.kind]);
     } else if (e.t === 'trap') {
-      if (e.faction !== p.faction) continue; // enemy traps are hidden
+      // enemy traps are hidden, unless a Flare or a familiar found them
+      if (e.faction !== p.faction && !(e.shownTo === p.faction && e.shownUntil > sim.time)) continue;
       ents.push([e.id, 't', r2(e.x), r2(e.z), 0, 0, e.arm > 0 ? 0 : 1, 0, '']);
     } else if (e.t === 'zone') {
       ents.push([e.id, 'z', r2(e.x), r2(e.z), 0, r1(e.r), 0, 0, e.k]);
@@ -121,7 +131,8 @@ export function buildSnapshot(sim, p, session, events) {
       ap: Math.floor(p.ap), mx: p.maxAp, apc: ab.map(apCost), aff: p.affinity || null, affOffer: !p.affinity && p.level >= AFFINITY_LVL && !p.bot,
       sp: spareAbilities(p).map((a) => [a.key, r1(p.spare[a.key] || 0), r1(a.cd / (1 + 0.12 * (p.boons.focus || 0))), apCost(a)]),
       ag: p.gatherOn,
-      bg: r1(Math.max(0, p.beguileT || 0)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), wd: !!p.wading,
+      bg: r1(Math.max(0, p.beguileT || 0)), vl: r1(Math.max(0, (p.veilUntil || 0) - sim.time)), aim: p.aimShot ? r1(Math.max(0, p.aimShot.at - sim.time)) : 0,
+      ws: p.waystep && p.waystep.until > sim.time ? r1(p.waystep.until - sim.time) : 0, oa: r1(Math.max(0, (p.oathUntil || 0) - sim.time)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), wd: !!p.wading,
       dg: r1(Math.max(0, p.dodgeCd)), dgm: DODGE.cd, auto: p.autoOn, tgt: p.target, fc: facing(sim, p) ? 1 : 0, gat: r2(p.gatherT), gtd: r2(p.gatherDur || 1.4), rec: r1(p.recallT),
       rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,
       wnd: Math.round(Math.max(0, p.wounded)), idle: p.idle, dead: p.dead, inv: p.invite ? { n: p.invite.name } : null,
@@ -167,6 +178,7 @@ export function invData(sim, p) {
     quests: p.quests ? { active: p.quests.active, offers: p.quests.offers, done: p.quests.done } : null,
     ways: h.ways || [],
     loadout: h.loadout,
+    relics: h.relics || [],
     house: {
       id: h.id, name: h.name, given: h.given, gen: h.gen, faction: h.faction, look: h.look ?? 0, renown: Math.floor(h.renown),
       perks: h.perks, well: wellView(sim, h), home: h.home, comfort: h.comfort, warmth: h.warmth, heirs: h.heirs.slice(-30), plot: h.plot, grudge: h.grudge, grudgeName: h.grudge != null ? sim.houses.get(h.grudge)?.name ?? null : null,

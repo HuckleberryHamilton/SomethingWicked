@@ -2,16 +2,33 @@
 // Stats, targeting, autobattle, damage, abilities, projectiles and traps.
 import { DT, SIGHT_RANGE } from '../constants.js';
 import { gearStats, ITEMS } from '../data/items.js';
-import { ABILITY_BY_KEY, AFFINITIES, DODGE, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout, abilityPool, apCost, AP_MAX } from '../data/progression.js';
+import { ABILITY_BY_KEY, AFFINITIES, DODGE, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout, abilityPool, apCost, AP_MAX, knows, xpToNext } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import { isWarded } from '../zones.js';
 import { own } from './guard.js';
+import { harvest } from './economy.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** The three abilities in an heir's arc right now. */
 export function loadoutOf(p) {
-  return effectiveLoadout(p.faction, p.house.loadout, p.level, p.affinity || null);
+  return effectiveLoadout(p.faction, p.house.loadout, p.level, p.affinity || null, p.house.relics || []);
+}
+
+/** Does this heir know the ability yet (its level, or a relic page the House found)? */
+export const heirKnows = (p, ab) => knows(ab, p.level, p.house.relics || []);
+
+/** Is `e` a player hidden under the Moonlit Veil? */
+export const veiled = (sim, e) => !!e && e.t === 'p' && e.veilUntil > sim.time;
+
+/** Movement factor from slowing ground (cauldrons, caltrops). */
+export const slowK = (sim, e) => (e.slowUntil > sim.time ? e.slowK || 1 : 1);
+
+/** Slow a foe for a moment (it keeps the strongest slow it is under). */
+function slow(sim, e, k, secs) {
+  if (!e || e.t === 'b' || e.boss) return;
+  if (!(e.slowUntil > sim.time) || k < (e.slowK || 1)) e.slowK = k;
+  e.slowUntil = Math.max(e.slowUntil || 0, sim.time + secs);
 }
 
 /**
@@ -23,7 +40,7 @@ export function loadoutOf(p) {
 export function setLoadout(sim, p, slot, key) {
   const ab = own(ABILITY_BY_KEY, key);
   if (!(slot >= 0 && slot < 3) || !ab || !abilityPool(p.faction, p.affinity).includes(ab)) return { ok: false, msg: 'Not an ability your kind knows' };
-  if ((ab.lvl || 1) > p.level) return { ok: false, msg: `${ab.name} comes at level ${ab.lvl}` };
+  if (!heirKnows(p, ab)) return { ok: false, msg: `${ab.name} comes at level ${ab.lvl}${ab.relic ? ', or sooner if your House finds its page in a delve' : ''}` };
   const cur = loadoutOf(p).map((a) => a.key);
   if (cur[slot] === key) return { ok: true };
   const other = cur.indexOf(key);
@@ -154,7 +171,7 @@ function pickTarget(sim, p) {
       if (e.owners && !e.owners.has(p.houseId)) continue;
       score = dist(p, e) - (e.target === p.id ? 3 : 0);
     } else if (e.t === 'p') {
-      if (!hostile(sim, p, e)) continue;
+      if (!hostile(sim, p, e) || veiled(sim, e)) continue;
       const provoked = p.aggressors[e.id] && t - p.aggressors[e.id] < 10;
       if (!provoked && !(p.bot && p.brain?.hunt)) continue;
       score = dist(p, e) - 4;
@@ -196,10 +213,14 @@ export function facing(sim, p) {
 export function autobattle(sim, p) {
   let tgt = p.target != null ? sim.getEnt(p.target) : null;
   const maxD = p.manual ? 18 : SIGHT_RANGE * 1.5;
-  if (tgt && (!hostile(sim, p, tgt) || dist(p, tgt) - (tgt.r || 0) > maxD)) {
+  if (tgt && (!hostile(sim, p, tgt) || dist(p, tgt) - (tgt.r || 0) > maxD || veiled(sim, tgt))) {
     p.target = null; p.manual = false; tgt = null;
   }
-  const auto = p.autoOn && !p.idle;
+  // under the veil, or deep in a Deadeye aim, nothing is picked for you: a tap
+  // on a foe is how you strike out of the veil
+  const hush = (veiled(sim, p) || p.aimShot) && !p.manual;
+  if (hush && tgt) { p.target = null; tgt = null; }
+  const auto = p.autoOn && !p.idle && !hush;
   if (!tgt && auto) {
     tgt = pickTarget(sim, p);
     p.target = tgt ? tgt.id : null;
@@ -217,9 +238,11 @@ export function autobattle(sim, p) {
 /** Swing or fire if the target is in reach. Works while kiting. */
 export function autoAttack(sim, p) {
   if (p.target == null || p.atkCd > 0 || p.dashT > 0 || p.recallT > 0 || p.gatherT > 0 || p.beguileT > 0) return;
+  if (p.broomUntil > sim.time || p.aimShot) return;
   const tgt = sim.getEnt(p.target);
   if (!tgt || !hostile(sim, p, tgt)) return;
   if (dist(p, tgt) > p.range + (tgt.r || 0.5)) return;
+  unveil(sim, p);
   p.atkCd = p.atkInterval / (p.empowerUntil > sim.time ? 1 + (p.empowerHaste || 0) : 1);
   p.ap = Math.min(p.maxAp, p.ap + 2.5);
   face(sim, p, tgt);
@@ -245,6 +268,10 @@ export function outgoing(sim, p, tgt, amt, isAbility = false) {
   if (isAbility && p.affinity === 'warlock') amt *= 1.12;
   if (p.affinity === 'inquisitor' && tgt.t === 'm' && MONSTERS[tgt.type]?.decoy) amt *= 2;
   if (p.empowerUntil > sim.time) amt *= 1 + (p.empowerDmg || 0);
+  // the first strike out of the Moonlit Veil
+  if (p.ambushUntil > sim.time) { amt *= 2; p.ambushUntil = 0; }
+  // Wither: the caster's next ability on it does double
+  if (isAbility && tgt.witherBy === p.id && tgt.witherUntil > sim.time) { amt *= 2; tgt.witherUntil = 0; tgt.witherBy = null; }
   const crit = sim.rng.chance(p.crit);
   if (crit) amt *= 1.75;
   return { amt, crit };
@@ -290,6 +317,7 @@ export function tickProjectiles(sim) {
         const o = outgoing(sim, owner, tgt, pr.raw, !!pr.ability);
         const done = damage(sim, owner, tgt, o.amt, { crit: o.crit });
         if (pr.leech && done > 0) heal(sim, owner, done * pr.leech);
+        if (pr.root && !tgt.dead) { tgt.rootT = Math.max(tgt.rootT || 0, pr.root); if (tgt.t === 'p') { tgt.dashT = 0; tgt.recallT = 0; } sim.emit({ e: 'fx', k: 'bolas', x: tgt.x, z: tgt.z }); }
         if (pr.kind === 'stake') sim.emit({ e: 'fx', k: 'stake', x: tgt.x, z: tgt.z });
       } else {
         damage(sim, owner, tgt, pr.raw, { drain: pr.drain });
@@ -369,6 +397,7 @@ export function damage(sim, src, tgt, amt, o = {}) {
     amt *= 1 - 0.08 * (tgt.boons.stonehide || 0);
     if (tgt.affinity === 'templar') amt *= 0.9;
     if (tgt.linger > 0) amt *= 0.5;
+    if (tgt.weakUntil > t && !(tgt.oathUntil > t)) amt *= 1.25;
   }
   amt = Math.max(1, amt);
   let absorbed = 0;
@@ -377,6 +406,8 @@ export function damage(sim, src, tgt, amt, o = {}) {
     tgt.shield -= absorbed;
     amt -= absorbed;
   }
+  // Revenant's Oath: nothing brings them below 1
+  if (tgt.t === 'p' && tgt.oathUntil > t && tgt.hp - amt < 1) amt = Math.max(0, tgt.hp - 1);
   tgt.hp -= amt;
   tgt.lastHit = t;
   if (tgt.t === 'p') {
@@ -427,7 +458,7 @@ function foesIn(sim, p, x, z, r) {
 /** The abilities an heir knows but has not slotted: the quick button and its radial. */
 export function spareAbilities(p) {
   const slotted = loadoutOf(p);
-  return abilityPool(p.faction, p.affinity).filter((a) => (a.lvl || 1) <= p.level && !slotted.includes(a));
+  return abilityPool(p.faction, p.affinity).filter((a) => heirKnows(p, a) && !slotted.includes(a));
 }
 
 /** Cast an ability by name: its slot if it has one, else straight from the radial. */
@@ -448,6 +479,8 @@ export function cast(sim, p, idx, spare) {
   const ab = spare || loadoutOf(p)[idx];
   if (!ab || (spare ? p.spare[ab.key] : p.cds[idx]) > 0) return;
   if (p.beguileT > 0) { sim.toast(p, 'Beguiled! You cannot gather your will', 'warn'); return; }
+  if (p.broomUntil > sim.time && ab.kind !== 'broom') { sim.toast(p, 'Not while you ride the broom', 'warn'); return; }
+  if (p.aimShot) { sim.toast(p, 'You are taking aim', 'warn'); return; }
   const cost = apCost(ab);
   if ((p.ap ?? 0) < cost) { if (sim.time - (p.apWarn || -9) > 1.5) { p.apWarn = sim.time; sim.toast(p, `Not enough AP for ${ab.name}`, 'warn'); } return; }
   const b = p.boons;
@@ -462,6 +495,9 @@ export function cast(sim, p, idx, spare) {
     return tgt || null;
   };
   let ok = false;
+  /** a cooldown other than the ability's own (Waystep's first press) */
+  let cdOver = -1, apOver = -1;
+  if (ab.kind !== 'veil') unveil(sim, p);
   switch (ab.kind) {
     case 'aoe_target': {
       void aim;
@@ -712,11 +748,221 @@ export function cast(sim, p, idx, spare) {
       ok = true;
       break;
     }
+    // ── the long road (levels 12-23) and the relics ──
+    case 'broom': {
+      if (p.rootT > 0) { sim.toast(p, 'You are rooted', 'warn'); return; }
+      p.broomUntil = sim.time + ab.dur;
+      p.broomK = ab.speed;
+      p.recallT = 0; p.travelTo = null; p.gatherT = 0; p.gatherId = null;
+      sim.emit({ e: 'fx', k: 'broom', id: p.id, x: p.x, z: p.z });
+      ok = true;
+      break;
+    }
+    case 'wither': {
+      const tgt = aim(ab.range);
+      if (!tgt || tgt.t === 'b') { sim.toast(p, 'No target in range', 'warn'); return; }
+      tgt.witherBy = p.id;
+      tgt.witherUntil = sim.time + ab.dur;
+      sim.emit({ e: 'fx', k: 'mark', x: tgt.x, z: tgt.z, r: 1.4, col: 'curse' });
+      face(sim, p, tgt);
+      ok = true;
+      break;
+    }
+    case 'cauldron':
+    case 'caltrops': {
+      const ahead = ab.ahead || 0;
+      const x = p.x + Math.sin(p.rot) * ahead, z = p.z + Math.cos(p.rot) * ahead;
+      const mine = [...sim.zones].filter((e) => e.owner === p && e.k === ab.kind);
+      for (const old of mine) { sim.zones.delete(old); sim.ents.delete(old.id); }
+      const zn = { id: sim.id(), t: 'zone', k: ab.kind, x, z, r: ab.r, owner: p, until: sim.time + ab.dur, next: sim.time + 0.2, mult: ab.mult || 0, heal: (ab.frac || 0) * aff, slow: ab.slow, inst: p.inst || null };
+      sim.ents.set(zn.id, zn);
+      sim.zones.add(zn);
+      ok = true;
+      break;
+    }
+    case 'familiar': {
+      // the crow flies ahead of you: traps and veiled foes there are shown,
+      // and below ground the dark lifts (the client draws that from the fx)
+      const x = p.x + Math.sin(p.rot) * ab.ahead, z = p.z + Math.cos(p.rot) * ab.ahead;
+      expose(sim, p, x, z, ab.r, ab.dur);
+      expose(sim, p, p.x, p.z, ab.r * 0.6, ab.dur);
+      sim.emit({ e: 'fx', k: 'familiar', id: p.id, x, z, r: ab.r, fx0: p.x, fz0: p.z });
+      ok = true;
+      break;
+    }
+    case 'veil': {
+      p.veilUntil = sim.time + ab.dur;
+      p.ambushUntil = 0;
+      // whoever had eyes on you loses them
+      for (const e of sim.near(p.x, p.z, 30)) {
+        if (e.t === 'm' && e.target === p.id && !e.ally) { e.target = null; e.threat[p.id] = 0; }
+        else if (e.t === 'p' && e.faction !== p.faction && e.target === p.id) { e.target = null; e.manual = false; }
+      }
+      sim.emit({ e: 'fx', k: 'veil', id: p.id, x: p.x, z: p.z });
+      ok = true;
+      break;
+    }
+    case 'raise': {
+      const K = p.lastKill;
+      if (!K || sim.time - K.t > ab.within || (K.inst || null) !== (p.inst || null) || Math.hypot(K.x - p.x, K.z - p.z) > 24) { sim.toast(p, 'Nothing fallen near to raise', 'warn'); return; }
+      p.lastKill = null;
+      const m = summon(sim, p, K.type, K.x, K.z, ab.dur * longer);
+      m.raised = true;
+      m.maxHp = m.hp = Math.round(m.maxHp * 0.8);
+      sim.emit({ e: 'fx', k: 'raise', x: K.x, z: K.z });
+      ok = true;
+      break;
+    }
+    case 'bloodprice': {
+      const price = p.maxHp * ab.frac;
+      if (p.hp - price < 1) { sim.toast(p, 'Too weak to pay the price', 'warn'); return; }
+      if (p.ap >= p.maxAp - 1) { sim.toast(p, 'Your AP is already full', 'info'); return; }
+      p.hp -= price;
+      p.ap = p.maxAp;
+      sim.emit({ e: 'hit', id: p.id, amt: Math.round(price), crit: false, dot: true, x: p.x, z: p.z, pl: true });
+      sim.emit({ e: 'fx', k: 'bloodprice', id: p.id, x: p.x, z: p.z });
+      apOver = 0;
+      ok = true;
+      break;
+    }
+    case 'bolas': {
+      const tgt = aim(ab.range);
+      if (!tgt || tgt.t === 'b') { sim.toast(p, 'No target in range', 'warn'); return; }
+      fire(sim, p, tgt, p.power * ab.mult, 'bolas', { ability: true, spd: 20, root: ab.root });
+      face(sim, p, tgt);
+      ok = true;
+      break;
+    }
+    case 'brand': {
+      const tgt = aim(ab.range);
+      if (!tgt || tgt.t === 'b') { sim.toast(p, 'No target in range', 'warn'); return; }
+      tgt.brandBy = p.id;
+      tgt.brandUntil = sim.time + ab.dur;
+      sim.emit({ e: 'fx', k: 'mark', x: tgt.x, z: tgt.z, r: 1.4, col: 'brand' });
+      face(sim, p, tgt);
+      ok = true;
+      break;
+    }
+    case 'holywater': {
+      const tgt = aim(ab.range);
+      const at = tgt || p;
+      const r = ab.r * wide;
+      for (const m of sim.near(at.x, at.z, r + 1)) {
+        if (m.t !== 'p' || m.dead || m.faction !== p.faction || (m.inst || null) !== (p.inst || null) || dist(m, at) > r) continue;
+        heal(sim, m, m.maxHp * ab.frac * aff);
+      }
+      for (const e of foesIn(sim, p, at.x, at.z, r)) {
+        const holy = (e.t === 'm' && MONSTERS[e.type]?.family === 'undead') || (e.t === 'p' && e.faction === 'witch') ? 1.6 : 1;
+        const o = outgoing(sim, p, e, p.power * ab.mult * holy, true);
+        damage(sim, p, e, o.amt, { crit: o.crit });
+      }
+      sim.emit({ e: 'fx', k: 'holywater', x: at.x, z: at.z, r });
+      if (tgt) face(sim, p, tgt);
+      ok = true;
+      break;
+    }
+    case 'flare': {
+      for (const e of sim.near(p.x, p.z, ab.r + 1)) {
+        if (e.t === 'm' && !e.ally && !e.dead && dist(e, p) <= ab.r) { e.blindUntil = sim.time + ab.dur; e.wind = 0; }
+      }
+      expose(sim, p, p.x, p.z, ab.r, 10);
+      sim.emit({ e: 'fx', k: 'flare', x: p.x, z: p.z, r: ab.r });
+      ok = true;
+      break;
+    }
+    case 'grapple': {
+      const tgt = aim(ab.range);
+      if (!tgt || tgt.t === 'b') { sim.toast(p, 'No target in range', 'warn'); return; }
+      const big = tgt.t === 'm' && (tgt.boss || tgt.keeper || tgt.elite || (MONSTERS[tgt.type]?.r || 0.5) > 0.9);
+      const moving = Math.hypot(p.input.mx, p.input.mz) > 0.15;
+      const d = dist(p, tgt);
+      face(sim, p, tgt);
+      if (moving || big) {
+        if (p.rootT > 0) { sim.toast(p, 'You are rooted', 'warn'); return; }
+        // fly to it, stopping just short
+        const go = Math.max(0, d - (tgt.r || 0.5) - 1.1), dur = 0.22;
+        p.dashVx = ((tgt.x - p.x) / (d || 1)) * (go / dur);
+        p.dashVz = ((tgt.z - p.z) / (d || 1)) * (go / dur);
+        p.dashT = dur;
+        p.iframes = Math.max(p.iframes, 0.2);
+        p.recallT = 0; p.travelTo = null; p.moveTo = null;
+      } else {
+        // reel it in, a step at a time so walls still hold it
+        const want = (p.r || 0.5) + (tgt.r || 0.5) + 0.6;
+        const steps = Math.ceil(Math.max(0, d - want) / 0.4);
+        for (let i = 0; i < steps; i++) {
+          const ox = tgt.x, oz = tgt.z, dd = dist(p, tgt);
+          if (dd <= want) break;
+          const k = Math.min(0.4, dd - want) / dd;
+          tgt.x += (p.x - tgt.x) * k; tgt.z += (p.z - tgt.z) * k;
+          if (tgt.t === 'p') sim.clampPlayer(tgt, ox, oz); else sim.unblock(tgt, ox, oz);
+          if (Math.abs(tgt.x - ox) + Math.abs(tgt.z - oz) < 0.02) break;
+        }
+        tgt.rootT = Math.max(tgt.rootT || 0, 0.6);
+        if (tgt.t === 'p') { tgt.dashT = 0; tgt.recallT = 0; }
+      }
+      sim.emit({ e: 'fx', k: 'hook', x: p.x, z: p.z, x2: tgt.x, z2: tgt.z });
+      ok = true;
+      break;
+    }
+    case 'deadeye': {
+      const tgt = aim(ab.len);
+      if (tgt) face(sim, p, tgt);
+      p.aimShot = { at: sim.time + ab.aim, rot: tgt ? Math.atan2(tgt.x - p.x, tgt.z - p.z) : p.rot, tgt: tgt ? tgt.id : null, mult: ab.mult, len: ab.len, w: ab.w };
+      p.moveTo = null; p.approach = null;
+      sim.emit({ e: 'fx', k: 'aim', id: p.id, x: p.x, z: p.z, t: ab.aim });
+      ok = true;
+      break;
+    }
+    case 'lodestone': {
+      let n = 0;
+      for (const c of sim.caches) {
+        if (!sim.ents.has(c.id) || Math.hypot(c.x - p.x, c.z - p.z) > ab.r * 2) continue;
+        c.x = p.x; c.z = p.z; n++;
+      }
+      if (!p.inst) {
+        const near = sim.nodes.filter((nd) => nd.ready && Math.hypot(nd.x - p.x, nd.z - p.z) <= ab.r).sort((a, c) => dist(p, a) - dist(p, c)).slice(0, ab.n);
+        for (const nd of near) { harvest(sim, p, nd); n++; }
+      }
+      if (!n) { sim.toast(p, 'Nothing near to draw in', 'warn'); return; }
+      sim.emit({ e: 'fx', k: 'lodestone', x: p.x, z: p.z, r: ab.r });
+      ok = true;
+      break;
+    }
+    case 'waystep': {
+      const W = p.waystep;
+      if (W && sim.time < W.until && (W.inst || null) === (p.inst || null)) {
+        sim.emit({ e: 'fx', k: 'waystep', x: p.x, z: p.z });
+        const ox = p.x, oz = p.z;
+        p.x = W.x; p.z = W.z;
+        sim.clampPlayer(p, ox, oz);
+        p.waystep = null;
+        p.dashT = 0; p.recallT = 0; p.travelTo = null; p.moveTo = null; p.approach = null;
+        p.iframes = Math.max(p.iframes, 0.25);
+        sim.emit({ e: 'fx', k: 'arrive', id: p.id, x: p.x, z: p.z });
+        apOver = 0;
+      } else {
+        p.waystep = { x: p.x, z: p.z, until: sim.time + ab.within, inst: p.inst || null };
+        sim.emit({ e: 'fx', k: 'waymark', x: p.x, z: p.z });
+        sim.toast(p, 'Waystep marked. Use it again to step back here', 'info');
+        cdOver = 1;
+      }
+      ok = true;
+      break;
+    }
+    case 'oath': {
+      p.oathUntil = sim.time + ab.dur;
+      p.weakUntil = sim.time + ab.dur + ab.weak;
+      sim.emit({ e: 'fx', k: 'oath', id: p.id, x: p.x, z: p.z });
+      ok = true;
+      break;
+    }
   }
   if (ok) {
-    p.ap -= cost;
-    if (spare) p.spare[ab.key] = ab.cd * cdMul;
-    else p.cds[idx] = ab.cd * cdMul;
+    p.ap -= apOver >= 0 ? apOver : cost;
+    const cd = cdOver >= 0 ? cdOver : ab.cd * cdMul;
+    if (spare) p.spare[ab.key] = cd;
+    else p.cds[idx] = cd;
     p.inCombat = sim.time;
     sim.emit({ e: 'cast', id: p.id, k: ab.key, x: p.x, z: p.z });
   }
@@ -784,7 +1030,10 @@ export function summon(sim, p, type, x, z, dur) {
   return m;
 }
 
-/** Burning ground (Rain of Cinders): hurts foes standing in it twice a second. */
+/**
+ * Ground that works on whoever stands in it, twice a second: burning cinders,
+ * a bubbling cauldron (mends kin, slows foes), caltrops (slow and bleed).
+ */
 export function tickZones(sim) {
   if (!sim.zones.size) return;
   const t = sim.time;
@@ -793,9 +1042,103 @@ export function tickZones(sim) {
     if (t >= z.until || !owner || owner.dead) { sim.zones.delete(z); sim.ents.delete(z.id); continue; }
     if (t < z.next) continue;
     z.next = t + 0.5;
+    if (z.heal) {
+      for (const m of sim.near(z.x, z.z, z.r + 1)) {
+        if (m.t !== 'p' || m.dead || m.faction !== owner.faction || (m.inst || null) !== (z.inst || null) || Math.hypot(m.x - z.x, m.z - z.z) > z.r) continue;
+        heal(sim, m, m.maxHp * z.heal);
+      }
+    }
     for (const e of foesIn(sim, owner, z.x, z.z, z.r)) {
+      if (z.slow) slow(sim, e, z.slow, 0.7);
+      if (!z.mult) continue;
       const o = outgoing(sim, owner, e, owner.power * z.mult, true);
       damage(sim, owner, e, o.amt, { crit: o.crit, dot: true });
     }
+  }
+}
+
+/** Break the Moonlit Veil: the next blow within a moment lands twice as hard. */
+export function unveil(sim, p) {
+  if (!(p.veilUntil > sim.time)) return;
+  p.veilUntil = 0;
+  p.ambushUntil = sim.time + 1.8;
+  sim.emit({ e: 'fx', k: 'unveil', id: p.id, x: p.x, z: p.z });
+}
+
+/**
+ * Show what hides in a circle to `p`'s side: the other side's traps (for a
+ * while) and anyone under the veil (the veil breaks, with no ambush).
+ */
+function expose(sim, p, x, z, r, secs) {
+  for (const tr of sim.traps) {
+    if (tr.faction === p.faction || Math.hypot(tr.x - x, tr.z - z) > r) continue;
+    tr.shownTo = p.faction; tr.shownUntil = sim.time + secs;
+  }
+  for (const e of sim.near(x, z, r + 1)) {
+    if (e.t === 'p' && e.faction !== p.faction && e.veilUntil > sim.time && Math.hypot(e.x - x, e.z - z) <= r) {
+      e.veilUntil = 0; e.ambushUntil = 0;
+      sim.emit({ e: 'fx', k: 'unveil', id: e.id, x: e.x, z: e.z });
+      sim.toast(e, 'You have been seen', 'warn');
+    }
+  }
+}
+
+/** Deadeye: hold still while the aim settles, then the shot goes through the line. */
+export function tickAim(sim, p) {
+  const A = p.aimShot;
+  if (!A) return;
+  if (p.dead || p.dashT > 0 || Math.hypot(p.input.mx, p.input.mz) > 0.15 || p.beguileT > 0) {
+    p.aimShot = null;
+    if (!p.dead) sim.toast(p, 'You moved: the shot is spoiled', 'warn');
+    return;
+  }
+  const tg = A.tgt != null ? sim.getEnt(A.tgt) : null;
+  if (tg && hostile(sim, p, tg)) A.rot = Math.atan2(tg.x - p.x, tg.z - p.z);
+  p.rot = A.rot;
+  if (sim.time < A.at) return;
+  p.aimShot = null;
+  const dx = Math.sin(A.rot), dz = Math.cos(A.rot);
+  const hit = [];
+  for (const e of sim.near(p.x + dx * A.len / 2, p.z + dz * A.len / 2, A.len / 2 + 2)) {
+    if (e === p || !hostile(sim, p, e)) continue;
+    const vx = e.x - p.x, vz = e.z - p.z;
+    const along = vx * dx + vz * dz, off = Math.abs(vx * dz - vz * dx);
+    if (along > 0 && along <= A.len + (e.r || 0.5) && off <= A.w + (e.r || 0.5)) hit.push(e);
+  }
+  for (const b of sim.bastions) {
+    if (!hostile(sim, p, b)) continue;
+    const vx = b.x - p.x, vz = b.z - p.z, along = vx * dx + vz * dz;
+    if (along > 0 && along <= A.len + b.r && Math.abs(vx * dz - vz * dx) <= A.w + b.r) hit.push(b);
+  }
+  for (const e of hit) {
+    const o = outgoing(sim, p, e, p.power * A.mult, true);
+    damage(sim, p, e, o.amt, { crit: o.crit });
+  }
+  p.inCombat = sim.time;
+  sim.emit({ e: 'fx', k: 'deadeye', x: p.x, z: p.z, x2: p.x + dx * A.len, z2: p.z + dz * A.len });
+}
+
+/**
+ * Something died: pay out a Bounty Brand on it, and remember it for Grave
+ * Rise. Called before the death is settled.
+ */
+export function onKill(sim, victim, credit) {
+  const t = sim.time;
+  if (victim.brandUntil > t && victim.brandBy != null) {
+    const h = sim.getEnt(victim.brandBy);
+    if (h && h.t === 'p' && !h.dead && Math.hypot(h.x - victim.x, h.z - victim.z) < 40) {
+      const gold = Math.round(6 + 3 * (victim.level || h.level));
+      h.bag.gold += gold;
+      h.ledger.gold += gold;
+      sim.grantXp(h, xpToNext(Math.min(h.level, 24)) * 0.04);
+      h.ap = h.maxAp;
+      h.invDirty = true;
+      sim.emit({ e: 'gain', to: h.id, gold, got: ['bounty paid'], x: victim.x, z: victim.z });
+      sim.emit({ e: 'fx', k: 'loot', x: victim.x, z: victim.z });
+    }
+    victim.brandUntil = 0;
+  }
+  if (victim.t === 'm' && credit && credit.t === 'p' && !victim.summoned && !victim.boss && !victim.keeper && !victim.rname && !victim.ally && !MONSTERS[victim.type]?.pet) {
+    credit.lastKill = { type: victim.type, x: victim.x, z: victim.z, t, inst: victim.inst || null };
   }
 }

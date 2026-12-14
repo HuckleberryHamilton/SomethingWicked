@@ -16,6 +16,14 @@ export const ABILITIES = {
     { key: 'soul_leech', name: 'Soul Leech', kind: 'drain', cd: 9, mult: 1.9, leech: 0.6, range: 8.5, lvl: 4, icon: 'leech', desc: 'A draining bolt; heals you for 60% of the harm it does.' },
     { key: 'crow_step', name: 'Crow Step', kind: 'blink', cd: 11, dist: 6.5, iframes: 0.35, lvl: 7, icon: 'crow', desc: 'Scatter into crows and reform ahead, untouchable for a breath.' },
     { key: 'frailty', name: 'Curse of Frailty', kind: 'mark', cd: 14, r: 3, range: 9, amp: 0.2, dur: 6, rot: 1.2, lvl: 10, icon: 'curse', col: 'curse', desc: 'Foes around your target take 20% more harm and rot for 6s.' },
+    // the long road, level 12 to 23 (24 and 25 bring nothing new: those are for the blaze of glory)
+    { key: 'broom', name: 'Broomstick', kind: 'broom', cd: 16, dur: 3, speed: 1.9, lvl: 12, icon: 'broom', desc: 'Fly low and fast for 3s. You cannot strike or cast while you ride.' },
+    { key: 'wither', name: 'Wither', kind: 'wither', cd: 10, range: 9, dur: 8, lvl: 13, icon: 'dust', desc: 'Wither a foe: your next ability that hits it does double harm.' },
+    { key: 'cauldron', name: 'Bubbling Cauldron', kind: 'cauldron', cd: 20, r: 3.4, dur: 6, frac: 0.03, slow: 0.45, lvl: 15, icon: 'cauldron', desc: 'Set down a cauldron for 6s: kin who stand in it mend, foes who wade through slow.' },
+    { key: 'familiar', name: 'Familiar\u2019s Eye', kind: 'familiar', cd: 18, r: 16, ahead: 10, dur: 10, lvl: 17, icon: 'orb', desc: 'Your crow flies ahead: it lifts the dark of a delve and shows hidden traps and veiled foes.' },
+    { key: 'veil', name: 'Moonlit Veil', kind: 'veil', cd: 22, dur: 4, lvl: 19, icon: 'moon', desc: 'Vanish for 4s. Foes lose sight of you; your first strike out of the veil hits twice as hard.' },
+    { key: 'grave_rise', name: 'Grave Rise', kind: 'raise', cd: 20, dur: 10, within: 30, lvl: 21, icon: 'skull', desc: 'Raise the last thing you killed to fight for you for 10s.' },
+    { key: 'blood_price', name: 'Blood Price', kind: 'bloodprice', cd: 20, ap: 0, frac: 0.15, lvl: 23, icon: 'drop', desc: 'Pay 15% of your health to fill your AP at once.' },
   ],
   hunter: [
     { key: 'volley', name: 'Silver Volley', kind: 'multishot', cd: 7, mult: 1.35, n: 3, range: 8.5, lvl: 1, icon: 'volley', desc: 'Bolts at up to three foes.' },
@@ -24,8 +32,28 @@ export const ABILITIES = {
     { key: 'silver_stake', name: 'Silver Stake', kind: 'snipe', cd: 9, mult: 3.0, range: 9.5, lvl: 4, icon: 'stake', desc: 'One heavy silvered bolt at your target.' },
     { key: 'smoke_step', name: 'Smoke Step', kind: 'blink', cd: 11, dist: 6, iframes: 0.35, back: true, root: 1.5, r: 3, lvl: 7, icon: 'smoke', desc: 'Leap back in a burst of smoke; foes caught in it are rooted.' },
     { key: 'mark', name: 'Hunter\u2019s Mark', kind: 'mark', cd: 14, r: 3, range: 9.5, amp: 0.25, dur: 6, lvl: 10, icon: 'mark', col: 'mark', desc: 'Foes around your target take 25% more harm for 6s.' },
+    // the long road, level 12 to 23
+    { key: 'bolas', name: 'Bolas', kind: 'bolas', cd: 9, mult: 0.6, root: 1.5, range: 9.5, lvl: 12, icon: 'bolas', desc: 'Weighted cords trip your target: it is caught for 1.5s.' },
+    { key: 'brand', name: 'Bounty Brand', kind: 'brand', cd: 12, range: 9.5, dur: 8, lvl: 13, icon: 'coin', desc: 'Brand a foe. Kill it within 8s for extra gold and XP, and your AP back.' },
+    { key: 'holy_water', name: 'Holy Water', kind: 'holywater', cd: 14, mult: 1.2, r: 3.2, frac: 0.15, range: 9, lvl: 15, icon: 'flask', desc: 'Throw a flask: kin in the splash mend, foes burn, the undead and witches most of all.' },
+    { key: 'caltrops', name: 'Caltrops', kind: 'caltrops', cd: 14, r: 2.8, ahead: 2.6, dur: 7, mult: 0.12, slow: 0.5, lvl: 17, icon: 'spikes', desc: 'Scatter spikes ahead of you for 7s: foes crossing them slow and bleed.' },
+    { key: 'flare', name: 'Flare', kind: 'flare', cd: 16, r: 9, dur: 3, lvl: 19, icon: 'lantern', desc: 'A blinding flare: veiled foes and hidden traps are shown, and creatures near you miss for 3s.' },
+    { key: 'grapple', name: 'Grapple Hook', kind: 'grapple', cd: 12, range: 9, lvl: 21, icon: 'hook', desc: 'Stand still to yank a small foe to you; move, or hook something big, to pull yourself to it.' },
+    { key: 'deadeye', name: 'Deadeye', kind: 'deadeye', cd: 16, mult: 3.2, aim: 1.5, len: 13, w: 1.1, lvl: 23, icon: 'bow', desc: 'Stand still for 1.5s, then a shot tears through every foe in a line. Moving spoils it.' },
   ],
 };
+
+/**
+ * Relics: open to either side. A delve keeper's chest may hold a relic's page,
+ * and once found the House keeps it for every heir; an heir who has not found
+ * it learns it anyway at the level shown.
+ */
+export const RELICS = [
+  { key: 'lodestone', name: 'Lodestone', kind: 'lodestone', relic: true, cd: 25, r: 7, n: 4, lvl: 14, icon: 'stone', desc: 'Pull dropped bags to you, and work up to four herbs, ore or timber around you at once.' },
+  { key: 'waystep', name: 'Waystep', kind: 'waystep', relic: true, cd: 18, within: 20, lvl: 18, icon: 'recall', desc: 'Mark where you stand; use it again within 20s to step straight back there.' },
+  { key: 'oath', name: 'Revenant\u2019s Oath', kind: 'oath', relic: true, cd: 45, dur: 6, weak: 3, lvl: 22, icon: 'candle', desc: 'For 6s nothing can bring you below 1 health. After, you are weak for 3s and take 25% more harm.' },
+];
+export const RELIC_KEYS = RELICS.map((a) => a.key);
 
 /**
  * Class affinities: at level 3 every heir chooses a calling. Each gives a
@@ -132,7 +160,7 @@ export function boonsFor(faction, boons) {
 export const AFFINITY_LVL = 3;
 
 /** Every ability by key, faction and affinity alike. */
-export const ABILITY_BY_KEY = Object.fromEntries([...Object.values(ABILITIES).flat(), ...Object.values(AFFINITIES).flatMap((a) => a.abilities)].map((a) => [a.key, a]));
+export const ABILITY_BY_KEY = Object.fromEntries([...Object.values(ABILITIES).flat(), ...RELICS, ...Object.values(AFFINITIES).flatMap((a) => a.abilities)].map((a) => [a.key, a]));
 /** Which affinity an ability belongs to (or none). */
 export const AFFINITY_OF = Object.fromEntries(Object.entries(AFFINITIES).flatMap(([k, a]) => a.abilities.map((x) => [x.key, k])));
 
@@ -143,9 +171,18 @@ export const AP_MAX = 100;
 /** The starting loadout of a faction. */
 export const defaultLoadout = (faction) => ABILITIES[faction].slice(0, 3).map((a) => a.key);
 
-/** Abilities an heir may slot: the faction's six and their affinity's two. */
+/** Abilities an heir may slot: the faction's own, the relics, and their affinity's two. */
 export function abilityPool(faction, affinity) {
-  return [...ABILITIES[faction], ...(affinity && AFFINITIES[affinity]?.faction === faction ? AFFINITIES[affinity].abilities : [])];
+  return [...ABILITIES[faction], ...RELICS, ...(affinity && AFFINITIES[affinity]?.faction === faction ? AFFINITIES[affinity].abilities : [])];
+}
+
+/**
+ * Does an heir know this ability yet? Its level, or for a relic, a page the
+ * House has already found in a delve.
+ * @param {any} ab @param {number} level @param {string[]} [relics]
+ */
+export function knows(ab, level, relics = []) {
+  return (ab.lvl || 1) <= level || (!!ab.relic && relics.includes(ab.key));
 }
 
 /**
@@ -155,7 +192,7 @@ export function abilityPool(faction, affinity) {
  * @param {string} faction @param {any} keys
  */
 export function cleanLoadout(faction, keys) {
-  const pool = [...ABILITIES[faction], ...affinityKeys(faction).flatMap((k) => AFFINITIES[k].abilities)].map((a) => a.key);
+  const pool = [...ABILITIES[faction], ...RELICS, ...affinityKeys(faction).flatMap((k) => AFFINITIES[k].abilities)].map((a) => a.key);
   if (!Array.isArray(keys)) return defaultLoadout(faction);
   const now = faction === 'hunter' ? keys.map((k) => HUNTER_SKILLS[k] || k) : keys.slice();
   if (now.length !== 3 || new Set(now).size !== 3 || !now.every((k) => pool.includes(k))) return defaultLoadout(faction);
@@ -166,12 +203,12 @@ export function cleanLoadout(faction, keys) {
  * The three abilities an heir actually carries: the House loadout, with any
  * ability the heir cannot use yet (too low, or another affinity's) swapped
  * for an unlocked one (a fresh heir of a veteran House still has a full arc).
- * @param {string} faction @param {string[]} loadout @param {number} level @param {string|null} [affinity]
+ * @param {string} faction @param {string[]} loadout @param {number} level @param {string|null} [affinity] @param {string[]} [relics] relic pages the House has found
  */
-export function effectiveLoadout(faction, loadout, level, affinity = null) {
+export function effectiveLoadout(faction, loadout, level, affinity = null, relics = []) {
   const pool = ABILITIES[faction];
   const keys = cleanLoadout(faction, loadout);
-  const usable = (k) => (ABILITY_BY_KEY[k].lvl || 1) <= level && (!AFFINITY_OF[k] || AFFINITY_OF[k] === affinity);
+  const usable = (k) => knows(ABILITY_BY_KEY[k], level, relics) && (!AFFINITY_OF[k] || AFFINITY_OF[k] === affinity);
   const out = keys.map((k) => (usable(k) ? k : null));
   for (let i = 0; i < 3; i++) {
     if (out[i]) continue;
