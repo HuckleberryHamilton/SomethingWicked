@@ -2,7 +2,7 @@
 // reading of it (client/net/landing.js), and wildcard socket origins.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findTunnelUrl, parseRepo, tunnelConfig, configureTunnelEnv, publishPlayLink, playLinkDoc, sleptBetween, TOKEN_PLACEHOLDER } from '../WINDOWSSERV/ops/tunnel.mjs';
+import { findTunnelUrl, parseRepo, tunnelConfig, configureTunnelEnv, publishPlayLink, playLinkDoc, sleptBetween, TOKEN_PLACEHOLDER, probe, lookupPublic, tunnelLink, patience, whyFailed } from '../WINDOWSSERV/ops/tunnel.mjs';
 import { playLinkRepo, playLinkSources, liveAddress, readPlayLink, askValley } from '../client/net/landing.js';
 import { originAllowed } from '../server/ws.js';
 
@@ -101,6 +101,46 @@ test('a long gap between timer ticks means the PC slept', () => {
   assert.equal(sleptBetween(0, 170000, 60000), false);
   assert.equal(sleptBetween(0, 30 * 60000, 60000), true);
   assert.equal(sleptBetween(0, 130000, 15000), true);
+});
+
+test('an address is asked again past this PC\'s DNS before it counts as failed', async () => {
+  const url = 'https://a-b.trycloudflare.com';
+  const good = async () => ({ ok: true, status: 200, json: async () => ({ mode: 'server' }) });
+  const noName = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); };
+  const never = async () => { throw new Error('should not be asked'); };
+  assert.deepEqual(await probe(url, 50, { fetch: good, lookup: never }), { ok: true, why: '' });
+  const viaCf = await probe(url, 50, { fetch: noName, lookup: async (h) => { assert.equal(h, 'a-b.trycloudflare.com'); return '104.16.0.1'; }, askAt: async () => ({ ok: true, why: '' }) });
+  assert.deepEqual(viaCf, { ok: true, why: 'ENOTFOUND', ownDns: true });
+  assert.deepEqual(await probe(url, 50, { fetch: noName, lookup: async () => null, askAt: never }), { ok: false, why: 'ENOTFOUND' });
+  const dead = await probe(url, 50, { fetch: async () => ({ ok: false, status: 530 }), lookup: async () => '104.16.0.1', askAt: async () => ({ ok: false, why: 'http 530' }) });
+  assert.equal(dead.ok, false);
+  assert.match(dead.why, /http 530/);
+  assert.equal(whyFailed(Object.assign(new Error('x'), { name: 'TimeoutError' })), 'timed out');
+});
+
+test('public DNS answers are read, and anything odd is no answer', async () => {
+  const say = (j, ok = true) => async () => ({ ok, json: async () => j });
+  assert.equal(await lookupPublic('a-b.trycloudflare.com', say({ Answer: [{ type: 5, data: 'x.example.' }, { type: 1, data: '104.16.0.1' }] })), '104.16.0.1');
+  assert.equal(await lookupPublic('a-b.trycloudflare.com', say({ Status: 3 })), null);
+  assert.equal(await lookupPublic('a-b.trycloudflare.com', say({ Answer: [{ type: 1, data: 'nonsense' }] })), null);
+  assert.equal(await lookupPublic('a-b.trycloudflare.com', async () => { throw new Error('offline'); }), null);
+});
+
+test('cloudflared is asked whether the tunnel is connected', async () => {
+  const say = (status, j) => async () => ({ status, json: async () => j });
+  assert.equal(await tunnelLink(1, say(200, { status: 200, readyConnections: 1 })), 'up');
+  assert.equal(await tunnelLink(1, say(503, { status: 503, readyConnections: 0 })), 'down');
+  assert.equal(await tunnelLink(1, say(404, null)), 'unknown');
+  assert.equal(await tunnelLink(1, async () => { throw new Error('refused'); }), 'unknown');
+  assert.equal(await tunnelLink(0, async () => { throw new Error('not asked'); }), 'unknown');
+});
+
+test('a connected tunnel is kept longer, and repeat failures slow down', () => {
+  assert.equal(patience('down', 0), 3, 'a dead tunnel is replaced as fast as before');
+  assert.equal(patience('unknown', 0), 3);
+  assert.equal(patience('up', 0), 15);
+  assert.deepEqual([1, 2, 3, 9].map((n) => patience('down', n)), [6, 12, 24, 24]);
+  assert.equal(patience('up', 9), 120);
 });
 
 test('socket origins can name every quick tunnel at once', () => {

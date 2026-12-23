@@ -8,9 +8,12 @@
 //   3. Publishes it as server.json on the "play-link" branch of the game's
 //      GitHub repo (never main, so nothing redeploys). The landing page on
 //      GitHub Pages reads that file and points its Play button there.
-//   4. Watches the address. When the PC wakes from sleep, or the address stops
-//      answering while the game itself is fine, it starts a fresh tunnel and
-//      publishes the new address.
+//   4. Watches the address. If it stops answering while the game itself is
+//      fine, it asks cloudflared whether the tunnel is still connected. A dead
+//      tunnel is replaced within a few minutes. A connected one is kept: this PC
+//      not seeing its own address (a DNS or router hiccup) says nothing about
+//      players, and a new address signs everyone out. If new addresses keep
+//      failing the same way, each one is given twice as long as the last.
 //
 // Settings (wicked.env): PORT, PLAYLINK_TOKEN (a GitHub fine-grained token for
 // this one repo, Contents read and write), PLAYLINK_REPO (owner/name, default
@@ -21,6 +24,8 @@
 // By hand:  node tunnel.mjs              run (Ctrl+C to stop)
 //           node tunnel.mjs --configure  set wicked.env up for a quick tunnel, then exit
 import fs from 'node:fs';
+import https from 'node:https';
+import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -173,14 +178,116 @@ export function configureTunnelEnv(text, o = {}) {
  */
 export function sleptBetween(lastMs, nowMs, every) { return nowMs - lastMs > Math.max(every * 3, 120000); }
 
-/** GET url/api/info through the tunnel: the game's own answer, or null. */
-export async function publicInfo(url, timeoutMs = 10000, f = fetch) {
+/** A short reason for a failed request: a DNS or socket code, or the message. */
+export function whyFailed(e) {
+  const c = e?.cause?.code || e?.code;
+  if (typeof c === 'string') return c;
+  if (e?.name === 'TimeoutError') return 'timed out';
+  return String(e?.cause?.message || e?.message || e).slice(0, 80);
+}
+
+/**
+ * Ask Cloudflare's own DNS for a name, past this PC's DNS (which can remember
+ * "no such name" for a while when it is asked too early). IPv4 address or null.
+ * @param {string} host
+ * @param {(url: string, init?: any) => Promise<any>} [f]
+ */
+export async function lookupPublic(host, f = fetch) {
   try {
-    const r = await f(`${url}/api/info`, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': UA } });
+    const r = await f(`https://1.1.1.1/dns-query?name=${encodeURIComponent(host)}&type=A`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(6000) });
     if (!r.ok) return null;
     const j = await r.json();
-    return j?.mode === 'server' ? j : null;
+    const a = (j?.Answer || []).find((x) => x?.type === 1 && net.isIPv4(String(x.data)));
+    return a ? String(a.data) : null;
   } catch { return null; }
+}
+
+/**
+ * GET url/api/info at a given IP address.
+ * @param {string} url
+ * @param {string} ip
+ * @param {number} timeoutMs
+ * @returns {Promise<{ok: boolean, why: string}>}
+ */
+function askAt(url, ip, timeoutMs) {
+  return new Promise((done) => {
+    const lookup = (_h, o, cb) => (o?.all ? cb(null, [{ address: ip, family: 4 }]) : cb(null, ip, 4));
+    const req = https.get(`${url}/api/info`, { lookup: /** @type {any} */ (lookup), agent: false, timeout: timeoutMs, headers: { 'User-Agent': UA } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { if (body.length < 20000) body += d; });
+      res.on('error', (e) => done({ ok: false, why: whyFailed(e) }));
+      res.on('end', () => {
+        try { if (res.statusCode === 200 && JSON.parse(body)?.mode === 'server') return done({ ok: true, why: '' }); } catch { /* not the game */ }
+        done({ ok: false, why: `http ${res.statusCode}` });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('timed out')));
+    req.on('error', (e) => done({ ok: false, why: whyFailed(e) }));
+  });
+}
+
+/**
+ * Does the game answer at this address? Tries it the normal way, then once more
+ * with Cloudflare's DNS. `why` says what went wrong, for the log.
+ * @param {string} url
+ * @param {number} [timeoutMs]
+ * @param {{fetch?: (url: string, init?: any) => Promise<any>, lookup?: (host: string) => Promise<string|null>, askAt?: (url: string, ip: string, timeoutMs: number) => Promise<{ok: boolean, why: string}>}} [o]
+ * @returns {Promise<{ok: boolean, why: string, ownDns?: boolean}>}
+ */
+export async function probe(url, timeoutMs = 10000, o = {}) {
+  const f = o.fetch || fetch;
+  let why = '';
+  try {
+    const r = await f(`${url}/api/info`, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': UA } });
+    if (r.ok) {
+      const j = await r.json();
+      if (j?.mode === 'server') return { ok: true, why: '' };
+      why = 'something else answered';
+    } else why = `http ${r.status}`;
+  } catch (e) { why = whyFailed(e); }
+  const ip = await (o.lookup || lookupPublic)(new URL(url).hostname);
+  if (!ip) return { ok: false, why };
+  const again = await (o.askAt || askAt)(url, ip, timeoutMs);
+  return again.ok ? { ok: true, why, ownDns: true } : { ok: false, why: `${why}; past this PC's DNS: ${again.why}` };
+}
+
+/**
+ * cloudflared's own word on its connections to Cloudflare, from its metrics
+ * address: 'up', 'down', or 'unknown' when it cannot be asked.
+ * @param {number} metricsPort
+ * @param {(url: string, init?: any) => Promise<any>} [f]
+ * @returns {Promise<'up'|'down'|'unknown'>}
+ */
+export async function tunnelLink(metricsPort, f = fetch) {
+  if (!metricsPort) return 'unknown';
+  try {
+    const r = await f(`http://127.0.0.1:${metricsPort}/ready`, { signal: AbortSignal.timeout(3000) });
+    if (r.status !== 200 && r.status !== 503) return 'unknown';
+    const j = await r.json().catch(() => null);
+    if (typeof j?.readyConnections === 'number') return j.readyConnections > 0 ? 'up' : 'down';
+    return r.status === 200 ? 'up' : 'down';
+  } catch { return 'unknown'; }
+}
+
+/**
+ * How many failed checks in a row (one a minute) before an address is given up.
+ * Connected tunnels get 15, others 3. Doubles for each address in a row that
+ * never answered at all, up to 8 times as long.
+ * @param {'up'|'down'|'unknown'} link
+ * @param {number} deadStreak
+ */
+export function patience(link, deadStreak) {
+  return (link === 'up' ? 15 : 3) * Math.min(8, 2 ** Math.max(0, deadStreak));
+}
+
+/** A free port on this PC for cloudflared's metrics; 0 if there is none. */
+function freePort() {
+  return new Promise((done) => {
+    const s = net.createServer();
+    s.once('error', () => done(0));
+    s.listen(0, '127.0.0.1', () => { const a = s.address(); const port = a && typeof a === 'object' ? a.port : 0; s.close(() => done(port)); });
+  });
 }
 
 /**
@@ -267,12 +374,14 @@ async function main() {
 
   say(`tunnel: starting (game on 127.0.0.1:${cfg.port}, play link ${cfg.token && cfg.repo ? `${cfg.repo}@${cfg.branch}` : 'off'})`);
   let backoff = 5000;
+  let deadStreak = 0; // addresses in a row that never once answered
   while (!stopping) {
     const started = Date.now();
     let url = null;
     let exited = false;
+    const metrics = await freePort();
     try {
-      child = spawn(cfg.cloudflared, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${cfg.port}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(cfg.cloudflared, ['tunnel', '--no-autoupdate', ...(metrics ? ['--metrics', `127.0.0.1:${metrics}`] : []), '--url', `http://127.0.0.1:${cfg.port}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) {
       say('tunnel: could not start cloudflared: ' + (e?.message || e));
       child = null;
@@ -293,8 +402,15 @@ async function main() {
       writeState(state);
       say(`tunnel: ${url}`);
       // give the new name a moment to answer before telling players about it
-      for (let i = 0; i < 20 && !exited; i++) { if (await publicInfo(url, 5000)) break; await sleep(3000); }
-      let published = exited ? true : await publish(url);
+      let p = { ok: false, why: '' };
+      for (let i = 0; i < 20 && !exited; i++) { p = await probe(url, 5000); if (p.ok) break; await sleep(3000); }
+      let answered = p.ok;
+      let link = p.ok ? 'up' : await tunnelLink(metrics);
+      let lastSaid = '';
+      const note = (m) => { if (m !== lastSaid) { lastSaid = m; say('tunnel: ' + m); } };
+      if (!p.ok && !exited) note(`no answer at the new address yet (${p.why}); cloudflared says the tunnel is ${link}`);
+      // an address nobody can reach is not worth sending players to
+      let published = exited ? true : link === 'down' ? false : await publish(url);
       let fails = 0;
       let fast = 0;
       let last = Date.now();
@@ -305,12 +421,22 @@ async function main() {
         if (sleptBetween(last, now, every)) { say('tunnel: the PC was asleep; checking the address'); fast = 8; fails = 0; }
         last = now;
         if (fast > 0) fast--;
-        if (!published) published = await publish(url);
-        if (await publicInfo(url)) { fails = 0; continue; }
+        p = await probe(url);
+        link = p.ok ? 'up' : await tunnelLink(metrics);
+        if (!published && link !== 'down') published = await publish(url);
+        if (p.ok) {
+          if (fails) say(`tunnel: ${url} answers again`);
+          if (p.ownDns) note(`working, but this PC's own DNS cannot find it (${p.why})`);
+          answered = true; fails = 0; deadStreak = 0;
+          continue;
+        }
         if (!(await health(cfg.port))) { fails = 0; continue; } // the game is down, not the tunnel: the supervisor brings it back
         fails++;
-        if (fails >= 3) { say(`tunnel: ${url} stopped answering; starting a new tunnel`); break; }
+        const limit = patience(link, answered ? 0 : deadStreak);
+        note(`no answer (${p.why}); cloudflared says the tunnel is ${link}${link === 'up' ? ', so keeping this address' : ''}`);
+        if (fails >= limit) { say(`tunnel: ${url} gave no answer ${fails} times in a row; starting a new tunnel`); break; }
       }
+      if (!answered && !stopping) deadStreak++;
     } else if (!exited && child) {
       say('tunnel: cloudflared gave no address within a minute; trying again');
     }
