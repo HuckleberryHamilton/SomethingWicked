@@ -854,7 +854,7 @@ export class Sheets {
   login(mode) {
     return new Promise((done) => {
       const server = mode === 'server';
-      this.modal(`<h2>Who plays?</h2>
+      this.modal(`<a id="maker" href="https://huckleberryhamilton.github.io/#fantasy" aria-label="Made by HAM. Back to all games"><img src="icons/ham-logo.png" alt="H.A.M. logo: a half-cyborg pig holding a game controller" width="320" height="320"></a><h2>Who plays?</h2>
         <p class="lead">${server ? 'Your name and password bring back your House on any device.' : 'Your name brings back your House on this device.'}</p>
         <label class="field">Player name<input id="f-player" maxlength="${PLAYER_MAX}" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="${server ? 'next' : 'go'}"></label>
         ${server ? `<label class="field">Password<input id="f-pass" type="password" maxlength="${PASS_MAX}" autocomplete="current-password" enterkeyhint="go"></label>` : ''}
