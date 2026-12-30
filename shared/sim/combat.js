@@ -1132,20 +1132,34 @@ export function tickTraps(sim) {
   }
 }
 
+/**
+ * Which way a dash goes, as a unit vector: the way the thumb points (a flick
+ * or the held stick); with no thumb, a step back from the foe you have
+ * targeted; with neither, straight ahead the way the heir faces. Shared with
+ * the client, which plays its own heir's dash the moment you ask for it.
+ * @param {number} mx @param {number} mz the thumb, world space (0, 0 for none)
+ * @param {number} rot facing @param {{x:number,z:number}} self @param {{x:number,z:number}|null} [foe]
+ * @returns {[number, number]}
+ */
+export function dodgeDir(mx, mz, rot, self, foe = null) {
+  let dx = mx, dz = mz;
+  let m = Math.hypot(dx, dz);
+  if (m < 0.15) {
+    if (foe && Math.hypot(self.x - foe.x, self.z - foe.z) > 0.01) { dx = self.x - foe.x; dz = self.z - foe.z; }
+    else { dx = Math.sin(rot); dz = Math.cos(rot); }
+    m = Math.hypot(dx, dz) || 1;
+  }
+  return [dx / m, dz / m];
+}
+
 /** @param {any} sim @param {any} p @param {number[]|null} [dir] world direction (a flick); else the stick's */
 export function dodge(sim, p, dir = null) {
   if (p.dead || p.dodgeCd > 0 || p.rootT > 0) return;
-  let dx = dir ? dir[0] : p.input.mx, dz = dir ? dir[1] : p.input.mz;
-  let m = Math.hypot(dx, dz);
-  if (m < 0.15) {
-    const tgt = p.target != null ? sim.getEnt(p.target) : null;
-    if (tgt) { dx = p.x - tgt.x; dz = p.z - tgt.z; }
-    else { dx = -Math.sin(p.rot); dz = -Math.cos(p.rot); }
-    m = Math.hypot(dx, dz) || 1;
-  }
+  const tgt = p.target != null ? sim.getEnt(p.target) : null;
+  const [dx, dz] = dodgeDir(dir ? dir[0] : p.input.mx, dir ? dir[1] : p.input.mz, p.rot, p, tgt && !tgt.dead ? tgt : null);
   const v = DODGE.dist / DODGE.dur;
-  p.dashVx = (dx / m) * v;
-  p.dashVz = (dz / m) * v;
+  p.dashVx = dx * v;
+  p.dashVz = dz * v;
   p.dashT = DODGE.dur;
   p.iframes = DODGE.iframes;
   p.dodgeCd = p.dodgeMax || DODGE.cd;

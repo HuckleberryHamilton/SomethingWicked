@@ -141,7 +141,7 @@ Enemy traps are not replicated to the other faction: they are genuinely hidden (
 - **Autobattle never starts PvP.** It only targets players who attacked you in the last 10 s. Tapping an enemy makes it a manual target and you attack it.
 - The thumb always wins: dragging the stick or tapping the ground suppresses auto-approach (attacks still fire if in range, so you can kite).
 - Autobattle stops if you are idle for 90 s, so nobody farms unattended.
-- Dodge: 4.6-unit dash, 0.32 s invulnerability, 4.5 s cooldown. A thumb flick on the world dashes the way it was thrown; the flick can be bound to any ability instead (even a slotted one), or turned off. Telegraphed slams (Gorb Brute, Gorb Mother) show a red circle first.
+- Dodge: 4.6-unit dash, 0.32 s invulnerability, 4.5 s cooldown. A thumb flick on the world dashes the way it was thrown, and the dash button dashes the way the stick points; with no thumb on the stick it steps back from your targeted foe, or else goes straight ahead. Over the network your own dash plays on your screen at once and holds until the server catches up; the flick can be bound to any ability instead (even a slotted one), or turned off. Telegraphed slams (Gorb Brute, Gorb Mother) show a red circle first.
 - Projectiles home lightly; dodging is about i-frames and leaving the circle, not aim.
 
 ### Wrath and Zeal (the fury ribbon)

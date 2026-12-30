@@ -27,6 +27,9 @@ import { store, loadSettings } from './store.js';
 import { sfx, unlockAudio, setSound, setMusic, ambience } from './audio.js';
 import { hinterlandAt } from '../shared/shape.js';
 import { flickAction, flickChoices, DASH, OFF } from './flick.js';
+import { DashPredict } from './dashpred.js';
+import { dodgeDir } from '../shared/sim/combat.js';
+import { F } from '../shared/protocol.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
@@ -51,6 +54,8 @@ class App {
     /** @type {number|null} the facing predicted for our own heir */
     this.face = null;
     this.lead = { x: 0, z: 0 };
+    /** our own dash, played ahead of the server */
+    this.dashP = new DashPredict();
     /** @type {number|null} */
     this.lastLevel = null;
     /** automatic render scale (Sharpness: Auto), 0.55..1 */
@@ -337,7 +342,8 @@ class App {
     if (!v) return;
     if (!this.pred) { this.pred = { x: s.me.x, z: s.me.z }; this.lead = { x: 0, z: 0 }; }
     const e = Math.hypot(s.me.x - this.pred.x, s.me.z - this.pred.z);
-    const k = e > 4 ? 1 : 0.25;
+    // while our dash plays ahead, the server has not dashed yet: hold, don't tug back
+    const k = this.dashP.active ? (this.dashP.settle(e) ? 1 : 0) : e > 4 ? 1 : 0.25;
     this.pred.x += (s.me.x - this.pred.x) * k;
     this.pred.z += (s.me.z - this.pred.z) * k;
     // vv arrives here already interpolated between snapshots. Steering runs
@@ -347,8 +353,16 @@ class App {
       if (!vv || !this.pred) return;
       const [mx, mz] = this.lastVec;
       const sp = this.inv?.stats.speed ?? 6;
-      if (Math.hypot(mx, mz) > 0.15) {
+      const holding = this.dashP.active, dashing = this.dashP.running;
+      if (holding) {
+        const [ddx, ddz] = this.dashP.step(dt);
+        this.pred.x += ddx; this.pred.z += ddz;
+      }
+      if (Math.hypot(mx, mz) > 0.15 && !dashing) {
         this.pred.x += mx * sp * dt; this.pred.z += mz * sp * dt;
+        this.lead = { x: this.pred.x - vv.x, z: this.pred.z - vv.z };
+      } else if (holding) {
+        // dashed ahead of the server: stay put until it catches up
         this.lead = { x: this.pred.x - vv.x, z: this.pred.z - vv.z };
       } else {
         const keep = Math.exp(-8 * dt);
@@ -420,7 +434,7 @@ class App {
       }
       case 'discover': sfx('loot'); this.tut.note('discover'); break;
       case 'delve': {
-        sfx('raid'); this.pred = null; this.face = null;
+        sfx('raid'); this.pred = null; this.face = null; this.dashP.cancel();
         hud.splash({ title: ev.name, sub: 'You go below', icon: 'skull', color: ev.kind === 'glade' ? '#8fffc0' : '#c9a6ff', big: true, lines: [`Level ${ev.lvl} · it collapses in ${Math.ceil(ev.left / 60)} min`, ev.say ? `<em>${esc(ev.say)}</em>` : 'Find the keeper. The portal takes you home.'] });
         break;
       }
@@ -432,7 +446,7 @@ class App {
       case 'feed': hud.feed(ev.msg, ev.kind); if (ev.kind === 'witch' || ev.kind === 'hunter') sfx('shrine'); if (ev.kind === 'delve') this.chat.system(ev.msg); break;
       case 'epitaph': this.sheets.death(ev.record, ev.next); break;
       case 'newheir': this.lastLevel = null;
-        hud.splash({ title: ev.name, sub: 'The line continues', icon: 'crown', color: this.faction === 'witch' ? '#b88cff' : '#ff9a52', big: true, lines: ['takes up the name'] }); this.pred = null; this.face = null; break;
+        hud.splash({ title: ev.name, sub: 'The line continues', icon: 'crown', color: this.faction === 'witch' ? '#b88cff' : '#ff9a52', big: true, lines: ['takes up the name'] }); this.pred = null; this.face = null; this.dashP.cancel(); break;
       case 'season_end': this.sheets.seasonEnd(ev.summary, ev.record, ev.next); break;
       case 'well': this.onWell(ev); break;
       case 'raidsoon': hud.toast(ev.m === 1 ? 'Raid Night falls in a minute. To the shrines!' : `Raid Night falls in ${ev.m} minutes.${ev.n ? ` ${ev.n} answered the rally.` : ''}`, 'warn'); break;
@@ -581,7 +595,7 @@ class App {
   onKey(k) {
     unlockAudio();
     if (k === '1' || k === '2' || k === '3') this.send({ t: 'in', cast: +k - 1, act: 1 });
-    else if (k === ' ') this.send({ t: 'in', dodge: true, act: 1 });
+    else if (k === ' ') this.dash();
     else if (k === 'x') this.unleash();
     else if (k === 'f') this.cmd({ c: 'auto', on: !this.snap?.me.auto });
     else if (k === 'q') this.cmd({ c: 'use' });
@@ -694,7 +708,7 @@ class App {
   }
 
   useQuick(k) {
-    if (k === 'dodge') this.send({ t: 'in', dodge: true, act: 1 });
+    if (k === 'dodge') this.dash();
     else if (k === 'home') this.cmd({ c: 'recall' });
     else this.send({ t: 'in', key: k, act: 1 });
   }
@@ -738,11 +752,35 @@ class App {
     unlockAudio();
     const k = flickAction(this.flickBind, me);
     if (k === OFF) return;
-    if (k === DASH) {
-      const [wx, wz] = this.scene.stickToWorld(dir[0], dir[1]);
-      const m = Math.hypot(wx, wz) || 1;
-      this.send({ t: 'in', dodge: [Math.round((wx / m) * 100) / 100, Math.round((wz / m) * 100) / 100], act: 1 });
-    } else this.send({ t: 'in', key: k, act: 1 });
+    if (k === DASH) this.dash(this.scene.stickToWorld(dir[0], dir[1]));
+    else this.send({ t: 'in', key: k, act: 1 });
+  }
+
+  /**
+   * Ask for a dash. A world direction (a flick) goes as it is; without one the
+   * held stick's way goes with the ask, so the server never has to guess it.
+   * With no thumb at all the server picks (a step back from your foe, or ahead).
+   * @param {number[]|null} [world]
+   */
+  dash(world = null) {
+    const me = this.snap?.me;
+    if (!me || me.dead) return;
+    const [wx, wz] = world || this.lastVec;
+    const m = Math.hypot(wx, wz);
+    const dir = m > 0.15 ? [wx / m, wz / m] : null;
+    this.send({ t: 'in', dodge: dir ? [Math.round(dir[0] * 100) / 100, Math.round(dir[1] * 100) / 100] : true, act: 1 });
+    this.predictDash(dir);
+  }
+
+  /** Over the network, start our own dash on screen now instead of a round trip later. @param {number[]|null} dir */
+  predictDash(dir) {
+    if (this.transport.mode !== 'server' || !this.pred || this.dashP.active) return;
+    const me = this.snap.me, v = this.scene.views.get(this.you);
+    // the snapshot's cooldown is a little old: let a nearly ready dash through
+    if (!v || me.dg > 0.15 || (v.flags & F.ROOTED)) return;
+    const foe = me.tgt != null ? this.scene.views.get(me.tgt) : null;
+    const [dx, dz] = dodgeDir(dir ? dir[0] : 0, dir ? dir[1] : 0, this.face ?? v.rot, this.pred, foe && !(foe.flags & F.DEAD) ? foe : null);
+    this.dashP.start(dx, dz);
   }
 
   /** The name of a flick binding, for the menu and toasts. */

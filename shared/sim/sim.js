@@ -454,8 +454,12 @@ export class Sim {
   setInput(p, inp) {
     if (!p || p.dead) return;
     const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
-    p.input.mx = n(inp.mx);
-    p.input.mz = n(inp.mz);
+    // only a message that carries the stick moves it: a dodge, a cast or a tap
+    // arrives on its own, and must not let go of the stick you are still holding
+    if ('mx' in inp || 'mz' in inp) {
+      p.input.mx = n(inp.mx);
+      p.input.mz = n(inp.mz);
+    }
     if (inp.act) p.lastAct = this.time;
     if (Array.isArray(inp.to) && inp.to.length === 2 && inp.to.every(Number.isFinite)) {
       p.moveTo = { x: inp.to[0], z: inp.to[1] };
@@ -474,7 +478,7 @@ export class Sim {
     if (typeof inp.cast === 'number') { combat.cast(this, p, inp.cast | 0); p.lastAct = this.time; }
     if (typeof inp.key === 'string') { combat.castKey(this, p, inp.key); p.lastAct = this.time; }
     if (inp.fury) { fury.unleash(this, p); p.lastAct = this.time; }
-    // a dodge is `true` (the way you are moving) or [x, z]: the way a thumb flicked
+    // a dodge is `true` (the way you are moving) or [x, z]: the way a thumb flicked or the stick points
     if (inp.dodge) {
       const d = Array.isArray(inp.dodge) && inp.dodge.length === 2 ? [n(inp.dodge[0]), n(inp.dodge[1])] : null;
       combat.dodge(this, p, d && Math.hypot(d[0], d[1]) > 0.15 ? d : null);
