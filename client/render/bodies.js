@@ -6,6 +6,7 @@
 import { MONSTERS, modelOf, scaleOf } from '../../shared/data/monsters.js';
 import { WATER_Y } from '../../shared/world.js';
 import { BODIES_PASS } from './models_pass.js';
+import { BODIES_ARTS } from './models_arts.js';
 
 /**
  * Per mesh, at scale 1. top: where the name tag sits; foot: blob shadow
@@ -38,6 +39,8 @@ export const BODIES = {
   hunter: { top: 2.25, foot: 0.5, ring: 0.8, tall: 1.9 },
   // rev10: the passes' creatures
   ...BODIES_PASS,
+  // rev18: what the callings' specials call up
+  ...BODIES_ARTS,
 };
 const PLAIN = { top: 1.7, foot: 0.8, ring: 0.8, tall: 1.4 };
 

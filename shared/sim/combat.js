@@ -1205,7 +1205,7 @@ export function summon(sim, p, type, x, z, dur) {
   else if (type === 'bear' || type === 'mastiff') { m.maxHp = m.hp = Math.round(p.maxHp * 0.95); m.dmg = p.power * 0.75 * ursine; m.armor = p.armor * 1.5; }
   else if (type === 'white_hart') { m.maxHp = m.hp = Math.round(p.maxHp * 0.7); m.dmg = p.power * 0.6 * ursine; m.armor = p.armor; }
   else if (type === 'peregrine') { m.maxHp = m.hp = Math.round(p.maxHp * 0.4); m.dmg = p.power * 0.85 * ursine; m.armor = p.armor; }
-  else if (type === 'spring_gun') { m.maxHp = m.hp = Math.round(p.maxHp * 0.45); m.dmg = p.power * 0.5; m.armor = p.armor * 1.5; }
+  else if (type === 'spring_gun') { m.maxHp = m.hp = Math.round(p.maxHp * 0.45); m.dmg = p.power * 0.43; m.armor = p.armor * 1.5; }
   m.home = { x: m.x, z: m.z };
   return m;
 }

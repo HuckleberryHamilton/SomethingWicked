@@ -30,7 +30,7 @@ function foe(sim, p, dx = 1, dz = 2) {
 }
 
 // ── the guard ──────────────────────────────────────────────────────────
-test('each side has one calling of each role, each with a look, two abilities and two boons', () => {
+test('each side has one calling of each role, each with a look, three abilities and two boons', () => {
   const icons = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
   for (const f of ['witch', 'hunter']) {
     const keys = affinityKeys(f);
@@ -39,7 +39,7 @@ test('each side has one calling of each role, each with a look, two abilities an
       const A = AFFINITIES[k];
       assert.match(A.color, /^#[0-9a-f]{6}$/i, `${k} colour`);
       assert.ok(icons.includes(`id="i-${A.icon}"`), `${k} icon ${A.icon}`);
-      assert.deepEqual(A.abilities.map((a) => a.lvl), [3, 8], `${k} abilities at 3 and 8`);
+      assert.deepEqual(A.abilities.map((a) => a.lvl), [3, 8, 16], `${k} abilities at 3, 8 and 16`);
       for (const a of A.abilities) assert.ok(icons.includes(`id="i-${a.icon}"`), `${a.key} icon ${a.icon}`);
       const boons = Object.values(BOONS).filter((b) => b.aff === k);
       assert.equal(boons.length, 2, `${k} has two boons`);

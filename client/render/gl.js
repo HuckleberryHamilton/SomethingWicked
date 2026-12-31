@@ -29,13 +29,16 @@ out vec3 vW;
 out vec4 vL;
 out float vCut;
 out float vSw;
+out float vMat;
 void main(){
   vec4 w = uM * vec4(aPos, 1.0);
   // sway carries the cutaway mark too: 8 and up means "may dissolve"
   float cut = step(7.5, aSway);
   float aSw = aSway - cut * 8.0;
   vCut = cut;
-  vSw = aSw;
+  vSw = max(aSw, 0.0);
+  // below zero it is not sway but what the thing is made of (geo.js shine, glow)
+  vMat = max(-aSw, 0.0);
   // wind: two slow waves and a flutter, stronger the higher up a leaf is
   if (aSw > 0.0) {
     float ph = w.x * 0.21 + w.z * 0.17;
@@ -62,6 +65,7 @@ in vec3 vW;
 in vec4 vL;
 in float vCut;
 in float vSw;
+in float vMat;
 uniform float uDetail;
 uniform vec3 uSun;
 uniform vec3 uSunCol;
@@ -265,8 +269,15 @@ void main(){
     a *= a;
     light += uPC[i] * a * (0.45 + 0.55 * max(dot(n, L / max(dd, 0.001)), 0.0));
   }
+  // polished metal: the sun's highlight and a little sky in it
+  if (vMat > 0.02 && vMat < 1.0) {
+    vec3 hv = normalize(uSun + V);
+    float sp = pow(max(dot(n, hv), 0.0), 26.0);
+    light += vMat * (uSunCol * sp * 1.9 * (0.3 + 0.7 * sh) + uSky * 0.3 * smoothstep(0.2, 1.0, reflect(-V, n).y));
+  }
   vec3 lit = tone(alb * light);
-  vec3 c = mix(vCol, lit, uLit);
+  // its own light: coals, crystals, eyes in the dark
+  vec3 c = mix(vCol, lit, uLit * (1.0 - smoothstep(1.4, 1.9, vMat)));
   c = mix(c, uTint.rgb, uTint.a);
   float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
   c = mix(c, uFog, f * f);

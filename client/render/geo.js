@@ -62,6 +62,13 @@ export class Geo {
   }
   /** Foliage mode: vertices sway in proportion to their height above the base. @param {number} k */
   wind(k, baseY = 0) { this.sway = k; this.swayY = baseY; return this; }
+  /**
+   * Polished metal, 0..1: a highlight where the sun catches it. Carried in
+   * the same weight as the sway, below zero, so it costs no extra data.
+   */
+  shine(k) { this.sway = -0.9 * k; return this; }
+  /** Its own light: drawn at its own colour whatever the hour (eyes, coals, crystals). */
+  glow(k) { this.sway = k ? -2 : 0; return this; }
   rand() {
     this.seed = (this.seed * 16807) % 2147483647;
     return (this.seed - 1) / 2147483646;
@@ -87,7 +94,7 @@ export class Geo {
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
     const sw = this.sway, by = this.swayY + this.ty;
-    const k = (P) => (sw ? Math.max(0, Math.min(1.5, (P[1] - by) * 0.45)) * sw : 0);
+    const k = (P) => (sw < 0 ? sw : sw ? Math.max(0, Math.min(1.5, (P[1] - by) * 0.45)) * sw : 0);
     this.put(A, nx, ny, nz, ca, k(A));
     this.put(B, nx, ny, nz, cb, k(B));
     this.put(C, nx, ny, nz, cc, k(C));
@@ -198,15 +205,35 @@ export class Geo {
 
   /** Low-poly sphere (icosahedron, detail 0 or 1), optional jitter for rocks. */
   ball(cx, cy, cz, r, col, opts = {}) {
-    const { detail = 1, jitter = 0, sy = 1, vary = 0.08, flatBottom = false } = opts;
+    const { detail = 1, jitter = 0, sy = 1, sx = 1, sz = 1, vary = 0.08, flatBottom = false } = opts;
     const src = detail ? ICO1 : ICO;
     const verts = src.v.map((p) => {
       const j = jitter ? 1 + (this.rand() - 0.5) * jitter : 1;
       let y = p[1] * r * sy * j;
       if (flatBottom && y < 0) y *= 0.25;
-      return [cx + p[0] * r * j, cy + y, cz + p[2] * r * j];
+      return [cx + p[0] * r * sx * j, cy + y, cz + p[2] * r * sz * j];
     });
     for (const [a, b, c] of src.f) this.tri(verts[a], verts[c], verts[b], shade(col, 1 - vary + this.rand() * vary * 2));
+    return this;
+  }
+
+  /** A tapered tube from a to b: arms, legs, branches, shafts. Capped at both ends unless told not to. */
+  limb(a, b, r0, r1, n, col, opts = {}) {
+    const { vary = 0.05, caps = true, flat = 1 } = opts;
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1;
+    const w = [dx / L, dy / L, dz / L];
+    // two axes square to it; flat < 1 squashes the tube along the second
+    const up = Math.abs(w[1]) > 0.92 ? [0, 0, 1] : [0, 1, 0];
+    let ux = up[1] * w[2] - up[2] * w[1], uy = up[2] * w[0] - up[0] * w[2], uz = up[0] * w[1] - up[1] * w[0];
+    const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+    const vx = w[1] * uz - w[2] * uy, vy = w[2] * ux - w[0] * uz, vz = w[0] * uy - w[1] * ux;
+    const at = (P, r, t) => { const c = Math.cos(t) * r, s = Math.sin(t) * r * flat; return [P[0] + ux * c + vx * s, P[1] + uy * c + vy * s, P[2] + uz * c + vz * s]; };
+    for (let i = 0; i < n; i++) {
+      const t0 = (i / n) * Math.PI * 2, t1 = ((i + 1) / n) * Math.PI * 2, c = shade(col, 1 - vary + this.rand() * vary * 2);
+      const a0 = at(a, r0, t0), a1 = at(a, r0, t1), b0 = at(b, r1, t0), b1 = at(b, r1, t1);
+      if (r1 > 0.0001) this.quad(a0, a1, b1, b0, c); else this.tri(a0, a1, b0, c);
+      if (caps) { this.tri(a, a1, a0, c); if (r1 > 0.0001) this.tri(b, b0, b1, c); }
+    }
     return this;
   }
 

@@ -10,6 +10,7 @@ import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
 import { sceneryScale, sceneryTint, propWidth, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT } from './scenery.js';
 import { lookOf, LOOK_COUNT, DYES, FACTION_DYE, HAT_LOOK, BOOT_LOOK } from '../../shared/data/looks.js';
 import { passMonster, passProp, passNode } from './models_pass.js';
+import { artMonster, artProp } from './models_arts.js';
 
 /** How many looks each faction has: the scene builds a body for each. */
 export const LOOKS_PER_FACTION = LOOK_COUNT;
@@ -529,6 +530,7 @@ export function monster(type) {
       }
       break;
     default:
+      if (artMonster(g, type)) break; // rev18: called up by the specials
       passMonster(g, type); // rev10: the passes' creatures (models_pass.js)
   }
   return g;
@@ -1422,6 +1424,7 @@ export function simple(kind) {
       g.cyl(0, 0, 0, 0.5, 0, 1.2, 6, C.fire);
       g.cyl(0, 0, 0, 0.3, 0, 1.6, 5, C.flowerY);
       break;
+    default: artProp(g, kind); // rev18: kegs, banners, brands, the clock
   }
   return g;
 }
