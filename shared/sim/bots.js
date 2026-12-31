@@ -2,7 +2,7 @@
 // Bot Houses keep the valley alive: they level, gather, craft, decorate, party
 // up, hold shrines, raid, die and raise heirs, through the same input and
 // command paths as human players. On a server they backfill empty shards.
-import { loadoutOf, cast } from './combat.js';
+import { loadoutOf, cast, heirKnows } from './combat.js';
 import { unleash, FURY_MAX } from './fury.js';
 import { VALLEY, FACTIONS } from '../constants.js';
 import { depthForLevel, wardAt } from '../zones.js';
@@ -12,7 +12,7 @@ import { ENTER_R } from './delves.js';
 import { relZone } from '../zones.js';
 import { GIVEN, HOUSES, PERSONAS } from '../data/names.js';
 import { ITEMS, RECIPES, TIER_CAP, DECOR, HOME_TIERS, gearStats, recipeAllowed } from '../data/items.js';
-import { PERKS } from '../data/progression.js';
+import { PERKS, AFFINITY_OF, abilityPool } from '../data/progression.js';
 import { EQUIP_SLOTS } from './guard.js';
 import { makeItem, houseFootprint, recomputeComfort, have, bagCap } from './economy.js';
 import { newLedger } from './lineage.js';
@@ -21,6 +21,27 @@ import { PLOT_W, PLOT_D } from '../world.js';
 
 /** Ability kinds a bot would only misuse. */
 const FIDDLY = new Set(['blink', 'broom', 'waystep', 'familiar', 'deadeye', 'bloodprice', 'raise', 'veil', 'oath', 'grapple', 'lodestone']);
+/** What a bot keeps for when it is hurt. */
+const GUARD = new Set(['heal', 'shield', 'mend', 'parry', 'sineater', 'bell', 'leechcraft', 'taunt', 'mantle', 'fear']);
+/** What only makes sense with the foe close by. */
+const CLOSE = new Set(['aoe_self', 'shove', 'fear', 'lullaby', 'cone', 'reckoning']);
+/** What does no harm by itself: fine in an arc, poor as the only blow in it. */
+const SOFT = new Set(['mark', 'wither', 'brand', 'bolas', 'flare', 'reveal', 'buff', 'charm', 'decoy', 'standard', 'poppet', 'quickdraw', 'trap', 'cauldron', 'lullaby']);
+
+/**
+ * A bot readies its arc as it grows, the way a player does in Bag, Skills: a
+ * blow, something of its calling's (or its side's), and something to live
+ * by. Through the same command a player's tap sends, with the same cost: out
+ * in the field a newly readied ability starts on its full cooldown.
+ */
+function readyArc(sim, p) {
+  const pool = abilityPool(p.faction, p.affinity).filter((a) => !a.relic && !FIDDLY.has(a.kind) && heirKnows(p, a));
+  const pick = (ok, not) => { const l = pool.filter((a) => ok(a) && !not.includes(a.key)); return l.length ? sim.rng.pick(l).key : null; };
+  const blow = pick((a) => !GUARD.has(a.kind) && !SOFT.has(a.kind) && !AFFINITY_OF[a.key], []);
+  const own = pick((a) => !!AFFINITY_OF[a.key], [blow]) || pick((a) => !GUARD.has(a.kind), [blow]);
+  const guard = pick((a) => GUARD.has(a.kind), [blow, own]) || pick(() => true, [blow, own]);
+  [blow, own, guard].forEach((key, slot) => { if (key) sim.command(p, { c: 'loadout', slot, key }); });
+}
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -132,12 +153,15 @@ export function think(sim, p) {
   if (p.target != null && t - p.inCombat < 3 && rng.chance(0.35)) {
     const ab = loadoutOf(p);
     const hurt = p.hp / p.maxHp < 0.6;
-    const healing = (k) => k === 'heal' || k === 'shield' || k === 'mend';
-    const ready = [0, 1, 2].filter((i) => p.cds[i] <= 0 && (healing(ab[i].kind) ? hurt : true) && !FIDDLY.has(ab[i].kind));
+    const foe = sim.getEnt(p.target);
+    const by = foe ? dist(p, foe) - (foe.r || 0.5) : 99;
+    const ready = [0, 1, 2].filter((i) => p.cds[i] <= 0 && (GUARD.has(ab[i].kind) ? hurt : true) && (!CLOSE.has(ab[i].kind) || by <= (ab[i].r || ab[i].len || 4)) && !FIDDLY.has(ab[i].kind));
     if (ready.length) cast(sim, p, rng.pick(ready));
     // a full Wrath or Zeal is spent in the thick of it
     if (p.fury >= FURY_MAX) unleash(sim, p);
   }
+  // every other level, once the fighting stops, see what there is to carry now
+  if (B.arc !== p.level >> 1 && t - p.inCombat > 5) { B.arc = p.level >> 1; readyArc(sim, p); }
   // rev10: on a pass or below ground the area's own brain may take over
   if (specials.botBrain(sim, p, B)) return;
 

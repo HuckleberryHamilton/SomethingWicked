@@ -74,7 +74,7 @@ Twenty named regions give the ground its character: rivers you wade, a winding r
 
 ### Callings
 
-At level 3 every heir picks a calling from their own faction's four. Each brings a passive, two abilities and its own boons, and the House remembers the arc for the next heir on that path. A calling shows on the vial card as the wax seal on the cork.
+At level 3 every heir picks a calling from their own faction’s five. Each brings a passive, three abilities (the last, its special, at level 16) and its own boons, and the House remembers the arc for the next heir on that path. A calling shows on the vial card as the wax seal on the cork.
 
 Note for whoever edits the repo: docs/DESIGN.md still describes callings as "open to witches and hunters alike" and lists only the Witch four. The code (shared/data/progression.js) and the README have four per faction. The code is right.
 

@@ -20,9 +20,10 @@ import { seasonLeft } from './sim/objectives.js';
 import { rallyView } from './sim/raids.js';
 import { furyView } from './sim/fury.js';
 import { view as areaView } from './sim/specials.js';
+import { artsView } from './sim/arts.js';
 
-/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages; 9 = rev9; 10 = rev10's passes and caves (me.fi, me.lg, me.ch, me.gu, me.cv, me.dk, F.LIT); 11 = snapshots, homes, long answers and the stick are packed bytes (wire.js). */
-export const PROTOCOL = 11;
+/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages; 9 = rev9; 10 = rev10's passes and caves (me.fi, me.lg, me.ch, me.gu, me.cv, me.dk, F.LIT); 11 = snapshots, homes, long answers and the stick are packed bytes (wire.js); 12 = rev18's abilities and calling specials (new ability keys, zones and creatures, me.ir, me.qk, me.lc, me.bk, me.se, me.st, F.ASLEEP). */
+export const PROTOCOL = 12;
 
 /** Client → server message types. */
 export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping', CHAT: 'chat', SIGNOUT: 'signout', PASSWD: 'passwd' };
@@ -36,6 +37,8 @@ export const F = {
   VEILED: 1048576, BROOM: 2097152, OATH: 4194304, AIMING: 8388608, FURY: 16777216,
   // rev10: carrying a lit lantern below ground (the caves)
   LIT: 33554432,
+  // rev18: sung to sleep (Lullaby), and running from the Evil Eye
+  ASLEEP: 67108864, AFRAID: 134217728,
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -69,6 +72,8 @@ function flagsOf(e, viewer, now) {
   if (e.empowerUntil > now) f |= F.EMPOWERED;
   if (e.wading) f |= F.WADING;
   if (e.furyUntil > now) f |= F.FURY;
+  if (e.sleepUntil > now) f |= F.ASLEEP;
+  if (e.fearUntil > now) f |= F.AFRAID;
   return f;
 }
 
@@ -146,7 +151,9 @@ export function buildSnapshot(sim, p, session, events) {
       sp: spareAbilities(p).map((a) => [a.key, r1(p.spare[a.key] || 0), r1(a.cd / (1 + 0.12 * (p.boons.focus || 0))), apCost(a)]),
       ag: p.gatherOn,
       bg: r1(Math.max(0, p.beguileT || 0)), vl: r1(Math.max(0, (p.veilUntil || 0) - sim.time)), aim: p.aimShot ? r1(Math.max(0, p.aimShot.at - sim.time)) : 0,
-      ws: p.waystep && p.waystep.until > sim.time ? r1(p.waystep.until - sim.time) : 0, oa: r1(Math.max(0, (p.oathUntil || 0) - sim.time)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), mn: r1(Math.max(0, (p.mantleUntil || 0) - sim.time)), wd: !!p.wading,
+      ws: p.waystep && p.waystep.until > sim.time ? r1(p.waystep.until - sim.time) : 0, oa: r1(Math.max(0, (p.oathUntil || 0) - sim.time)), emp: r1(Math.max(0, (p.empowerUntil || 0) - sim.time)), mn: r1(Math.max(0, (p.mantleUntil || 0) - sim.time)),
+      // rev18: Cold Iron (seconds, blows left), Quickdraw, Leechcraft, Bell Book and Candle, Sin-Eater, a standard close by
+      ...artsView(sim, p), wd: !!p.wading,
       dg: r1(Math.max(0, p.dodgeCd)), dgm: r1(p.dodgeMax || DODGE.cd), auto: p.autoOn, tgt: p.target, fc: facing(sim, p) ? 1 : 0, gat: r2(p.gatherT), gtd: r2(p.gatherDur || 1.4), rec: r1(p.recallT),
       rel: p.rel, zone: p.zone, dr: p.bag.draughts, drc: r1(Math.max(0, p.draughtCd)), pb: p.pendingBoons, bo: p.boonOffer,
       wnd: Math.round(Math.max(0, p.wounded)), idle: p.idle, dead: p.dead, inv: p.invite ? { n: p.invite.name } : null,

@@ -8,8 +8,10 @@ import { edges, edgesWide, outside, hinterlandAt, HINTERLANDS, wardX, PASSES } f
 import { fbm, hash2, vnoise } from '../../shared/rng.js';
 import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
 import { sceneryScale, sceneryTint, propWidth, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT } from './scenery.js';
-import { lookOf, LOOK_COUNT, DYES, FACTION_DYE, HAT_LOOK, BOOT_LOOK } from '../../shared/data/looks.js';
+import { LOOK_COUNT } from '../../shared/data/looks.js';
 import { passMonster, passProp, passNode } from './models_pass.js';
+import { finerMonster, FINER } from './creatures.js';
+import { artMonster, artProp } from './models_arts.js';
 
 /** How many looks each faction has: the scene builds a body for each. */
 export const LOOKS_PER_FACTION = LOOK_COUNT;
@@ -33,246 +35,9 @@ export const C = {
 };
 
 // ── characters ───────────────────────────────────────────────────────
-// The House's look (shared/data/looks.js) sets skin, hair, beard and the hat
-// band; robe, coat and cape stay the faction's own. The HUD portrait reads the
-// same look, so the two always match.
-
-/** Hair and beard for a look, on a head centred at (0, hy, 0). */
-function hairFor(g, L, hy, r, f) {
-  const hair = hex(L.hair);
-  if (L.style === 'long') g.box(0, hy - 0.04, -0.13, 0.38, 0.38, 0.12, hair);
-  else if (L.style === 'curls') {
-    for (const [x, y, z] of [[-0.17, -0.02, -0.06], [0.17, -0.02, -0.06], [-0.15, -0.16, -0.08], [0.15, -0.16, -0.08], [0, -0.06, -0.16], [0, -0.2, -0.14]]) g.ball(x, hy + y, z, 0.09, hair, { detail: 0 });
-  } else if (L.style === 'braid') {
-    g.box(0, hy + 0.02, -0.12, 0.32, 0.2, 0.1, hair);
-    for (let i = 0; i < 4; i++) g.ball(0, hy - 0.12 - i * 0.09, -0.2 - i * 0.012, 0.055, shade(hair, i % 2 ? 0.85 : 1), { detail: 0 });
-  } else if (L.style === 'bun') {
-    g.box(0, hy + 0.02, -0.12, 0.32, 0.2, 0.1, hair);
-    g.ball(0, hy + 0.02, -0.24, 0.09, hair, { detail: 0 });
-  } else g.box(0, hy + 0.04, -0.1, 0.34, 0.2, 0.12, hair);
-  // beards sit on the front of the chin, under the mouth
-  if (L.beard === 'full') { g.box(0, hy - 0.13, r * 0.62, r * 1.05, 0.12, 0.1, hair); g.box(0, hy - 0.195, r * 0.52, r * 0.6, 0.05, 0.08, hair); }
-  else if (L.beard === 'goatee') g.box(0, hy - 0.15, r * 0.68, 0.08, 0.08, 0.07, hair);
-  else if (L.beard === 'moustache') g.box(0, hy - 0.075, r * 0.95, 0.14, 0.035, 0.04, hair);
-  void f;
-}
-
-// The heir is drawn in parts so gear can show: the garb (robe or coat, in
-// its dye), the head (the House's look), the hat, the boots, and the arms
-// (sleeve in the dye, hand in the look's skin). Each part is its own mesh and
-// all share the body's transform, so the parts line up wherever it walks.
-
-/** The robe and its pendant, in a dye. @param {number} [dye] */
-export function witchGarb(dye = FACTION_DYE.witch) {
-  const D = DYES[dye] || DYES[FACTION_DYE.witch];
-  const a = hex(D.a), b = hex(D.b);
-  const g = new Geo();
-  g.seed = 11;
-  g.cyl(0, 0, 0, 0.44, 0.2, 1.0, 9, a, { top: false, bottom: true });
-  g.cyl(0, 0.0, 0, 0.46, 0.44, 0.08, 9, shade(a, 0.75), { top: false });
-  g.cyl(0, 0.92, 0, 0.24, 0.17, 0.32, 8, b);
-  g.box(0, 1.06, 0.2, 0.05, 0.06, 0.02, hex('#e9e4f2'));
-  return g;
-}
-
-/** The coat, belt, strap and cape, in a dye. @param {number} [dye] */
-export function hunterGarb(dye = FACTION_DYE.hunter) {
-  const D = DYES[dye] || DYES[FACTION_DYE.hunter];
-  const g = new Geo();
-  g.seed = 21;
-  g.cyl(0, 0.35, 0, 0.38, 0.27, 0.8, 8, hex(D.a), { bottom: true });
-  g.cyl(0, 0.72, 0, 0.3, 0.3, 0.08, 8, C.leather);
-  g.box(0, 0.76, 0.29, 0.1, 0.08, 0.04, C.silver);
-  bandolier(g);
-  g.cyl(0, 0.95, 0, 0.42, 0.24, 0.3, 8, hex(D.b));
-  return g;
-}
-
-/** Head, hair, eyes (and the witch's collar in the band colour). @param {'witch'|'hunter'} f @param {number} [look] */
-export function head(f, look = 0) {
-  const L = lookOf(f, look);
-  const g = new Geo();
-  g.seed = f === 'witch' ? 12 : 22;
-  const r = f === 'witch' ? 0.21 : 0.2;
-  if (f === 'witch') g.cyl(0, 1.16, 0, 0.19, 0.15, 0.06, 8, hex(L.band), { top: false });
-  g.ball(0, 1.38, 0, r, hex(L.skin), { detail: 1 });
-  hairFor(g, L, 1.38, r, f);
-  const ez = f === 'witch' ? 0.19 : 0.18;
-  g.box(0.07, 1.4, ez, 0.05, 0.05, 0.03, C.pupil);
-  g.box(-0.07, 1.4, ez, 0.05, 0.05, 0.03, C.pupil);
-  return g;
-}
-
-/** A feather: a thin spike leaning from (x, y, z) by (lx, lz). */
-function feather(g, x, y, z, len, lx, lz, col) {
-  g.cyl(x, y, z, 0.045, 0, len, 4, col, { tipX: lx, tipZ: lz, vary: 0.03 });
-  g.cyl(x, y + len * 0.15, z, 0.03, 0, len * 0.7, 4, shade(col, 0.85), { tipX: lx * 0.7 - 0.03, tipZ: lz * 0.7, vary: 0.03 });
-}
-
-/**
- * A hat. With no key, the faction's own hat in the look's band colour; with
- * a hat's key, that hat's shape and colours (shared/data/looks.js HAT_LOOK).
- * @param {'witch'|'hunter'} f @param {string} [key] @param {number} [look]
- */
-export function hat(f, key = '', look = 0) {
-  const g = new Geo();
-  g.seed = 41 + (key ? key.length : 0);
-  const H = key ? HAT_LOOK[key] : null;
-  const band = hex(H ? H.band : lookOf(f, look).band);
-  const shape = H ? H.shape : f === 'witch' ? 'cone' : 'plain';
-  const c = H ? hex(H.c) : f === 'witch' ? C.witchHat : C.hunterHat;
-  switch (shape) {
-    case 'cone': {
-      const h = H?.h ?? 0.55;
-      g.cyl(0, 1.48, 0, 0.46, 0.46, 0.05, 12, c);
-      g.cyl(0, 1.53, 0, 0.21, 0.19, 0.08, 8, band);
-      g.cyl(0, 1.6, 0, 0.19, 0, h, 8, c, { tipX: 0.12 * h / 0.55, tipZ: -0.14 * h / 0.55 });
-      if (H?.star) g.ball(0.12 * h / 0.55, 1.6 + h, -0.14 * h / 0.55, 0.07, C.moon, { detail: 0 });
-      break;
-    }
-    case 'hood':
-      g.ball(0, 1.44, -0.08, 0.255, c, { detail: 1, sy: 1.08 });
-      g.cyl(0, 1.2, -0.04, 0.27, 0.22, 0.1, 9, band, { top: false });
-      g.cyl(0, 1.56, -0.22, 0.11, 0, 0.3, 6, shade(c, 0.9), { tipZ: -0.28 });
-      break;
-    case 'brim':
-      g.cyl(0, 1.5, 0, 0.48, 0.48, 0.04, 12, c);
-      g.cyl(0, 1.53, 0, 0.22, 0.2, 0.2, 8, c);
-      g.cyl(0, 1.54, 0, 0.225, 0.225, 0.05, 8, band, { top: false });
-      if (H?.f) {
-        const fc = hex(H.f);
-        feather(g, 0.18, 1.6, -0.08, 0.42, 0.14, -0.22, fc);
-        if (key === 'plumed_hat') { feather(g, 0.14, 1.62, -0.12, 0.36, 0.02, -0.3, fc); feather(g, 0.2, 1.58, -0.02, 0.32, 0.22, -0.12, fc); }
-      }
-      break;
-    case 'tricorn':
-      // a triangular brim, flared up at its three corners, one to the front
-      g.cyl(0, 1.48, 0, 0.32, 0.46, 0.12, 3, c, { rot: Math.PI / 2, top: false, bottom: true });
-      g.cyl(0, 1.5, 0, 0.21, 0.19, 0.2, 8, c);
-      for (const a of [Math.PI / 2, Math.PI / 2 + 2.094, Math.PI / 2 + 4.189]) g.ball(Math.cos(a) * 0.46, 1.6, Math.sin(a) * 0.46, 0.035, band, { detail: 0 });
-      if (key === 'plumed_hat' || H?.f) feather(g, 0.16, 1.62, -0.1, 0.38, 0.16, -0.22, hex(H?.f || '#f2efe6'));
-      break;
-    case 'cap':
-      // a feathercap: a peaked cap that sweeps back, a turned-up brim, a long feather
-      g.cyl(0, 1.48, 0.02, 0.25, 0.25, 0.06, 9, band);
-      g.cyl(0, 1.5, 0, 0.235, 0.04, 0.3, 9, c, { tipZ: -0.34 });
-      feather(g, 0.16, 1.56, -0.02, 0.5, 0.26, -0.32, hex(H?.f || '#c8382c'));
-      break;
-    case 'tall':
-      g.cyl(0, 1.5, 0, 0.44, 0.44, 0.04, 12, c);
-      g.cyl(0, 1.53, 0, 0.21, 0.19, 0.42, 8, c);
-      g.cyl(0, 1.56, 0, 0.215, 0.215, 0.07, 8, band, { top: false });
-      g.box(0, 1.595, 0.21, 0.09, 0.07, 0.02, C.silver);
-      break;
-    default:
-      g.cyl(0, 1.5, 0, 0.5, 0.5, 0.045, 12, c);
-      g.cyl(0, 1.54, 0, 0.23, 0.2, 0.26, 8, c);
-      g.cyl(0, 1.55, 0, 0.235, 0.235, 0.05, 8, band, { top: false });
-  }
-  return g;
-}
-
-/**
- * A strap laid on the front of the coat: from the left shoulder, across the
- * chest, to the right hip, following the coat's curve so it never floats.
- */
-function bandolier(g) {
-  const coatR = (y) => Math.max(y > 0.67 && y < 0.77 ? 0.305 : 0, 0.38 - ((y - 0.35) / 0.8) * 0.11);
-  const A = [-0.19, 0.95], B = [0.21, 0.52], W = 0.075, N = 8;
-  const at = (t, side) => {
-    const x = A[0] + (B[0] - A[0]) * t + side * W * 0.7, y = A[1] + (B[1] - A[1]) * t + side * W * 0.7;
-    const r = coatR(y);
-    return [x, y, Math.sqrt(Math.max(0.001, r * r - x * x)) + 0.018];
-  };
-  for (let i = 0; i < N; i++) {
-    const t0 = i / N, t1 = (i + 1) / N;
-    g.quad(at(t0, -0.5), at(t1, -0.5), at(t1, 0.5), at(t0, 0.5), C.leather);
-  }
-  // a silver buckle and two bolt loops on the strap
-  const [bx, by, bz] = at(0.5, 0);
-  g.box(bx, by, bz + 0.01, 0.07, 0.07, 0.02, C.silver);
-  for (const t of [0.22, 0.78]) { const [x, y, z] = at(t, 0); g.box(x, y, z + 0.012, 0.03, 0.08, 0.02, shade(C.silver, 0.85)); }
-}
-
-/**
- * Limbs, drawn apart from the body so they can swing as the heir walks.
- * Each hangs from its pivot (shoulder or hip) at the origin. An arm is its
- * sleeve (in the dye) and a hand (in the look's skin); a leg is its boot.
- * @param {'witch'|'hunter'} f @param {'arm'|'sleeve'|'hand'|'leg'} part
- * @param {number} [look] for the hand @param {number} [dye] for the sleeve @param {string} [boot] boots' key
- */
-export function limb(f, part, look = 0, dye = FACTION_DYE[f], boot = '') {
-  const g = new Geo();
-  g.seed = f === 'witch' ? 13 : 23;
-  const D = DYES[dye] || DYES[FACTION_DYE[f]];
-  if (part === 'arm' || part === 'sleeve') {
-    const col = hex(f === 'witch' ? D.b : D.a);
-    g.box(0, -0.21, 0, f === 'witch' ? 0.12 : 0.13, 0.42, f === 'witch' ? 0.14 : 0.15, col);
-  }
-  if (part === 'arm' || part === 'hand') g.ball(0, -0.44, 0.01, 0.065, hex(lookOf(f, look).skin), { detail: 0 });
-  if (part !== 'leg') return g;
-  const B = boot ? BOOT_LOOK[boot] : null;
-  if (f === 'hunter') {
-    const c = B ? hex(B.c) : C.boots;
-    g.box(0, -0.25, 0, 0.17, 0.5, 0.2, c);
-    g.box(0, -0.46, 0.04, 0.18, 0.08, 0.27, shade(c, 0.8));
-    if (B) {
-      g.box(0, -0.04, 0, 0.19, 0.07, 0.22, hex(B.cuff));
-      if (B.plate) { g.box(0, -0.25, 0.105, 0.12, 0.3, 0.02, hex(B.plate)); g.box(0, -0.46, 0.18, 0.12, 0.05, 0.06, hex(B.plate)); }
-    }
-  } else if (B) {
-    // a witch's boot: taller than the shoe, so it shows under the robe's hem
-    const c = hex(B.c);
-    g.box(0, 0.04, 0.07, 0.14, 0.08, 0.25, c);
-    g.box(0, 0.13, 0.03, 0.13, 0.14, 0.15, c);
-    g.box(0, 0.21, 0.03, 0.145, 0.04, 0.16, hex(B.cuff));
-  } else {
-    // a witch's shoe peeking out under the robe
-    g.box(0, 0.035, 0.06, 0.12, 0.07, 0.22, C.black);
-  }
-  return g;
-}
-
-/** Weapons are held at the right hand; origin = grip. */
-export function weapon(kind) {
-  const g = new Geo();
-  g.seed = 31;
-  switch (kind) {
-    case 'wand':
-      g.cyl(0, -0.1, 0, 0.035, 0.025, 0.75, 5, C.wood);
-      g.ball(0, 0.7, 0, 0.08, C.crystal, { detail: 0 });
-      break;
-    case 'staff':
-      g.cyl(0, -0.6, 0, 0.04, 0.035, 1.5, 6, shade(C.wood, 0.7));
-      g.ball(0, 0.95, 0, 0.12, C.moon, { detail: 0 });
-      break;
-    case 'sickle':
-      g.cyl(0, -0.15, 0, 0.035, 0.035, 0.45, 5, C.wood);
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * 2.2;
-        g.box(Math.sin(a) * 0.22, 0.3 + Math.cos(a) * 0.22 - 0.0, 0, 0.12, 0.04, 0.03, C.bone, 0);
-      }
-      break;
-    case 'crossbow':
-      g.box(0, 0, 0.15, 0.08, 0.08, 0.55, C.wood);
-      g.box(0, 0.02, 0.38, 0.62, 0.05, 0.06, C.leather);
-      g.box(0, 0.06, 0.15, 0.02, 0.02, 0.5, C.silver);
-      break;
-    case 'saber':
-      g.box(0, 0.48, 0, 0.06, 0.78, 0.02, C.silver);
-      g.box(0, 0.08, 0, 0.22, 0.04, 0.06, C.gold);
-      g.cyl(0, -0.12, 0, 0.03, 0.03, 0.2, 5, C.leather);
-      break;
-  }
-  return g;
-}
-
-export const WEAPON_MESH = {
-  hawthorn_wand: 'wand', blackthorn_staff: 'staff', moonshard_scepter: 'staff',
-  bone_sickle: 'sickle', hexed_sickle: 'sickle',
-  hand_crossbow: 'crossbow', heavy_crossbow: 'crossbow', moonsilver_repeater: 'crossbow',
-  silvered_saber: 'saber', wolfsbane_blade: 'saber',
-};
+// The heirs live in heroes.js (rev18): body, arms, legs, cape and weapon.
+export { FINER };
+export { witchGarb, hunterGarb, head, hat, limb, cape, weapon, likeness, shadowBody, WEAPON_MESH } from './heroes.js';
 
 // ── monsters ─────────────────────────────────────────────────────────
 function eyes(g, y, z, r, spread, col = C.eye) {
@@ -285,77 +50,8 @@ function eyes(g, y, z, r, spread, col = C.eye) {
 export function monster(type) {
   const g = new Geo();
   g.seed = type.length * 7 + 3;
+  if (finerMonster(g, type)) return g; // rev18: the ones met most (creatures.js)
   switch (type) {
-    case 'gorblet':
-      g.ball(0, 0.42, 0, 0.45, C.gorb, { sy: 0.85, jitter: 0.12, flatBottom: true });
-      g.ball(0, 0.35, 0.22, 0.28, C.gorbBelly, { detail: 0, sy: 0.8 });
-      eyes(g, 0.62, 0.3, 0.1, 0.14);
-      g.cyl(-0.2, 0.75, 0, 0.06, 0, 0.18, 4, C.bone);
-      g.cyl(0.2, 0.75, 0, 0.06, 0, 0.18, 4, C.bone);
-      break;
-    case 'gorb':
-      g.ball(0, 0.75, 0, 0.7, C.gorb, { sy: 0.9, jitter: 0.12, flatBottom: true });
-      g.ball(0, 0.62, 0.36, 0.42, C.gorbBelly, { detail: 0, sy: 0.85 });
-      eyes(g, 1.05, 0.48, 0.13, 0.2);
-      g.box(-0.72, 0.6, 0.1, 0.22, 0.6, 0.22, C.gorbDark, 0.3);
-      g.box(0.72, 0.6, 0.1, 0.22, 0.6, 0.22, C.gorbDark, -0.3);
-      for (const x of [-0.14, 0, 0.14]) g.cyl(x, 0.62, 0.62, 0.04, 0, 0.12, 3, C.bone);
-      break;
-    case 'gorb_shaman':
-      g.ball(0, 0.68, 0, 0.62, shade(C.gorb, 0.85), { sy: 0.95, jitter: 0.12, flatBottom: true });
-      g.box(0, 1.05, 0.45, 0.5, 0.42, 0.12, C.bone);
-      g.box(-0.12, 1.08, 0.52, 0.09, 0.07, 0.03, C.black);
-      g.box(0.12, 1.08, 0.52, 0.09, 0.07, 0.03, C.black);
-      g.cyl(0, 1.25, 0, 0.05, 0, 0.6, 4, C.flowerR, { tipX: -0.2 });
-      g.cyl(0.6, 0, 0.2, 0.04, 0.04, 1.7, 5, C.wood);
-      g.ball(0.6, 1.75, 0.2, 0.14, C.ember, { detail: 0 });
-      g.cyl(0, 0.05, 0, 0.66, 0.5, 0.3, 8, C.hunterCape, { top: false });
-      break;
-    case 'gorb_brute':
-      g.ball(0, 1.15, 0, 1.1, shade(C.gorb, 0.8), { sy: 0.92, jitter: 0.14, flatBottom: true });
-      g.ball(0, 0.95, 0.55, 0.62, C.gorbBelly, { detail: 0, sy: 0.85 });
-      eyes(g, 1.65, 0.72, 0.14, 0.26);
-      g.cyl(-0.55, 1.9, 0, 0.16, 0, 0.6, 5, C.bone, { tipX: -0.25 });
-      g.cyl(0.55, 1.9, 0, 0.16, 0, 0.6, 5, C.bone, { tipX: 0.25 });
-      g.box(-1.15, 1.0, 0.2, 0.42, 1.0, 0.42, C.gorbDark, 0.2);
-      g.box(1.15, 1.0, 0.2, 0.42, 1.0, 0.42, C.gorbDark, -0.2);
-      g.cyl(1.2, 0.2, 0.55, 0.12, 0.26, 1.3, 6, C.wood);
-      for (const x of [-0.22, 0, 0.22]) g.cyl(x, 0.95, 1.02, 0.07, 0, 0.18, 3, C.bone);
-      break;
-    case 'ashwolf':
-      g.box(0, 0.62, 0, 0.52, 0.48, 1.15, C.wolf);
-      g.box(0, 0.82, 0.08, 0.6, 0.22, 0.7, C.wolfDark);
-      g.box(0, 0.86, 0.7, 0.42, 0.4, 0.42, C.wolf);
-      g.box(0, 0.76, 0.98, 0.24, 0.2, 0.3, C.wolfDark);
-      g.cyl(-0.14, 1.04, 0.66, 0.08, 0, 0.22, 4, C.wolfDark);
-      g.cyl(0.14, 1.04, 0.66, 0.08, 0, 0.22, 4, C.wolfDark);
-      g.box(-0.11, 0.92, 0.92, 0.07, 0.05, 0.03, C.ember);
-      g.box(0.11, 0.92, 0.92, 0.07, 0.05, 0.03, C.ember);
-      for (const [x, z] of [[-0.18, 0.38], [0.18, 0.38], [-0.18, -0.38], [0.18, -0.38]]) g.box(x, 0.2, z, 0.14, 0.42, 0.14, C.wolfDark);
-      g.cyl(0, 0.75, -0.55, 0.1, 0.03, 0.55, 5, C.wolfDark, { tipZ: -0.35 });
-      break;
-    case 'barrow_wight':
-      g.cyl(0, 0, 0, 0.5, 0.18, 1.6, 9, C.wightDark, { top: false });
-      g.cyl(0, 0.05, 0, 0.6, 0.5, 0.25, 9, shade(C.wightDark, 1.3), { top: false });
-      g.ball(0, 1.72, 0, 0.26, C.wight, { detail: 1 });
-      g.cyl(0, 1.5, -0.05, 0.36, 0.08, 0.68, 8, C.wightDark, { tipZ: -0.15 });
-      g.box(-0.09, 1.74, 0.22, 0.07, 0.06, 0.03, C.glow);
-      g.box(0.09, 1.74, 0.22, 0.07, 0.06, 0.03, C.glow);
-      g.box(-0.42, 1.15, 0.12, 0.1, 0.55, 0.1, C.wight, 0.4);
-      g.box(0.42, 1.15, 0.12, 0.1, 0.55, 0.1, C.wight, -0.4);
-      break;
-    case 'bear': {
-      const fur = hex('#6a4a32'), dark = hex('#3e2a1c');
-      g.ball(0, 1.05, -0.15, 1.0, fur, { sy: 0.82, jitter: 0.1 });
-      g.ball(0, 1.25, 0.55, 0.75, shade(fur, 1.05), { sy: 0.9, jitter: 0.1 });
-      g.ball(0, 1.45, 1.15, 0.48, fur, { detail: 1 });
-      g.box(0, 1.35, 1.58, 0.32, 0.26, 0.36, hex('#a07a58'));
-      g.ball(0, 1.42, 1.78, 0.07, C.black, { detail: 0 });
-      g.ball(-0.32, 1.85, 1.05, 0.14, dark, { detail: 0 }); g.ball(0.32, 1.85, 1.05, 0.14, dark, { detail: 0 });
-      g.box(-0.16, 1.55, 1.52, 0.07, 0.06, 0.03, C.black); g.box(0.16, 1.55, 1.52, 0.07, 0.06, 0.03, C.black);
-      for (const [x, z] of [[-0.5, 0.65], [0.5, 0.65], [-0.5, -0.65], [0.5, -0.65]]) g.cyl(x, 0, z, 0.24, 0.26, 0.75, 7, dark);
-      break;
-    }
     case 'thornling':
       // a walking briar: knotted trunk, thorn crown, two glowing knots for eyes
       g.cyl(0, 0, 0, 0.42, 0.26, 0.9, 6, C.bark, { bottom: true });
@@ -373,33 +69,6 @@ export function monster(type) {
       g.box(-0.12, 1.42, 0.36, 0.08, 0.1, 0.03, C.black); g.box(0.12, 1.42, 0.36, 0.08, 0.1, 0.03, C.black);
       g.box(-0.4, 1.0, 0.1, 0.08, 0.45, 0.08, C.wight, 0.6); g.box(0.4, 1.0, 0.1, 0.08, 0.45, 0.08, C.wight, -0.6);
       break;
-    case 'skeleton':
-      g.box(-0.12, 0.38, 0, 0.08, 0.76, 0.08, C.bone); g.box(0.12, 0.38, 0, 0.08, 0.76, 0.08, C.bone);
-      g.box(0, 0.8, 0, 0.36, 0.12, 0.18, C.bone);
-      for (let i = 0; i < 4; i++) g.box(0, 0.95 + i * 0.12, 0.02, 0.4 - i * 0.04, 0.05, 0.24, C.bone);
-      g.box(0, 1.15, -0.06, 0.06, 0.6, 0.06, shade(C.bone, 0.85));
-      g.ball(0, 1.6, 0, 0.2, C.bone, { detail: 1 });
-      g.box(-0.07, 1.62, 0.17, 0.07, 0.07, 0.03, C.black); g.box(0.07, 1.62, 0.17, 0.07, 0.07, 0.03, C.black);
-      g.box(-0.3, 1.1, 0.06, 0.07, 0.55, 0.07, C.bone, 0.3); g.box(0.3, 1.1, 0.06, 0.07, 0.55, 0.07, C.bone, -0.3);
-      g.box(0.38, 1.0, 0.35, 0.05, 0.05, 0.75, C.rust); // a rusted blade
-      g.box(-0.4, 1.0, 0.2, 0.06, 0.5, 0.38, C.ore); // a dented shield
-      break;
-    case 'bristleback': {
-      // a hedge boar: humped back, a ridge of bristles, tusks out front
-      const hide = hex('#6b4a3a'), dark = hex('#3f2a22'), snout = hex('#b88a72');
-      g.ball(0, 0.68, -0.22, 0.55, hide, { sy: 0.85, jitter: 0.1 });
-      g.ball(0, 0.76, 0.24, 0.58, shade(hide, 1.05), { sy: 0.9, jitter: 0.1 });
-      for (let i = 0; i < 6; i++) g.cyl(0, 1.12 - i * 0.04, 0.42 - i * 0.17, 0.07, 0, 0.3, 3, dark, { tipZ: -0.18 });
-      g.ball(0, 0.68, 0.72, 0.34, hide, { detail: 1 });
-      g.box(0, 0.6, 1.0, 0.26, 0.22, 0.24, snout);
-      g.cyl(-0.14, 0.52, 0.98, 0.04, 0, 0.3, 4, C.bone, { tipX: -0.08, tipZ: 0.1 });
-      g.cyl(0.14, 0.52, 0.98, 0.04, 0, 0.3, 4, C.bone, { tipX: 0.08, tipZ: 0.1 });
-      g.box(-0.15, 0.84, 0.94, 0.06, 0.05, 0.03, C.ember); g.box(0.15, 0.84, 0.94, 0.06, 0.05, 0.03, C.ember);
-      g.cyl(-0.2, 0.92, 0.6, 0.07, 0, 0.2, 3, dark, { tipX: -0.08 }); g.cyl(0.2, 0.92, 0.6, 0.07, 0, 0.2, 3, dark, { tipX: 0.08 });
-      for (const [x, z] of [[-0.25, 0.42], [0.25, 0.42], [-0.25, -0.42], [0.25, -0.42]]) g.box(x, 0.18, z, 0.15, 0.36, 0.15, dark);
-      g.cyl(0, 0.74, -0.72, 0.04, 0.01, 0.25, 3, dark, { tipZ: -0.15 });
-      break;
-    }
     case 'carrion_crow': {
       // a big black crow on the wing, talons down, eyes like coals
       const ink = hex('#1f1c26'), sheen = hex('#3a3550');
@@ -413,21 +82,6 @@ export function monster(type) {
       }
       g.box(0, 1.0, -0.4, 0.24, 0.05, 0.32, ink);
       g.cyl(-0.08, 0.66, 0.02, 0.02, 0.035, 0.2, 3, C.bone); g.cyl(0.08, 0.66, 0.02, 0.02, 0.035, 0.2, 3, C.bone);
-      break;
-    }
-    case 'ghoul': {
-      // hunched grave-eater: long arms, head thrust forward, cold eyes
-      const flesh = hex('#8c9a86'), rot = hex('#4e5a4c'), rag = hex('#3b3440');
-      g.box(-0.16, 0.3, 0, 0.12, 0.6, 0.12, rot); g.box(0.16, 0.3, 0, 0.12, 0.6, 0.12, rot);
-      g.cyl(0, 0.48, 0, 0.32, 0.26, 0.32, 7, rag);
-      g.ball(0, 1.0, 0.12, 0.38, flesh, { sy: 1.05, jitter: 0.15 });
-      for (let i = 0; i < 3; i++) g.ball(0, 1.28 - i * 0.16, -0.2 + i * 0.02, 0.07, rot, { detail: 0 });
-      g.ball(0, 1.3, 0.42, 0.22, flesh, { detail: 1 });
-      g.box(0, 1.16, 0.56, 0.2, 0.08, 0.14, rot);
-      g.box(-0.08, 1.34, 0.62, 0.06, 0.05, 0.03, C.glowcap); g.box(0.08, 1.34, 0.62, 0.06, 0.05, 0.03, C.glowcap);
-      g.ball(-0.32, 1.14, 0.18, 0.15, flesh, { detail: 0 }); g.ball(0.32, 1.14, 0.18, 0.15, flesh, { detail: 0 });
-      g.box(-0.37, 0.74, 0.28, 0.11, 0.8, 0.11, flesh, 0.3); g.box(0.37, 0.74, 0.28, 0.11, 0.8, 0.11, flesh, -0.3);
-      g.ball(-0.38, 0.32, 0.32, 0.1, rot, { detail: 0 }); g.ball(0.38, 0.32, 0.32, 0.1, rot, { detail: 0 });
       break;
     }
     case 'cairn_troll': {
@@ -454,20 +108,6 @@ export function monster(type) {
       for (const x of [-0.08, -0.03, 0.03, 0.08]) g.cyl(x, 1.43, 0.36, 0.025, 0, 0.1, 3, hex('#d9e8b0'));
       g.box(-0.46, 1.15, 0.3, 0.1, 0.1, 0.7, skin, 0.25); g.box(0.46, 1.15, 0.3, 0.1, 0.1, 0.7, skin, -0.25);
       for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) g.cyl(sd * (0.5 + i * 0.04), 1.12, 0.66, 0.025, 0, 0.18, 3, dark, { tipZ: 0.12 });
-      break;
-    }
-    case 'black_shuck': {
-      // the black dog: shaggy, shoulders high, one great head and two coals for eyes
-      const fur = hex('#1d1b20'), fur2 = hex('#2c2830');
-      g.box(0, 0.85, -0.1, 0.7, 0.62, 1.4, fur);
-      g.ball(0, 1.12, 0.3, 0.5, fur2, { sy: 0.9, jitter: 0.25 });
-      g.box(0, 1.1, 0.95, 0.52, 0.5, 0.52, fur);
-      g.box(0, 0.95, 1.3, 0.3, 0.24, 0.36, fur2);
-      g.box(-0.13, 1.18, 1.22, 0.1, 0.07, 0.03, C.fire); g.box(0.13, 1.18, 1.22, 0.1, 0.07, 0.03, C.fire);
-      g.cyl(-0.18, 1.32, 0.9, 0.1, 0, 0.26, 4, fur2); g.cyl(0.18, 1.32, 0.9, 0.1, 0, 0.26, 4, fur2);
-      for (let i = 0; i < 5; i++) g.cyl(0, 1.35 - i * 0.05, 0.5 - i * 0.22, 0.09, 0, 0.28, 3, fur2, { tipZ: -0.2 });
-      for (const [x, z] of [[-0.24, 0.45], [0.24, 0.45], [-0.24, -0.6], [0.24, -0.6]]) g.box(x, 0.28, z, 0.18, 0.58, 0.18, fur2);
-      g.cyl(0, 0.95, -0.78, 0.12, 0.04, 0.7, 5, fur, { tipZ: -0.45 });
       break;
     }
     case 'spriggan': {
@@ -529,6 +169,7 @@ export function monster(type) {
       }
       break;
     default:
+      if (artMonster(g, type)) break; // rev18: called up by the specials
       passMonster(g, type); // rev10: the passes' creatures (models_pass.js)
   }
   return g;
@@ -1422,6 +1063,7 @@ export function simple(kind) {
       g.cyl(0, 0, 0, 0.5, 0, 1.2, 6, C.fire);
       g.cyl(0, 0, 0, 0.3, 0, 1.6, 5, C.flowerY);
       break;
+    default: artProp(g, kind); // rev18: kegs, banners, brands, the clock
   }
   return g;
 }

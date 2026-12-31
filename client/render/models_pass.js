@@ -39,18 +39,6 @@ export function passMonster(g, type) {
       for (const [x, z] of [[-0.18, 0.35], [0.18, 0.35], [-0.18, -0.35], [0.18, -0.35]]) g.box(x, 0.24, z, 0.12, 0.5, 0.12, P.goatDark);
       g.box(0, 0.95, -0.55, 0.12, 0.14, 0.12, P.goat);
       return true;
-    case 'frost_wolf':
-      g.box(0, 0.64, 0, 0.56, 0.5, 1.2, P.frost);
-      g.box(0, 0.86, 0.08, 0.64, 0.24, 0.74, P.snow);
-      g.box(0, 0.88, 0.72, 0.44, 0.42, 0.44, P.frost);
-      g.box(0, 0.78, 1.0, 0.26, 0.2, 0.32, P.frostDark);
-      g.cyl(-0.15, 1.06, 0.68, 0.08, 0, 0.24, 4, P.frostDark);
-      g.cyl(0.15, 1.06, 0.68, 0.08, 0, 0.24, 4, P.frostDark);
-      g.box(-0.11, 0.94, 0.94, 0.07, 0.05, 0.03, P.eye);
-      g.box(0.11, 0.94, 0.94, 0.07, 0.05, 0.03, P.eye);
-      for (const [x, z] of [[-0.19, 0.4], [0.19, 0.4], [-0.19, -0.4], [0.19, -0.4]]) g.box(x, 0.2, z, 0.15, 0.42, 0.15, P.frostDark);
-      g.cyl(0, 0.78, -0.58, 0.12, 0.04, 0.6, 5, P.snow, { tipZ: -0.35 });
-      return true;
     case 'frostling':
       g.cyl(0, 0, 0, 0.28, 0.4, 0.7, 6, P.ice, { tipX: 0 });
       g.ball(0, 0.85, 0, 0.3, P.frost, { detail: 1, jitter: 0.15 });

@@ -137,7 +137,7 @@ const DOWN = 1, UP = -1;
 /** A count-up began in the past, maybe before the valley's clock did: keep its moment above zero. */
 const BEGAN = 1000;
 /** Your own seconds left, to a tenth. */
-const TENTHS = ['bg', 'vl', 'aim', 'ws', 'oa', 'emp', 'mn', 'dg', 'rec', 'drc', 'fut'];
+const TENTHS = ['bg', 'vl', 'aim', 'ws', 'oa', 'emp', 'mn', 'ir', 'qk', 'lc', 'bk', 'se', 'dg', 'rec', 'drc', 'fut'];
 
 /** The list with one member changed; the list itself when it would be the same. */
 const put = (list, i, v) => { if (list[i] === v) return list; const c = list.slice(); c[i] = v; return c; };

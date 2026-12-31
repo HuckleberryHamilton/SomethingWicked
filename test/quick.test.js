@@ -16,7 +16,7 @@ function heir() {
 test('a spare ability casts by name, cools down, and keeps its cooldown into a slot', () => {
   const { sim, p } = heir();
   p.level = 11; p.ap = p.maxAp = 500;
-  assert.deepEqual(spareAbilities(p).map((a) => a.key), ['soul_leech', 'crow_step', 'frailty']);
+  assert.deepEqual(spareAbilities(p).map((a) => a.key), ['soul_leech', 'crow_step', 'frailty', 'widdershins', 'crow_murder', 'evil_eye', 'poppet']);
   sim.setInput(p, { key: 'crow_step' });
   const cd = p.spare.crow_step;
   assert.ok(cd > 0);

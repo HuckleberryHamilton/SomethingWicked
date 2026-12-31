@@ -346,6 +346,7 @@ export class Sheets {
       return `<button class="ldslot${i === slot ? ' on' : ''}" data-act="lslot" data-i="${i}"><small>Slot ${i + 1}</small>${icon(a?.icon || 'star')}<b>${esc(a?.name || k)}</b><span>${a ? `${a.cd}s · ${apCost(a)} AP` : ''}</span></button>`;
     }).join('');
     const relics = this.inv?.relics || [];
+    const byLevel = [...ABILITIES[f]].sort((a, b) => (a.lvl || 1) - (b.lvl || 1));
     const row = (a) => {
       const at = keys.indexOf(a.key);
       const locked = !knows(a, me.l, relics);
@@ -360,15 +361,15 @@ export class Sheets {
          <p class="note">${esc(A.passive)}</p><div class="list">${A.abilities.map(row).join('')}</div>
          ${safe ? `<div class="row-btns" style="margin-top:8px"><button class="btn ghost" data-act="affinity">Walk another path…</button></div>` : ''}`
       : me.affOffer ? `<div class="row-btns" style="margin-top:12px"><button class="btn gold wide" data-act="affinity">Choose your calling</button></div>`
-        : `<p class="note">At level 3 this heir chooses a calling: ${affinityKeys(f).map((k) => AFFINITIES[k].name).join(', ')}. Each adds two abilities here.</p>`;
+        : `<p class="note">At level 3 this heir chooses a calling: ${affinityKeys(f).map((k) => AFFINITIES[k].name).join(', ')}. Each adds three abilities here.</p>`;
     return `<p class="note">Pick a slot, then the ability for it. Abilities spend AP, which comes back over time and with every blow you land. Your House remembers the arc for every heir. ${safe ? 'You are home: swaps are free.' : 'Out in the field a newly readied ability starts on full cooldown.'}</p>
       <div class="loadout">${slots}</div>
       ${calling}
       <div class="sec">${esc(FACTION_INFO[f].single)} abilities</div>
-      <div class="list">${ABILITIES[f].filter((a) => (a.lvl || 1) < 12).map(row).join('')}</div>
+      <div class="list">${byLevel.filter((a) => (a.lvl || 1) < 12).map(row).join('')}</div>
       <div class="sec">The long road</div>
       <p class="note">One more every level or two, up to level 23. Nothing new comes at 24 and 25: that is the time to bring your best things home and go out in a blaze of glory.</p>
-      <div class="list">${ABILITIES[f].filter((a) => (a.lvl || 1) >= 12).map(row).join('')}</div>
+      <div class="list">${byLevel.filter((a) => (a.lvl || 1) >= 12).map(row).join('')}</div>
       <div class="sec">Relics</div>
       <p class="note">Either side can learn these. Each comes at its level, or sooner when a delve keeper's chest gives your House its page. A page stays with the House for every heir.</p>
       <div class="list">${RELICS.map(row).join('')}</div>`;
@@ -380,7 +381,7 @@ export class Sheets {
     if (!me) return;
     const cost = me.aff ? 60 + me.l * 6 : 0;
     this.modal(`<h2>Choose a calling</h2>
-      <p class="lead">${me.aff ? `Walking a new path costs ${cost} gold, and the old path's boons fall away.` : 'Every heir walks one path. It brings a gift, two abilities for your arc, and boons of its own.'}</p>
+      <p class="lead">${me.aff ? `Walking a new path costs ${cost} gold, and the old path's boons fall away.` : 'Every heir walks one path. It brings a gift, three abilities for your arc, and boons of its own.'}</p>
       <div class="affs">${Object.entries(AFFINITIES).filter(([, A]) => A.faction === this.app.faction).map(([k, A]) => `<button class="affc${me.aff === k ? ' on' : ''}" style="--c:${A.color}" data-m="aff" data-k="${k}">
         <div class="h">${icon(A.crest || A.icon)}<div><b>${esc(A.name)}</b><small>${esc(ROLE_WORD[A.role] || '')} · ${esc(A.tag)}</small></div></div>
         <p>${esc(A.passive)}</p>

@@ -9,6 +9,7 @@ import { own } from './guard.js';
 import { harvest } from './economy.js';
 import * as fury from './fury.js';
 import * as specials from './specials.js';
+import * as arts from './arts.js';
 import { omenIs, OMEN_K } from './omens.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -28,7 +29,7 @@ export const veiled = (sim, e) => !!e && e.t === 'p' && e.veilUntil > sim.time;
 export const slowK = (sim, e) => (e.slowUntil > sim.time ? e.slowK || 1 : 1);
 
 /** Slow a foe for a moment (it keeps the strongest slow it is under). */
-function slow(sim, e, k, secs) {
+export function slow(sim, e, k, secs) {
   if (!e || e.t === 'b' || e.boss) return;
   if (!(e.slowUntil > sim.time) || k < (e.slowK || 1)) e.slowK = k;
   e.slowUntil = Math.max(e.slowUntil || 0, sim.time + secs);
@@ -207,7 +208,7 @@ function pickTarget(sim, p) {
 const AIM_HOLD = 0.6;
 
 /** Turn to a foe being struck, and keep watching them for a moment. */
-function face(sim, p, tgt) {
+export function face(sim, p, tgt) {
   p.rot = Math.atan2(tgt.x - p.x, tgt.z - p.z);
   p.aimId = tgt.id ?? null;
   p.aimUntil = sim.time + AIM_HOLD;
@@ -262,7 +263,10 @@ export function autoAttack(sim, p) {
   unveil(sim, p);
   p.atkCd = p.atkInterval / (p.empowerUntil > sim.time ? 1 + (p.empowerHaste || 0) : 1);
   p.atkCd /= fury.hasteMul(sim, p);
-  p.ap = Math.min(p.maxAp, p.ap + 2.5);
+  // Quickdraw: faster hands, and AP with every shot
+  const quick = p.quickUntil > sim.time;
+  if (quick) p.atkCd /= 1 + (p.quickK || 0);
+  p.ap = Math.min(p.maxAp, p.ap + 2.5 + (quick ? p.quickAp || 0 : 0));
   face(sim, p, tgt);
   p.inCombat = sim.time;
   const base = p.power * (p.kind === 'melee' ? 1.15 : 1) * sim.rng.range(0.9, 1.1);
@@ -289,6 +293,8 @@ export function outgoing(sim, p, tgt, amt, isAbility = false) {
   // the Slayer presses a foe that bleeds from their blows
   if (p.affinity === 'slayer' && bleedingFrom(sim, tgt, p)) amt *= 1.1;
   if (p.empowerUntil > sim.time) amt *= 1 + (p.empowerDmg || 0);
+  // under a Lodge Standard
+  if (p.standUntil > sim.time) amt *= 1 + (p.standDmg || 0);
   // the first strike out of the Moonlit Veil
   if (p.ambushUntil > sim.time) { amt *= 2; p.ambushUntil = 0; }
   // Wither: the caster's next ability on it does double
@@ -473,6 +479,10 @@ export function damage(sim, src, tgt, amt, o = {}) {
     if (tgt.weakUntil > t && !(tgt.oathUntil > t)) amt *= 1.25;
     amt *= fury.takenMul(sim, tgt);
   }
+  // a creature running with the White Hart
+  if (src && src.hartUntil > t) amt *= 1.25;
+  amt = arts.takenArt(sim, src, tgt, amt, o);
+  if (tgt.dead) return 0;
   amt = Math.max(1, amt);
   let absorbed = 0;
   if (tgt.shield > 0) {
@@ -533,6 +543,7 @@ export function damage(sim, src, tgt, amt, o = {}) {
   // a plain weapon blow (not an ability or a tick): the screen keeps it small
   if (o.basic) ev.b = 1;
   sim.emit(ev);
+  arts.afterBlow(sim, src, byP, tgt, amt + absorbed, o);
   // Wrath and Zeal fill from blows landed and taken
   fury.onBlow(sim, src, byP, tgt, amt + absorbed, o);
   // rev10: the cold, noise below ground, monsters' own on-hit effects
@@ -555,7 +566,7 @@ function drawFoes(sim, p, r) {
 }
 
 /** Foes in a circle that `p` may legally hurt. */
-function foesIn(sim, p, x, z, r) {
+export function foesIn(sim, p, x, z, r) {
   const out = sim.near(x, z, r + 1).filter((e) => e !== p && hostile(sim, p, e) && Math.hypot(e.x - x, e.z - z) <= r + (e.r || 0.5));
   for (const b of sim.bastions) if (hostile(sim, p, b) && Math.hypot(b.x - x, b.z - z) <= r + b.r) out.push(b);
   return out;
@@ -591,7 +602,7 @@ export function cast(sim, p, idx, spare) {
   if ((p.ap ?? 0) < cost) { if (sim.time - (p.apWarn || -9) > 1.5) { p.apWarn = sim.time; sim.toast(p, `Not enough AP for ${ab.name}`, 'warn'); } return; }
   const b = p.boons;
   const cdMul = 1 / (1 + 0.12 * (b.focus || 0));
-  const aff = (1 + 0.06 * (p.house.perks.affinity || 0)) * (AFFINITIES[p.affinity]?.role === 'support' && (ab.kind === 'heal' || ab.kind === 'shield' || ab.kind === 'mend') ? 1.25 : 1);
+  const aff = (1 + 0.06 * (p.house.perks.affinity || 0)) * (AFFINITIES[p.affinity]?.role === 'support' && (ab.kind === 'heal' || ab.kind === 'shield' || ab.kind === 'mend' || ab.kind === 'leechcraft' || ab.kind === 'bell') ? 1.25 : 1);
   const wide = p.affinity === 'warlock' ? 1.15 : 1;
   const longer = AFFINITIES[p.affinity]?.role === 'wild' ? 1.3 : 1;
   /** the target an aimed ability goes for: yours, or the nearest foe in range */
@@ -1104,6 +1115,10 @@ export function cast(sim, p, idx, spare) {
       ok = true;
       break;
     }
+    // rev18: the wider library and the callings' specials
+    default:
+      if (!arts.castArt(sim, p, ab, { aim, aff, wide, longer })) return;
+      ok = true;
   }
   if (ok) {
     p.ap -= apOver >= 0 ? apOver : cost;
@@ -1188,6 +1203,9 @@ export function summon(sim, p, type, x, z, dur) {
   const ursine = 1 + 0.3 * (p.boons.ursine || p.boons.fangs || 0);
   if (type === 'spirit_wolf' || type === 'hound') { m.maxHp = m.hp = Math.round(p.maxHp * 0.35); m.dmg = p.power * 0.42 * ursine; }
   else if (type === 'bear' || type === 'mastiff') { m.maxHp = m.hp = Math.round(p.maxHp * 0.95); m.dmg = p.power * 0.75 * ursine; m.armor = p.armor * 1.5; }
+  else if (type === 'white_hart') { m.maxHp = m.hp = Math.round(p.maxHp * 0.7); m.dmg = p.power * 0.6 * ursine; m.armor = p.armor; }
+  else if (type === 'peregrine') { m.maxHp = m.hp = Math.round(p.maxHp * 0.4); m.dmg = p.power * 0.85 * ursine; m.armor = p.armor; }
+  else if (type === 'spring_gun') { m.maxHp = m.hp = Math.round(p.maxHp * 0.45); m.dmg = p.power * 0.43; m.armor = p.armor * 1.5; }
   m.home = { x: m.x, z: m.z };
   return m;
 }
@@ -1197,13 +1215,15 @@ export function summon(sim, p, type, x, z, dur) {
  * a bubbling cauldron (mends kin, slows foes), caltrops (slow and bleed).
  */
 export function tickZones(sim) {
+  arts.tickArts(sim);
   if (!sim.zones.size) return;
   const t = sim.time;
   for (const z of [...sim.zones]) {
     const owner = z.owner;
-    if (t >= z.until || !owner || owner.dead) { sim.zones.delete(z); sim.ents.delete(z.id); continue; }
+    if (t >= z.until || !owner || owner.dead) { sim.zones.delete(z); sim.ents.delete(z.id); arts.zoneEnd(sim, z); continue; }
     if (t < z.next) continue;
     z.next = t + 0.5;
+    arts.zoneKin(sim, z);
     if (z.heal) {
       for (const m of sim.near(z.x, z.z, z.r + 1)) {
         if (m.t !== 'p' || m.dead || m.faction !== owner.faction || (m.inst || null) !== (z.inst || null) || Math.hypot(m.x - z.x, m.z - z.z) > z.r) continue;
@@ -1212,6 +1232,7 @@ export function tickZones(sim) {
     }
     for (const e of foesIn(sim, owner, z.x, z.z, z.r)) {
       if (z.slow) slow(sim, e, z.slow, 0.7);
+      arts.zoneFoe(sim, z, e);
       if (!z.mult) continue;
       if (z.k === 'caltrops') markBleed(sim, e, owner, 1);
       const o = outgoing(sim, owner, e, owner.power * z.mult, true);
