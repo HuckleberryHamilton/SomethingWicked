@@ -50,27 +50,27 @@ Caves, crypts, hidden glades and old mines open at delve sites around the valley
 ### AP and callings
 Every ability spends **AP** (cost grows with cooldown, 20-45). AP refills over time (faster out of a fight), with every blow you land, and by 25 from a draught. Abilities you cannot afford dim on the arc.
 
-At level 3 every heir chooses a **calling**. Each side has five of its own, mirrored role for role: a healer, a damage dealer, a tank, a controller and a creature caller. A calling brings a passive, two abilities for the arc (the House remembers the slot for the next heir on that path), and two boons of its own. It can be changed at home or in camp, for gold. Code: `AFFINITIES` in `shared/data/progression.js`.
+At level 3 every heir chooses a **calling**. Each side has five of its own, mirrored role for role: a healer, a damage dealer, a tank, a controller and a creature caller. A calling brings a passive, three abilities for the arc, the last of them its special at level 16 (the House remembers the slot for the next heir on that path), and two boons of its own. It can be changed at home or in camp, for gold. Code: `AFFINITIES` in `shared/data/progression.js`.
 
 Witches:
 
-| Calling (role) | Gift | Abilities (level 3, 8) |
-|---|---|---|
-| **Dark Healer** (healer) | Heals and shields 25% stronger; a draught also mends kin within 6 m | Blood Mend (burst + mend over time, party), Dark Covenant (party +20% damage, +15% attack speed, 8 s) |
-| **Warlock** (damage) | Abilities 12% harder, blasts 15% wider | Doombolt (a slow bolt that bursts), Rain of Cinders (burning ground, 5 s) |
-| **Hexguard** (tank) | +10% health; 4% less harm for each foe within 6 m fighting you (up to 20%) | Cursed Mantle (creatures near turn on you; 30% less harm and whatever strikes you rots, 6 s), Black Reckoning (hits every foe around you for the harm you took in the last 6 s, capped, and mends a third of it) |
-| **Siren** (control) | Foes that strike you may be beguiled (they forget to fight for 1.2 s) | Mirror Self (illusions draw the foe's eye, then shatter and beguile), Siren's Call (charm a creature to fight for you; a player is beguiled) |
-| **Druid** (creatures) | Wild beasts ignore you until struck; your creatures stay 30% longer | Call the Pack (two spirit wolves), Wild Bear (a guardian that taunts) |
+| Calling (role) | Gift | Abilities (level 3, 8) | Special (level 16) |
+|---|---|---|---|
+| **Dark Healer** (healer) | Heals and shields 25% stronger; a draught also mends kin within 6 m | Blood Mend (burst + mend over time, party), Dark Covenant (party +20% damage, +15% attack speed, 8 s) | Leechcraft: for 8 s every blow you and nearby kin land mends whoever landed it |
+| **Warlock** (damage) | Abilities 12% harder, blasts 15% wider | Doombolt (a slow bolt that bursts), Rain of Cinders (burning ground, 5 s) | Hellmouth: the ground drags foes in, then erupts |
+| **Hexguard** (tank) | +10% health; 4% less harm for each foe within 6 m fighting you (up to 20%) | Cursed Mantle (creatures near turn on you; 30% less harm and whatever strikes you rots, 6 s), Black Reckoning (hits every foe around you for the harm you took in the last 6 s, capped, and mends a third of it) | Sin-Eater: 6 s of taking two fifths of the harm meant for kin near you; half of all you took comes back as health |
+| **Siren** (control) | Foes that strike you may be beguiled (they forget to fight for 1.2 s) | Mirror Self (illusions draw the foe's eye, then shatter and beguile), Siren's Call (charm a creature to fight for you; a player is beguiled) | Lullaby: creatures near you sleep for 5 s (keepers and bosses do not); the blow that wakes one lands half again as hard |
+| **Druid** (creatures) | Wild beasts ignore you until struck; your creatures stay 30% longer | Call the Pack (two spirit wolves), Wild Bear (a guardian that taunts) | White Hart: a stag that mends you and your party and makes your creatures hit a quarter harder, 14 s |
 
 Hunters:
 
-| Calling (role) | Gift | Abilities (level 3, 8) |
-|---|---|---|
-| **Purifier** (healer) | Heals and shields 25% stronger; a draught also mends kin within 6 m | Cleansing Light (mend, and clear rot, roots and beguiling), Sanctify (party +20% damage, +15% attack speed, 8 s) |
-| **Slayer** (damage) | Critical hits bleed (40% of the hit over 4 s); foes bleeding from your blows (bleeds, caltrops) take 10% more from you | Serrated Bolt (a hit, then a heavy 6 s bleed), Executioner's Shot (one big shot, twice as hard below 35% health, +25% on a bleeding foe) |
-| **Templar** (tank) | +15% health, 10% less harm | Challenge (creatures near turn on you, and a shield), Judgement (smite and pin everything around you) |
-| **Inquisitor** (control) | Cannot be beguiled; strikes illusions twice as hard | Binding Writ (root a group), Witchfinder's Eye (shatter illusions; foes revealed take 20% more) |
-| **Tracker** (creatures) | 12% faster out of a fight; your creatures stay 30% longer | Loose the Hounds (two hounds), War Mastiff (a guardian that taunts) |
+| Calling (role) | Gift | Abilities (level 3, 8) | Special (level 16) |
+|---|---|---|---|
+| **Purifier** (healer) | Heals and shields 25% stronger; a draught also mends kin within 6 m | Cleansing Light (mend, and clear rot, roots and beguiling), Sanctify (party +20% damage, +15% attack speed, 8 s) | Bell, Book and Candle: strikes off every curse on kin near you, shields them, nothing holds you for 6 s; undead burn |
+| **Slayer** (damage) | Critical hits bleed (40% of the hit over 4 s); foes bleeding from your blows (bleeds, caltrops) take 10% more from you | Serrated Bolt (a hit, then a heavy 6 s bleed), Executioner's Shot (one big shot, twice as hard below 35% health, +25% on a bleeding foe) | Bloodletting: every foe bleeding from your blows bleeds out at once and you mend for each; the rest start to bleed |
+| **Templar** (tank) | +15% health, 10% less harm | Challenge (creatures near turn on you, and a shield), Judgement (smite and pin everything around you) | Raise the Standard: a banner for 8 s; kin beside it take a quarter less harm and strike 10% harder |
+| **Inquisitor** (control) | Cannot be beguiled; strikes illusions twice as hard | Binding Writ (root a group), Witchfinder's Eye (shatter illusions; foes revealed take 20% more) | Trial by Ordeal: a ring of brands for 5 s that creatures cannot leave, and it burns |
+| **Tracker** (creatures) | 12% faster out of a fight; your creatures stay 30% longer | Loose the Hounds (two hounds), War Mastiff (a guardian that taunts) | Peregrine: a falcon for 14 s; whatever it stoops on takes 12% more harm for a moment |
 
 The two tanks hold the front differently: the Templar is a wall (health, a shield), the Hexguard grows harder the more foes crowd it and pays the harm back. Damage over time is mostly the witches' way (Blight, Curse of Frailty's rot, Rain of Cinders); the Slayer is the hunters' answer, with bleeds.
 
@@ -112,13 +112,18 @@ Night falls with **Raid Night**: dusk over the last 50 s before it, a cold moon 
 | Ability (start) | Bramble Snare: AoE root around you | Iron Trap: hidden trap, roots the first foe |
 | Ability (start) | Ward Shell: shield you + party | Hunter's Tonic: heal you + party over time |
 | Level 4 | Soul Leech: draining bolt, heals you for 60% of it | Silver Stake: one heavy bolt (3x power) |
+| Level 5 | Widdershins: flings foes back all round you; they come on slowly | Blunderbuss: a cone of nails and silver, hardest up close; knocks foes back |
+| Level 6 | Murder of Crows: crows fly from foe to foe, four in all | Powder Keg: a lit keg that goes up a moment after it lands |
 | Level 7 | Crow Step: blink 6.5 m ahead, briefly untouchable | Smoke Step: leap back, roots foes in the smoke |
+| Level 9 | Evil Eye: creatures near you turn and run (not the great ones); an heir forgets to fight | Cold Iron: the next three blows all but glance off, and whoever struck is staggered |
 | Level 10 | Curse of Frailty: foes near the target take +20% and rot | Hunter's Mark: foes near the target take +25% |
+| Level 11 | Poppet: a stitched doll; 6 s later the target suffers a third of your harm again | Quickdraw: 6 s of striking half again as fast, with twice the AP from each blow |
 | Level 12 | Broomstick: fly fast for 3 s, over water too; no casting while riding | Bolas: a throw that roots the target |
 | Level 13 | Wither: your next ability on the target does double | Bounty Brand: if it dies near you, gold, a little XP and a full AP well |
 | Level 15 | Cauldron: a pool that mends kin and slows foes | Holy Water: burst that heals kin and burns foes (harder on undead and witches) |
 | Level 17 | Familiar's Eye: a crow flies ahead; below ground the dark lifts; traps and veiled foes there are shown | Caltrops: a patch that slows and bleeds foes |
 | Level 19 | Moonlit Veil: monsters and the other side lose you for 4 s; the first blow out of it does double | Flare: dazzles monsters (most blows miss), shows enemy traps, breaks veils |
+| Level 20 | Witching Hour: ground where foes crawl, strike seldom and wither, 5 s | Spring Gun: a tripod gun that shoots whatever comes near, 9 s |
 | Level 21 | Grave Rise: your last kill rises to fight for you (gives nothing when it falls) | Grapple Hook: reel a small foe in, or fly to a big one (or when moving) |
 | Level 23 | Blood Price: pay 15% health for a full AP well | Deadeye: hold still 1.5 s, then a shot through the whole line (3.2x) |
 | Faction boons | Blight, Hexweaver, Moonward | Silversmith, Marksman, Trapper |
@@ -126,13 +131,13 @@ Night falls with **Raid Night**: dusk over the last 50 s before it, a cold moon 
 
 Enemy traps are not replicated to the other faction: they are genuinely hidden (a Flare or a Familiar's Eye shows them for a while). A veiled heir is not replicated to the other side either, unless they stand within 2 m.
 
-**The long road.** Levels 12 to 23 bring a new ability every level or two (the faction's seven above, the three relics below). Levels 24 and 25 bring nothing new on purpose: that is the time to bring your best things home and go out in a blaze of glory.
+**The long road.** Every level from 3 to 23 brings something: a faction ability, a relic, or (at 8 and 16) one of the calling's own. The ten added in rev18 went where nothing used to come (5, 6, 9, 11, 20), the specials at 16. Levels 24 and 25 bring nothing new on purpose: that is the time to bring your best things home and go out in a blaze of glory.
 
 **Relics** belong to neither side: Lodestone (level 14: draws in caches and gathers up to 4 ready nodes around you), Waystep (18: mark a spot, use it again within 20 s to step back, free), Revenant's Oath (22: 6 s where nothing takes you below 1 health, then 3 s of taking 25% more). A delve keeper's chest sometimes (1 in 4) holds the page for a relic the heir has not reached yet; the House keeps the page, so every heir after can use it early.
 
-**Calling looks.** Once a heir takes a calling, the arc wears its colour (rims, cooldown sweep, glow), its seal is pressed where the arc bends, and the AP liquid in the vessel takes the colour too (health stays red). Choosing it plays a moment: the calling's card, and its two abilities fly into the arc.
+**Calling looks.** Once a heir takes a calling, the arc wears its colour (rims, cooldown sweep, glow), its seal is pressed where the arc bends, and the AP liquid in the vessel takes the colour too (health stays red). Choosing it plays a moment: the calling's card, and its abilities fly into the arc.
 
-**Loadouts.** An heir carries three of their faction's thirteen abilities (and any relics they know); the rest are on the quick button's fan. The House remembers the arc for every heir (Bag, Skills; or hold an ability button). Swapping is free at home or camp; in the field a newly readied ability starts on full cooldown, so it is a choice rather than a way around cooldowns. A fresh heir who has not reached a slotted ability's level gets an unlocked one in its place. Marks and curses show as a red sigil over the foe.
+**Loadouts.** An heir carries three of their faction's eighteen abilities (and any relics and calling abilities they know); the rest are on the quick button's fan, which turns into rows above the button once there are more than eleven, the dash, the way home and the calling's own nearest the thumb. The House remembers the arc for every heir (Bag, Skills; or hold an ability button). Swapping is free at home or camp; in the field a newly readied ability starts on full cooldown, so it is a choice rather than a way around cooldowns. A fresh heir who has not reached a slotted ability's level gets an unlocked one in its place. Marks and curses show as a red sigil over the foe.
 
 ## Combat and autobattle
 

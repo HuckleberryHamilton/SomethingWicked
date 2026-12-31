@@ -16,6 +16,7 @@
     "lairs": "node tools/lairs.js",
     "delves": "node tools/delves.js",
     "caves": "node tools/caves.js",
+    "arts": "node tools/arts.js",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

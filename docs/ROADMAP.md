@@ -79,14 +79,15 @@ Prototype 0.1 established every system end to end. 0.2 made the valley four time
 - More lair kinds per band, rare "golden" lairs with a weekly keeper, and lair leaderboards by clear time (the feed already reports times).
 - Faction-wide errands on Raid Night; more chains, and chains per band.
 - Monsters: more families per band, elites, wandering patrols, night-only spawns on Raid Night.
-- Abilities: a fourth slot unlocked by boons or gear; ability ranks. (Six-ability pools and House loadouts are in.)
+- Abilities: a fourth slot unlocked by boons or gear; ability ranks. (Eighteen a side, a special at 16 for every calling, and House loadouts are in.)
 - Grudges on the minimap too (today only the full map and a warning toast).
 - Party: shared loot rules, party ledger lines in epitaphs ("fell beside Bram III").
 - Season events beyond Raid Night: moving shrines, weather, a mid-season boss.
 
 ## Presentation
 
-- Animation is bob, lean, squash and weapon swing. A skeletal or vertex-animated pass would add a lot of life.
+- Heirs and the creatures met most were remodelled in rev18; the pass, fen, cave and mine creatures and the Gorb Mother are still the first models.
+- Animation is bob, lean, squash, a swinging cape and weapon swing. A skeletal or vertex-animated pass would add a lot of life.
 - Water (rivers along the hinterland lobes), more biome detail per band, moving sun across the day.
 - Audio is synthesized blips; it needs a real soundscape and music per band.
 - Epitaph cards could carry a small render of the heir and the place they fell.
