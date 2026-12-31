@@ -42,7 +42,7 @@ edit('index.html', [
   ['<head>', '<head>\n<meta name="robots" content="noindex, nofollow">'],
   [/<title>[^<]*<\/title>/, '<title>SomethingWicked: test build</title>'],
   [/<link rel="manifest"[^>]*>/, ''],
-  [/(id="rev"[^>]*>)rev(\d+)</, 'id="rev">rev18 test<'],
+  [/(?<=id="rev"[^>]*>rev\d+)</, ' test<'],
   ['</body>', `<script type="module" src="./client/testpanel.js?v=${build}"></script>\n</body>`],
 ]);
 // the panel must share the game's own modules, so it names them the same way

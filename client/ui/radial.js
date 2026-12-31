@@ -1,6 +1,7 @@
 // @ts-check
 // The quick button's radial: a fan of choices above it. Slide onto one and let
 // go, or let go first and tap one. Tapping anywhere else puts it away.
+import { pic } from './pics.js';
 
 /** @typedef {{ key:string, name:string, icon:string, cd?:number, ap?:number, poor?:boolean, on?:boolean, own?:string }} Choice */
 
@@ -112,7 +113,7 @@ export class Radial {
         if (c.own) b.style.setProperty('--own', c.own);
         b.classList.toggle('own', !!c.own);
         b.setAttribute('aria-label', c.name);
-        b.innerHTML = `<svg><use href="#i-${c.icon}"/></svg><small></small><i></i>`;
+        b.innerHTML = `${pic(c.icon)}<small></small><i></i>`;
         /** @type {HTMLElement} */ (b.querySelector('small')).textContent = c.name;
         this.el?.appendChild(b);
       });

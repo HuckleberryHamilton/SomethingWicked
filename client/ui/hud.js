@@ -1,6 +1,7 @@
 // @ts-check
 // Heads-up display: heir card, zone banner, ability arc, minimap, world
 // labels, damage numbers, kill feed and toasts.
+import { pic, setPic } from './pics.js';
 import { ZONES, RULINGS, VALLEY, FACTION_INFO } from '../../shared/constants.js';
 import { ABILITY_BY_KEY } from '../../shared/data/progression.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
@@ -195,12 +196,13 @@ export class Hud {
   setLoadout(keys) {
     const sig = keys.join(',');
     if (sig === this.abKeys) return;
+    if (!this.abKeys) setPic(this.el('btn-draught'), 'tr-healing-draught');
     this.abKeys = sig;
     keys.forEach((k, i) => {
       const a = ABILITY_BY_KEY[k];
       const b = document.querySelector(`.ab${i}`);
       if (!a || !b) return;
-      b.querySelector('use')?.setAttribute('href', '#i-' + a.icon);
+      setPic(b, a.icon);
       b.setAttribute('aria-label', a.name);
       b.setAttribute('title', `${a.name}: ${a.desc}`);
       b.querySelector('svg')?.animate([{ transform: 'scale(.3) rotate(-90deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'ease-out' });
@@ -216,7 +218,7 @@ export class Hud {
     if (A) ctl.style.setProperty('--acc', A.color); else ctl.style.removeProperty('--acc');
     seal.hidden = !A;
     // rev13: the calling's crest is the seal now (it replaces the wax disc)
-    if (A) { seal.querySelector('use')?.setAttribute('href', '#i-' + (A.crest || A.icon)); seal.title = A.name; }
+    if (A) { setPic(seal, A.crest || A.icon); seal.title = A.name; }
   }
 
   /** A calling chosen: a moment for it, and its abilities fly into the arc. */
@@ -231,7 +233,7 @@ export class Hud {
       const el = document.createElement('div');
       el.className = 'flyab';
       el.style.setProperty('--c', A.color);
-      el.innerHTML = `<svg><use href="#i-${a.icon}"/></svg>`;
+      el.innerHTML = pic(a.icon);
       const x0 = innerWidth / 2 + (i ? 40 : -40), y0 = innerHeight / 2 + 60;
       const x1 = to.left + to.width / 2, y1 = to.top + to.height / 2;
       el.style.left = x0 + 'px'; el.style.top = y0 + 'px';
@@ -388,7 +390,7 @@ export class Hud {
     if (this.vals.get('quick') !== key) {
       this.vals.set('quick', key);
       this.lastCd[3] = 0;
-      b.querySelector('use')?.setAttribute('href', '#i-' + (a ? a.icon : 'hud-dash'));
+      setPic(b, a ? a.icon : 'hud-dash');
       b.setAttribute('aria-label', `${a ? a.name : 'Dash'}. Hold for more`);
       /** @type {HTMLElement} */ (b.querySelector('.apc')).hidden = !a;
     }
@@ -1079,7 +1081,7 @@ export class Hud {
     const el = document.createElement('div');
     el.className = 'spl ' + (o.kind || '') + (o.big ? ' big' : '');
     if (o.color) el.style.setProperty('--c', o.color);
-    el.innerHTML = `<div class="rays"></div><div class="ic${o.crest ? ' crest' : ''}">${o.icon ? `<svg><use href="#i-${o.icon}"/></svg>` : ''}</div>
+    el.innerHTML = `<div class="rays"></div><div class="ic${o.crest ? ' crest' : ''}">${o.icon ? pic(o.icon) : ''}</div>
       <div class="tx"><small>${esc(o.kind === 'level' ? 'Level up' : o.sub || '')}</small><b class="t">${esc(o.title)}</b>${(o.lines || []).map((l) => `<span>${l}</span>`).join('')}</div>`;
     root.appendChild(el);
     const done = () => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => { el.remove(); this.nextSplash(); }, 260); };
