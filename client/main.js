@@ -735,9 +735,10 @@ class App {
   quickChoices() {
     const me = this.snap?.me;
     if (!me) return [];
+    const mine = AFFINITIES[me.aff];
     return [
       { key: 'dodge', name: 'Dash', icon: 'hud-dash', cd: Math.max(0, me.dg) },
-      ...me.sp.map(([key, cd, , ap]) => ({ key, name: ABILITY_BY_KEY[key].name, icon: ABILITY_BY_KEY[key].icon, own: ABILITY_BY_KEY[key].aff ? AFFINITIES[ABILITY_BY_KEY[key].aff]?.color : '', cd, ap, poor: me.ap < ap })),
+      ...me.sp.map(([key, cd, , ap]) => ({ key, name: ABILITY_BY_KEY[key].name, icon: ABILITY_BY_KEY[key].icon, own: mine?.abilities.some((a) => a.key === key) ? mine.color : '', cd, ap, poor: me.ap < ap })),
     ];
   }
 
