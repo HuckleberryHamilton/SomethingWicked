@@ -195,6 +195,9 @@ export function knows(ab, level, relics = []) {
   return (ab.lvl || 1) <= level || (!!ab.relic && relics.includes(ab.key));
 }
 
+/** @type {Record<string, string[]>} */
+const LOADOUT_POOL = {};
+
 /**
  * Validate a stored loadout: three distinct keys, each the faction's or one
  * of its affinities' (the House remembers an affinity slot for the next heir who
@@ -202,10 +205,11 @@ export function knows(ab, level, relics = []) {
  * @param {string} faction @param {any} keys
  */
 export function cleanLoadout(faction, keys) {
-  const pool = [...ABILITIES[faction], ...RELICS, ...affinityKeys(faction).flatMap((k) => AFFINITIES[k].abilities)].map((a) => a.key);
+  // asked for every heir many times a second; the answer never changes
+  const pool = (LOADOUT_POOL[faction] ||= [...ABILITIES[faction], ...RELICS, ...affinityKeys(faction).flatMap((k) => AFFINITIES[k].abilities)].map((a) => a.key));
   if (!Array.isArray(keys)) return defaultLoadout(faction);
   const now = keys.slice();
-  if (now.length !== 3 || new Set(now).size !== 3 || !now.every((k) => pool.includes(k))) return defaultLoadout(faction);
+  if (now.length !== 3 || now[0] === now[1] || now[1] === now[2] || now[0] === now[2] || !now.every((k) => pool.includes(k))) return defaultLoadout(faction);
   return now;
 }
 

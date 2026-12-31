@@ -15,7 +15,7 @@ flowchart LR
     Shard --> Sim[shared/sim: authoritative Sim, 20 Hz]
     Shard --> Store[(node:sqlite or JSON files)]
   end
-  Sock <-->|JSON intents / snapshots| WS
+  Sock <-->|intents / packed changes| WS
   Local --- Sim2[same shared/sim code]
 ```
 
@@ -46,15 +46,31 @@ flowchart LR
 |---|---|
 | Snapshot rate | 10 Hz on the server (every 2nd tick), every tick offline |
 | Interest management | 42 m box around the player; enemy traps never sent to the other faction |
-| Snapshot size | about 1.2 KB average (JSON), so about 12 KB/s per client; lairs within 60 m add a few bytes |
-| Protocol version | `PROTOCOL = 7`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 4`) wake at the hearth |
+| Snapshot on the wire | only what changed, packed (`shared/wire.js`): about 65 bytes on average, under 1 KB/s per client, always one packet. `npm run traffic` measures it |
+| Protocol version | `PROTOCOL = 11`; an older client is told to reload. Saved heirs from another world generation (`WORLD_GEN = 4`) wake at the hearth |
 | Save format | `SAVE_FORMAT = 1`; a server refuses saves of another format (exit code 3), so an auto-deploy rolls back or is held instead of breaking them. Shrines, bastions and a Raid Night in progress are saved as meta `world` and carry over a restart in the same season |
 | Metadata | names and Houses sent once per entity per session |
-| Inventory | only when it changes (dirty flag), plus every 20th snapshot |
+| Inventory, homes | checked when the dirty flag is up and every 2 s (homes every 5 s); only the parts that changed are sent |
 | Rate limits | 60 messages/s per socket (close at 3x), 4 KB max message, 64 KB max frame |
-| Slow clients | snapshots skipped when the socket's write buffer passes 256 KB |
-| Client smoothing | interpolation between the last two snapshots; light prediction for your own heir online |
+| Slow clients | snapshots skipped while more than 16 KB waits in the socket; the next one carries the skipped changes |
+| Dead lines | the server pings every 20 s and drops a socket silent for 70 s; the client dials again after 6 s without a snapshot |
+| Input | the stick is 3 bytes, sent when it changes (20 a second at most) and once a second while held; everything else is JSON |
+| Client smoothing | each snapshot is due on screen by the server's clock plus a margin fitted to how unevenly they land (`SnapClock` in `client/render/views.js`, at most 150 ms); light prediction for your own heir online |
 | Reconnect | exponential backoff; the server keeps the heir lingering for 12 s and reattaches by House token |
+
+### The packed wire
+
+`buildSnapshot` still describes everything a client may know, whole, ten times a second. The offline transport hands that straight to the client. Online, each connection has a `SnapEncoder` on the server and a `SnapDecoder` in the page, both holding what was last sent:
+
+- **Trees** (`me`, `obj`, `party`, the bag, homes) are compared with what was last sent, and only the changed leaves go. A new field in `buildSnapshot` needs no work in the wire.
+- **Clocks** (cooldowns, channels, seconds to Raid Night) go once, as the moment they run out, and the page reads its own clock. A new countdown that changes every tick should be added to `clocks()` in `wire.js`, or it is sent every tick.
+- **Bodies** sit in numbered slots. One that walks costs 3 or 4 bytes: a header, a step in centimetres, a turn. One that stands still costs nothing.
+- **Strings and object shapes** (`shared/pack.js`) are sent once per connection and are a number after that.
+- **Events** the page would throw away are not sent (`trimEvent`). A new event the client only shows for its own heir can be added there.
+
+The socket is ordered and reliable, so nothing is acknowledged. If either end trips, the connection is closed and a fresh one starts from nothing. Changing any of this means a new `PROTOCOL`: a page with the old one reloads itself.
+
+The page's own files go out as brotli or gzip with an ETag (`server/static.js`), the build names every module in `index.html` so a slow line fetches them side by side, and files named by build (`?v=`) are kept for good.
 
 Sign-in is a player name and its password (`server/auth.js`). The password is kept only as a scrypt hash in `auth:<name>` in the meta table. A password sign-in returns a device key (32 random bytes; only its SHA-256 is stored, ten per name, unused ones lapse after 180 days), which the client keeps in localStorage and sends on every hello, so reconnects and server restarts need no password. Changing the password signs every other device out. Wrong passwords are limited to 10 per name and 30 per address in 15 minutes; a device key still works while a name waits. A name with a House from before passwords and no `auth:` record is claimed by the first sign-in that sets one. Once signed in, the server maps the name (and character slot, `slotName`) to its House token (`player:<name>`), so the same name picks up the same House on any device; the House token itself never goes to the client. A second sign-in under a name closes the first (code 4002). `tools/password.js reset <name>` gives a forgotten name a temporary password.
 

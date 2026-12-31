@@ -11,6 +11,7 @@ import { Shard } from '../server/shard.js';
 import { Accounts, Tries, passProblem, KEY_TTL_MS, MAX_KEYS } from '../server/auth.js';
 import { run as passwordTool } from '../tools/password.js';
 import { PROTOCOL } from '../shared/protocol.js';
+import { unpacker } from './unpack.js';
 
 const season = { length: 43200, firstRaid: 1200, raidEvery: 2700, raidLength: 600 };
 const CHEAP = { N: 1024, r: 8, p: 1 };
@@ -18,10 +19,10 @@ const found = { faction: /** @type {'hunter'} */ ('hunter'), given: 'Aric', name
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function client(shard) {
-  const handlers = {};
+  const handlers = {}, open = unpacker();
   const c = { open: true, ip: '10.0.0.1', backlog: 0, got: [], code: null,
     on: (k, f) => { handlers[k] = f; },
-    send: (s) => c.got.push(JSON.parse(s)),
+    send: (s) => c.got.push(open(s)),
     close: (code) => { if (!c.open) return; c.open = false; c.code = code; handlers.close?.(); } };
   shard.onConn(c);
   /** send a message and wait until the shard has answered it */

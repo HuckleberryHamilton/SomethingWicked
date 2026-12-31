@@ -50,8 +50,11 @@ class Grid {
   clear() { for (const a of this.used) a.length = 0; this.used.length = 0; }
   add(e) {
     const k = this.key(Math.floor(e.x / this.cell), Math.floor(e.z / this.cell));
-    let a = this.m.get(k);
+    // most bodies are still in the cell they were in a tick ago
+    let a = e.cellK === k ? e.cell : this.m.get(k);
     if (!a) this.m.set(k, (a = []));
+    e.cellK = k;
+    e.cell = a;
     if (!a.length) this.used.push(a);
     a.push(e);
   }
@@ -63,11 +66,22 @@ class Grid {
     for (let cx = x0; cx <= x1; cx++)
       for (let cz = z0; cz <= z1; cz++) {
         const a = this.m.get(this.key(cx, cz));
-        if (!a) continue;
-        for (const e of a) {
-          const dx = e.x - x, dz = e.z - z;
+        if (!a || !a.length) continue;
+        for (let i = 0; i < a.length; i++) {
+          const e = a[i], dx = e.x - x, dz = e.z - z;
           if (dx * dx + dz * dz <= r2) out.push(e);
         }
+      }
+    return out;
+  }
+  /** Everything in the cells that touch the square of half-width r round (x, z): a little more than asked, never less. */
+  box(x, z, r, out = []) {
+    const c = this.cell;
+    const x1 = Math.floor((x + r) / c), z0 = Math.floor((z - r) / c), z1 = Math.floor((z + r) / c);
+    for (let cx = Math.floor((x - r) / c); cx <= x1; cx++)
+      for (let cz = z0; cz <= z1; cz++) {
+        const a = this.m.get(this.key(cx, cz));
+        if (a) for (let i = 0; i < a.length; i++) out.push(a[i]);
       }
     return out;
   }

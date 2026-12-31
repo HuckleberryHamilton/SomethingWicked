@@ -109,6 +109,15 @@ class SqliteStore {
   getMeta(k) { const r = this.q.getMeta.get(k); return r ? JSON.parse(r.v) : null; }
   setMeta(k, v) { this.q.setMeta.run(k, JSON.stringify(v)); }
   /**
+   * Everything fn saves goes to the disk together: one wait for the drive
+   * instead of one for each House, and never half of a save. What was saved
+   * before something in fn went wrong is kept.
+   */
+  batch(fn) {
+    this.db.exec('BEGIN');
+    try { fn(); } finally { this.db.exec('COMMIT'); }
+  }
+  /**
    * Rewrite every saved House in one go (for migrations): fn gets
    * {house, heir} and returns the new pair, or null to leave it.
    */
@@ -134,17 +143,27 @@ class SqliteStore {
   close() { try { this.db.close(); } catch { /* ignore */ } }
 }
 
-class JsonStore {
+export class JsonStore {
   constructor(dir) {
     this.kind = 'json';
     this.dir = dir;
     this.file = path.join(dir, 'houses.json');
     this.memFile = path.join(dir, 'memorial.jsonl');
     this.metaFile = path.join(dir, 'meta.json');
+    /** @type {Map<string, () => string>|null} files waiting for the end of a batch */
+    this.held = null;
     this.houses = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {};
     this.meta = fs.existsSync(this.metaFile) ? JSON.parse(fs.readFileSync(this.metaFile, 'utf8')) : {};
   }
-  write(file, data) {
+  /** Hold the files back while fn saves, then write each once. */
+  batch(fn) {
+    const held = this.held = new Map();
+    try { fn(); } finally { this.held = null; for (const [file, make] of held) this.write(file, make); }
+  }
+  /** @param {string} file @param {() => string} make its new text, asked for only when it is written */
+  write(file, make) {
+    if (this.held) { this.held.set(file, make); return; }
+    const data = make();
     const tmp = file + '.tmp';
     fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, file);
@@ -155,7 +174,7 @@ class JsonStore {
   }
   saveHouse(house, heir) {
     this.houses[house.id] = { house, heir };
-    this.write(this.file, JSON.stringify(this.houses));
+    this.write(this.file, () => JSON.stringify(this.houses));
   }
   appendMemorial(rec) { fs.appendFileSync(this.memFile, JSON.stringify(rec) + '\n'); }
   recentMemorial(n = 120) {
@@ -164,13 +183,13 @@ class JsonStore {
   }
   isEmpty() { return !Object.keys(this.houses).length && !Object.keys(this.meta).length; }
   getMeta(k) { return this.meta[k] ?? null; }
-  setMeta(k, v) { this.meta[k] = v; this.write(this.metaFile, JSON.stringify(this.meta)); }
+  setMeta(k, v) { this.meta[k] = v; this.write(this.metaFile, () => JSON.stringify(this.meta)); }
   eachHouse(fn) {
     for (const [id, row] of Object.entries(this.houses)) {
       const out = fn(structuredClone(row));
       if (out) this.houses[id] = { house: out.house, heir: out.heir };
     }
-    this.write(this.file, JSON.stringify(this.houses));
+    this.write(this.file, () => JSON.stringify(this.houses));
   }
   copyAside(tag) {
     const out = path.join(this.dir, `saves-${tag}`);

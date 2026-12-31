@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PROTOCOL } from '../shared/protocol.js';
+import { unpacker } from './unpack.js';
 
 const start = (port, data, extra = {}) => new Promise((resolve, reject) => {
   const proc = spawn(process.execPath, ['--no-warnings', 'server/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: data, BOTS: '4', ...extra }, stdio: 'pipe' });
@@ -28,12 +29,13 @@ const cleanUp = async (proc, data) => {
 /** open a socket, say hello, resolve once welcomed; keeps collecting messages in `got` */
 const join = (port, hello) => new Promise((resolve, reject) => {
   const ws = new WebSocket(`ws://localhost:${port}/ws`);
-  const st = { ws, got: [], closeCode: null };
+  const st = { ws, got: [], closeCode: null }, open = unpacker();
+  ws.binaryType = 'arraybuffer';
   ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...hello }));
   ws.onerror = reject;
   ws.onclose = (e) => { st.closeCode = e.code; };
   ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
+    const m = open(e.data);
     st.got.push(m);
     if (m.t === 'auth') st.key = m.key;
     if (m.t === 'welcome') { st.welcome = m; resolve(st); }

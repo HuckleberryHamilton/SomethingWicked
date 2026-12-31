@@ -7,6 +7,7 @@ import { own } from '../shared/sim/guard.js';
 import { Shard } from '../server/shard.js';
 import { clientIp } from '../server/ws.js';
 import { PROTOCOL } from '../shared/protocol.js';
+import { unpacker } from './unpack.js';
 
 const PROTO_NAMES = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'];
 
@@ -97,8 +98,8 @@ function shard() {
   const logs = [];
   const sh = new Shard({ store, seed: 7, bots: 0, season: {}, log: (lvl, msg, f) => logs.push({ lvl, msg, f }), authCost: { N: 1024, r: 8, p: 1 } });
   const conn = (ip = '1.2.3.4') => {
-    const handlers = {}, sent = [];
-    const c = { ip, open: true, backlog: 0, sent, on: (ev, fn) => { handlers[ev] = fn; }, send: (s) => sent.push(JSON.parse(s)), close: () => { c.open = false; }, recv: (m) => handlers.message(typeof m === 'string' ? m : JSON.stringify(m)) };
+    const handlers = {}, sent = [], open = unpacker();
+    const c = { ip, open: true, backlog: 0, sent, on: (ev, fn) => { handlers[ev] = fn; }, send: (s) => sent.push(open(s)), close: () => { c.open = false; }, recv: (m) => handlers.message(typeof m === 'string' ? m : JSON.stringify(m)) };
     sh.onConn(c);
     return c;
   };

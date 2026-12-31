@@ -9,10 +9,21 @@ import { DT, SNAPSHOT_EVERY, FACTIONS, WORLD_GEN } from '../shared/constants.js'
 import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
 import { Accounts, Tries, passProblem } from './auth.js';
 import { buildSnapshot, newSession, townData, answerQuery, slotSummary, PROTOCOL, S } from '../shared/protocol.js';
+import { SnapEncoder, openMove } from '../shared/wire.js';
 
 const LINGER_SECONDS = 12;
 const MAX_MSGS_PER_SEC = 60;
-const SNAPSHOT_BACKLOG_LIMIT = 256 * 1024;
+/**
+ * Bytes waiting in a socket before its snapshots are skipped. A snapshot is a
+ * few hundred bytes, so this is seconds of play a slow line has not taken yet:
+ * better to wait and send it one fresh snapshot than a queue of old ones.
+ */
+const SNAPSHOT_BACKLOG_LIMIT = 16 * 1024;
+/** Events kept for a client whose snapshots are being skipped. */
+const MAX_WAITING_EVENTS = 200;
+/** Ask every socket for a sign of life this often, and drop one silent for this long (ms). */
+const PING_EVERY = 20 * 1000;
+const SILENT_AFTER = 70 * 1000;
 /** How long a departed player's House stays loaded (and keeps its plot). */
 const OFFLINE_KEEP_MS = 30 * 60 * 1000;
 /** New Houses one address may found per window. */
@@ -123,9 +134,13 @@ export class Shard {
       for (const e of evs) if (sim.visibleTo(e, p) || e.to === s.lastId) s.out.push(e);
       s.lastId = p.id;
       if (!snapNow || !s.conn.open) continue;
-      if (s.conn.backlog > SNAPSHOT_BACKLOG_LIMIT) { s.out.length = Math.min(s.out.length, 50); continue; }
-      const snap = buildSnapshot(sim, p, s.net, s.out.splice(0, 200));
-      s.conn.send(JSON.stringify(snap));
+      if (s.conn.backlog > SNAPSHOT_BACKLOG_LIMIT) { this.trimWaiting(s); continue; }
+      const out = s.out;
+      s.out = [];
+      // one heir's snapshot going wrong must not cost the others theirs. The
+      // two ends may no longer agree on what was sent, so that one starts over.
+      try { s.conn.send(s.enc.snap(buildSnapshot(sim, p, s.net, out))); }
+      catch (e) { this.msgFailed(s, e); s.conn.close(1011); }
     }
 
     // lingering heirs whose players never came back
@@ -140,12 +155,35 @@ export class Shard {
       }
     }
 
-    if (sim.tickN % 100 === 0) {
-      const town = JSON.stringify(townData(sim));
-      for (const s of this.sessions) if (s.p && s.conn.open) s.conn.send(town);
-    }
+    if (sim.tickN % 100 === 0) this.sendTowns([...this.sessions]);
+    if (sim.tickN % (PING_EVERY / 1000 / DT) === 0) this.checkAlive();
     if (sim.tickN % 200 === 0) this.backfill();
     if (sim.tickN % 600 === 0) this.saveAll();
+  }
+
+  /** A slow line's waiting events: what is told to this heir alone stays, the passing show goes. */
+  trimWaiting(s) {
+    if (s.out.length <= MAX_WAITING_EVENTS) return;
+    s.out = s.out.filter((e) => e.to !== undefined || e.all).slice(-MAX_WAITING_EVENTS);
+  }
+
+  /** Everyone's homes, to each of these sessions that does not have them as they stand. */
+  sendTowns(sessions) {
+    const town = townData(this.sim), text = JSON.stringify(town);
+    for (const s of sessions) {
+      if (!s.house || !s.conn.open || s.conn.backlog > SNAPSHOT_BACKLOG_LIMIT) continue;
+      const b = s.enc.towns(town, text);
+      if (b) s.conn.send(b);
+    }
+  }
+
+  /** A phone that lost its signal never says goodbye: ping, and let go of a socket that stopped answering. */
+  checkAlive() {
+    const now = Date.now();
+    for (const s of this.sessions) {
+      if (now - s.conn.heard > SILENT_AFTER) { this.log('info', 'gone_silent', { house: s.house?.name }); s.conn.close(1001); }
+      else s.conn.ping?.();
+    }
   }
 
   player(s) {
@@ -191,7 +229,7 @@ export class Shard {
   }
 
   onConn(conn) {
-    const s = { conn, house: null, p: null, out: [], net: newSession(), rl: { t: 0, n: 0 }, lastId: -1, account: '', authing: false, asked: false };
+    const s = { conn, house: null, p: null, out: [], net: newSession(), enc: new SnapEncoder(), rl: { t: 0, n: 0 }, lastId: -1, account: '', authing: false, asked: false };
     this.sessions.add(s);
     // a socket that never says hello goes; one we asked for a password or a
     // new House gets a few minutes to answer
@@ -202,17 +240,20 @@ export class Shard {
       conn.close(4000);
     };
     helloTimer = setTimeout(() => check(false), 10000);
-    conn.on('message', (str) => this.onMsg(s, str));
+    conn.on('message', (msg) => this.onMsg(s, msg));
     conn.on('close', () => { clearTimeout(helloTimer); this.onClose(s); });
   }
 
   reply(s, msg) { if (s.conn.open) s.conn.send(JSON.stringify(msg)); }
 
+  /** An answer that can be long, packed small. Only for a client that is in the valley, so one that speaks this protocol. */
+  answer(s, msg) { if (s.conn.open) s.conn.send(s.enc.msg(msg)); }
+
   /** Toast every connected player (shown as a warning by the client). */
   notice(msg) { for (const s of this.sessions) this.reply(s, { t: S.ERROR, msg }); }
 
   /**
-   * One message from a client. A message that trips a bug is logged and
+   * One message from a client: JSON text, or a packed stick. A message that trips a bug is logged and
    * dropped: it must never take down the socket handler or the valley.
    */
   onMsg(s, str) {
@@ -229,14 +270,15 @@ export class Shard {
     }
   }
 
+  /** @param {any} s @param {string|Buffer} str */
   handleMsg(s, str) {
-    if (typeof str !== 'string') return;
     const now = Date.now();
     if (now - s.rl.t > 1000) { s.rl.t = now; s.rl.n = 0; }
     if (++s.rl.n > MAX_MSGS_PER_SEC) { if (s.rl.n > MAX_MSGS_PER_SEC * 3) s.conn.close(4008); return; }
     if (str.length > 4096) return;
-    let m;
-    try { m = JSON.parse(str); } catch { return; }
+    /** @type {any} */ let m;
+    if (typeof str !== 'string') m = openMove(str);
+    else try { m = JSON.parse(str); } catch { return; }
     if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
     const sim = this.sim;
 
@@ -253,12 +295,12 @@ export class Shard {
         if (!m.cmd || typeof m.cmd !== 'object') return;
         const res = sim.command(p, m.cmd) || { ok: false };
         this.reply(s, { t: S.REPLY, id: m.id, res: { ok: !!res.ok, msg: res.msg } });
-        if (['raise', 'place', 'unplace', 'turn', 'move', 'upgrade'].includes(m.cmd.c)) this.reply(s, townData(sim));
+        if (['raise', 'place', 'unplace', 'turn', 'move', 'upgrade'].includes(m.cmd.c)) this.sendTowns([s]);
         if (m.cmd.c === 'raise') s.net = newSession();
         break;
       }
       case 'q':
-        this.reply(s, { t: S.REPLY, id: m.id, res: m.q === 'slots' ? this.slotsFor(s) : answerQuery(sim, p, String(m.q)) });
+        this.answer(s, { t: S.REPLY, id: m.id, res: m.q === 'slots' ? this.slotsFor(s) : answerQuery(sim, p, String(m.q)) });
         break;
       case 'chat': {
         const res = sim.chat(p, String(m.ch), m.msg);
@@ -425,7 +467,7 @@ export class Shard {
     this.saveHouse(house, p);
     // the House token is not sent: it would load the House without a password
     this.reply(s, { t: S.WELCOME, you: p.id, seed: sim.opts.seed, house: { id: house.id, faction: house.faction, name: house.name, given: house.given, look: house.look }, mode: 'server' });
-    this.reply(s, townData(sim));
+    this.sendTowns([s]);
     this.backfill();
     this.log('info', 'join', { house: house.name, ip: s.conn.ip });
   }
@@ -481,6 +523,11 @@ export class Shard {
   }
 
   saveAll() {
+    if (this.store.batch) this.store.batch(() => this.saveEach());
+    else this.saveEach();
+  }
+
+  saveEach() {
     const sim = this.sim;
     for (const h of sim.houses.values()) {
       if (!h.human) continue;

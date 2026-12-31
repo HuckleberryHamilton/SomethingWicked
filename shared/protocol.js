@@ -1,7 +1,9 @@
 // @ts-check
 // Wire protocol shared by the local (in-browser) and WebSocket transports.
-// JSON for the prototype; the shapes are compact arrays so a later move to a
-// binary encoding only touches encode/decode.
+// buildSnapshot says what a client may know, whole, every time. The local
+// transport hands that straight to the client; the shard sends only what
+// changed, packed (shared/wire.js), and the client puts the whole together.
+// Sign-in, commands and their replies are JSON text.
 import { INTEREST_RADIUS, SIGHT_RANGE, GRUDGE_NEAR } from './constants.js';
 import { xpToNext, DODGE, apCost, AFFINITY_LVL } from './data/progression.js';
 import { loadoutOf, spareAbilities, facing } from './sim/combat.js';
@@ -19,8 +21,8 @@ import { rallyView } from './sim/raids.js';
 import { furyView } from './sim/fury.js';
 import { view as areaView } from './sim/specials.js';
 
-/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages; 9 = rev9; 10 = rev10's passes and caves (me.fi, me.lg, me.ch, me.gu, me.cv, me.dk, F.LIT). */
-export const PROTOCOL = 10;
+/** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages; 9 = rev9; 10 = rev10's passes and caves (me.fi, me.lg, me.ch, me.gu, me.cv, me.dk, F.LIT); 11 = snapshots, homes, long answers and the stick are packed bytes (wire.js). */
+export const PROTOCOL = 11;
 
 /** Client → server message types. */
 export const C = { HELLO: 'hello', INPUT: 'in', CMD: 'cmd', QUERY: 'q', PING: 'ping', CHAT: 'chat', SIGNOUT: 'signout', PASSWD: 'passwd' };
@@ -89,7 +91,7 @@ export function buildSnapshot(sim, p, session, events) {
   const R = INTEREST_RADIUS;
   // the spatial grid already knows who is near (players and waking monsters);
   // the short-lived things have small sets of their own
-  const cand = sim.grid.query(p.x, p.z, R * 1.42 + 8, []);
+  const cand = sim.grid.box(p.x, p.z, R + 4);
   if (p.dead) cand.push(p);
   for (const set of [sim.projs, sim.traps, sim.caches, sim.zones]) for (const e of set) cand.push(e);
   const seen = new Set();
@@ -171,7 +173,7 @@ export function buildSnapshot(sim, p, session, events) {
         // Raid Night at set times: seconds to the next two, and how long one lasts
         ...(sim.seasonCfg.raidAt ? { rn: [Math.round(s.nextRaid - sim.time), Math.round((s.after ?? s.nextRaid) - sim.time)], rlen: sim.seasonCfg.raidLength } : {}) },
     },
-    nodes: [...sim.nodesDown].map((n) => n.id),
+    nodes: Array.from(sim.nodesDown, (n) => n.id),
     ev: events,
   };
   // open delves: only when the list changed since this client last heard it

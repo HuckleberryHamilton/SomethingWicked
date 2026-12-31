@@ -42,8 +42,6 @@ const build = hash.digest('hex').slice(0, 10);
 // so open pages can tell when the server has moved on and offer a reload.
 fs.writeFileSync(path.join(OUT, 'build.json'), JSON.stringify({ build, at: new Date().toISOString() }) + '\n');
 
-const idx = path.join(OUT, 'index.html');
-fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace('./client/main.js', `./client/main.js?v=${build}`).replace('styles.css', `styles.css?v=${build}`));
 // Version every relative module import too. GitHub Pages lets browsers cache
 // files for ten minutes, so without this the modules main.js imports could be
 // served stale (or a mix of old and new) right after a deploy.
@@ -54,6 +52,19 @@ for (const f of files) {
   const out = src.replace(spec, (_, pre, q, p) => `${pre}${q}${p}?v=${build}${q}`);
   if (out !== src) fs.writeFileSync(f, out);
 }
+// Name every module the page will need up front. A browser finds a module's
+// imports only once it has read it, so on a slow line a tree this deep costs a
+// round trip for each layer; told at once, it fetches them side by side.
+const needed = new Set();
+(function follow(file) {
+  if (needed.has(file)) return;
+  needed.add(file);
+  for (const m of fs.readFileSync(file, 'utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"?]+\.js)/g)) follow(path.resolve(path.dirname(file), m[1]));
+})(path.join(OUT, 'client', 'main.js'));
+const preload = [...needed].map((f) => `<link rel="modulepreload" href="./${path.relative(OUT, f).split(path.sep).join('/')}?v=${build}">`).join('\n');
+const idx = path.join(OUT, 'index.html');
+fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace('./client/main.js', `./client/main.js?v=${build}`).replace('styles.css', `styles.css?v=${build}`).replace('</head>', () => `${preload}\n</head>`));
+
 const sw = path.join(OUT, 'sw.js');
 fs.writeFileSync(sw, fs.readFileSync(sw, 'utf8').replace('__BUILD__', build));
 

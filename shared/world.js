@@ -492,7 +492,10 @@ export function buildWorld(seed) {
     if (!a) return null;
     let moved = false;
     for (const b of a) {
-      const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz), min = b.r + r;
+      const dx = x - b.x, dz = z - b.z, min = b.r + r;
+      // nearly every rock is clear of you: leave before the square root
+      if (dx * dx + dz * dz > min * min * 1.000001) continue;
+      const d = Math.hypot(dx, dz);
       if (d >= min) continue;
       const nx = d < 0.001 ? 1 : dx / d, nz = d < 0.001 ? 0 : dz / d;
       x = b.x + nx * min; z = b.z + nz * min;

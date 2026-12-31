@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptKey } from '../server/ws.js';
 import { PROTOCOL } from '../shared/protocol.js';
+import { unpacker } from './unpack.js';
 
 test('Sec-WebSocket-Accept matches RFC 6455 example', () => {
   assert.equal(acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
@@ -37,12 +38,13 @@ test('a shard accepts two Houses and replicates the world', { timeout: 20000 }, 
   assert.equal((await fetch(`http://localhost:${port}/%2e%2e/package.json`)).status !== 200, true);
 
   const join = (player, found) => new Promise((resolve, reject) => {
-    const ws = new WebSocket(`ws://localhost:${port}/ws`);
+    const ws = new WebSocket(`ws://localhost:${port}/ws`), open = unpacker();
+    ws.binaryType = 'arraybuffer';
     const st = { ws, snaps: 0 };
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, player, pass: 'hexfire9', create: true, found }));
     ws.onerror = reject;
     ws.onmessage = (e) => {
-      const m = JSON.parse(e.data);
+      const m = open(e.data);
       if (m.t === 'welcome') st.welcome = m;
       if (m.t === 'snap') { st.snaps++; st.last = m; if (st.snaps === 3) resolve(st); }
     };

@@ -18,6 +18,15 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname === '/ws') return;
   // network first for same-origin code (fresh after deploys), cache as fallback
   if (url.origin === location.origin) {
+    // named by build (?v=): the same name is always the same file, so what is
+    // kept is right, and starting up needs no round trip for each script
+    if (url.searchParams.has('v')) {
+      e.respondWith(caches.open(CACHE).then((c) => c.match(req).then((r) => r || fetch(req).then((res) => {
+        if (res.ok) c.put(req, res.clone());
+        return res;
+      }))).catch(() => caches.match(req, { ignoreSearch: true })).then((r) => r || Response.error()));
+      return;
+    }
     e.respondWith(
       // no-cache: always revalidate with the server (a cheap 304 when nothing
       // changed) instead of trusting the browser's ten-minute HTTP cache

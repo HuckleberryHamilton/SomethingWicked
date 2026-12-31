@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attachWs } from './ws.js';
+import { StaticFiles } from './static.js';
 import { openStore, checkSaveFormat } from './store.js';
 import { Shard } from './shard.js';
 import { VERSION, SAVE_FORMAT } from '../shared/constants.js';
@@ -55,14 +56,11 @@ function log(level, msg, fields = {}) {
   process.stdout.write(JSON.stringify({ t: new Date().toISOString(), level, msg, ...fields }) + '\n');
 }
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-};
-
 /** Map a URL path to a file. Source layout mirrors the dist layout. */
 function resolveFile(urlPath) {
-  let p = decodeURIComponent(urlPath.split('?')[0]);
+  let p;
+  // a broken %-escape is a bad request, not a crash
+  try { p = decodeURIComponent(urlPath.split('?')[0]); } catch { return null; }
   if (p === '/' || p === '') p = '/index.html';
   if (p.includes('\0')) return null;
   let base;
@@ -103,6 +101,7 @@ if (saveProblem) {
 }
 const shard = new Shard({ store, seed: cfg.seed, bots: cfg.bots, season: cfg.season, log, maxPlayers: cfg.maxPlayers, revenants: cfg.revenants, omens: cfg.omens, calendar: cfg.calendar });
 
+const files = new StaticFiles();
 const server = http.createServer((req, res) => {
   const url = req.url || '/';
   const base = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' };
@@ -123,18 +122,12 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, base); res.end(); return; }
   const file = resolveFile(url);
   if (!file) { res.writeHead(400, base); res.end('Bad path'); return; }
-  fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) { res.writeHead(404, { ...base, 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
-    const ext = path.extname(file);
-    const immutable = cfg.static === 'dist' && /\/icons\//.test(file);
-    res.writeHead(200, {
-      ...base,
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Content-Length': st.size,
-      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-    });
-    if (req.method === 'HEAD') { res.end(); return; }
-    fs.createReadStream(file).pipe(res);
+  // the build names its scripts and styles by build id, so that name never means other bytes
+  const forever = cfg.static === 'dist' && (/\/icons\//.test(file) || url.endsWith('?v=' + currentBuild()));
+  files.send(req, res, file, base, forever).catch((e) => {
+    log('error', 'static_failed', { file: path.basename(file), err: String(e) });
+    if (!res.headersSent) res.writeHead(500, base);
+    res.end();
   });
 });
 

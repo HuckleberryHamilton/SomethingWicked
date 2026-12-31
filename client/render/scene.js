@@ -19,7 +19,7 @@ import { DYES, FACTION_DYE, HAT_LOOK, BOOT_LOOK, glintColour } from '../../share
 
 /** A trinket's flicker: once every `every` seconds, glints `gap` seconds apart. */
 const GLINT = { every: 10, gap: 0.38 };
-import { intake, presence } from './views.js';
+import { intake, walk, presence } from './views.js';
 import { bodyOf, cullRadius, standY, monsterMeshes } from './bodies.js';
 import { sphereNearSight, scenerySizes, VARIETY_DEFAULT, VARIETY_MAX } from './scenery.js';
 
@@ -353,8 +353,9 @@ export class Scene {
   }
 
   // ── snapshot intake ──
-  applySnapshot(snap, interval, age = 0) {
-    intake(this.views, snap.ents, performance.now(), interval, age);
+  /** @param {any} snap @param {number} interval @param {number} [age] @param {number} [due] see views.js */
+  applySnapshot(snap, interval, age = 0, due = undefined) {
+    intake(this.views, snap.ents, performance.now(), interval, age, due);
     this.nodesDown = new Set(snap.nodes || []);
     if (snap.dvs) this.delves = snap.dvs.map((d) => ({ id: d[0], x: d[1], z: d[2], kind: DELVE_KIND_LIST[d[3]], lvl: d[4], closes: d[5], name: d[6] }));
     // below in the Deeps (rev10), the scene builds the cave round you like a delve
@@ -714,9 +715,7 @@ export class Scene {
   interpolate(dt) {
     const now = performance.now();
     for (const v of this.views.values()) {
-      const a = Math.min(1, (now - v.t0) / Math.max(16, v.dur));
-      v.x = v.fx + (v.tx - v.fx) * a;
-      v.z = v.fz + (v.tz - v.fz) * a;
+      walk(v, now, dt);
       // turn with a steady exponential ease toward the latest facing, so a
       // turn flows across snapshots instead of snapping and holding
       v.rot = easeAngle(v.rot, v.trot, TURN_RATE, dt);

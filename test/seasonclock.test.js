@@ -13,6 +13,7 @@ import { Sim } from '../shared/sim/sim.js';
 import { CALENDAR } from '../shared/constants.js';
 import { calendarAt } from '../shared/sim/calendar.js';
 import { seasonLabel } from '../client/ui/hud.js';
+import { unpacker } from './unpack.js';
 
 const FX = JSON.parse(readFileSync(new URL('./fixtures/save-rev5.json', import.meta.url), 'utf8'));
 const PASS = 'hexfire9';
@@ -100,10 +101,10 @@ async function liveStore() {
   return { store, fx };
 }
 function fakeConn() {
-  const on = {};
+  const on = {}, open = unpacker();
   return {
     open: true, ip: '203.0.113.9', backlog: 0, sent: [],
-    send(s) { this.sent.push(JSON.parse(s)); },
+    send(s) { this.sent.push(open(s)); },
     close(code) { if (!this.open) return; this.open = false; this.code = code; on.close?.(); },
     on(ev, fn) { on[ev] = fn; },
     say(m) { on.message(JSON.stringify(m)); },

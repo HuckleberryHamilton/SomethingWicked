@@ -71,6 +71,6 @@ test('the area command answers even before either half claims it, and the protoc
   const sim = quiet(), p = heir(sim);
   const r = sim.command(p, { c: 'area', k: 'nothing' });
   assert.equal(r.ok, false);
-  assert.equal(PROTOCOL, 10);
+  assert.ok(PROTOCOL >= 10);
   assert.ok(F.LIT > 0);
 });

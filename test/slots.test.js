@@ -10,14 +10,15 @@ import { openStore } from '../server/store.js';
 import { Shard } from '../server/shard.js';
 import { PROTOCOL, slotSummary } from '../shared/protocol.js';
 import { slotCard, agoText } from '../client/ui/roster.js';
+import { unpacker } from './unpack.js';
 
 const season = { length: 43200, firstRaid: 1200, raidEvery: 2700, raidLength: 600 };
 
 function client(shard) {
-  const handlers = {};
+  const handlers = {}, open = unpacker();
   const c = { open: true, ip: '1', backlog: 0, got: [], code: null,
     on: (k, f) => { handlers[k] = f; },
-    send: (s) => c.got.push(JSON.parse(s)),
+    send: (s) => c.got.push(open(s)),
     close: (code) => { if (!c.open) return; c.open = false; c.code = code; handlers.close?.(); } };
   shard.onConn(c);
   c.say = (m) => handlers.message(JSON.stringify(m));

@@ -11,6 +11,7 @@ import { Sheets } from './ui/sheets.js';
 import { Chat } from './ui/chat.js';
 import { FrameMeter } from './ui/meter.js';
 import { Input } from './input.js';
+import { Steer } from './steer.js';
 import { Radial } from './ui/radial.js';
 import { LocalTransport } from './net/local.js';
 import { SocketTransport } from './net/socket.js';
@@ -48,12 +49,13 @@ class App {
     this.restarted = false;
     this.reqId = 1;
     this.pending = new Map();
-    this.lastSend = 0;
-    this.lastVec = [0, 0];
+    this.steer = new Steer();
     this.pred = null;
     /** @type {number|null} the facing predicted for our own heir */
     this.face = null;
     this.lead = { x: 0, z: 0 };
+    /** what is left of the last pulls toward where the server has our heir */
+    this.pull = { x: 0, z: 0 };
     /** our own dash, played ahead of the server */
     this.dashP = new DashPredict();
     /** @type {number|null} */
@@ -311,7 +313,7 @@ class App {
     Object.assign(this.hud.meta, s.meta);
     sc.meta = this.hud.meta;
     if (s.inv) { this.inv = s.inv; this.sheets.refresh(); sc.knownWays = new Set(s.inv.ways || []); }
-    sc.applySnapshot(s, this.transport.snapInterval, this.transport.snapAge);
+    sc.applySnapshot(s, this.transport.snapInterval, this.transport.snapAge, /** @type {any} */ (this.transport).snapDue);
     if (this.transport.mode === 'server') this.reconcile(s);
     for (const ev of s.ev) this.onEvent(ev);
     // level-ups are read off the snapshot, so a jump of several shows once
@@ -340,20 +342,27 @@ class App {
   reconcile(s) {
     const v = this.scene.views.get(s.you);
     if (!v) return;
-    if (!this.pred) { this.pred = { x: s.me.x, z: s.me.z }; this.lead = { x: 0, z: 0 }; }
-    const e = Math.hypot(s.me.x - this.pred.x, s.me.z - this.pred.z);
+    if (!this.pred) { this.pred = { x: s.me.x, z: s.me.z }; this.lead = { x: 0, z: 0 }; this.pull = { x: 0, z: 0 }; }
+    // how far off we are once the pull already under way is done
+    const dx = s.me.x - this.pred.x - this.pull.x, dz = s.me.z - this.pred.z - this.pull.z;
+    const e = Math.hypot(dx, dz);
     // while our dash plays ahead, the server has not dashed yet: hold, don't tug back
     const k = this.dashP.active ? (this.dashP.settle(e) ? 1 : 0) : e > 4 ? 1 : 0.25;
-    this.pred.x += (s.me.x - this.pred.x) * k;
-    this.pred.z += (s.me.z - this.pred.z) * k;
+    if (k === 1) { this.pred.x = s.me.x; this.pred.z = s.me.z; this.pull = { x: 0, z: 0 }; }
+    else { this.pull.x += dx * k; this.pull.z += dz * k; }
     // vv arrives here already interpolated between snapshots. Steering runs
     // ahead of it; a tap-walk follows it, easing off any lead the stick built.
     this.scene.predict = (dt) => {
       const vv = this.scene.views.get(this.you);
       if (!vv || !this.pred) return;
-      const [mx, mz] = this.lastVec;
+      const [mx, mz] = this.steer.vec;
       const sp = this.inv?.stats.speed ?? 6;
       const holding = this.dashP.active, dashing = this.dashP.running;
+      // the pull toward the server is spread over a few frames, so several
+      // snapshots landing at once never tug the heir in one
+      const p = 1 - Math.exp(-14 * dt);
+      this.pred.x += this.pull.x * p; this.pred.z += this.pull.z * p;
+      this.pull.x -= this.pull.x * p; this.pull.z -= this.pull.z * p;
       if (holding) {
         const [ddx, ddz] = this.dashP.step(dt);
         this.pred.x += ddx; this.pred.z += ddz;
@@ -373,7 +382,7 @@ class App {
       // facing is predicted too: toward the stick while you steer, toward the
       // server's facing when it says you are squared up to a foe (or at rest),
       // eased the short way round so a turn never steps with the snapshots
-      const want = selfFacing(vv.trot, /** @type {[number, number]} */ (this.lastVec), !!this.snap?.me?.fc);
+      const want = selfFacing(vv.trot, /** @type {[number, number]} */ (this.steer.vec), !!this.snap?.me?.fc);
       this.face = easeAngle(this.face ?? vv.rot, want, SELF_TURN_RATE, dt);
       vv.rot = this.face;
     };
@@ -766,7 +775,7 @@ class App {
   dash(world = null) {
     const me = this.snap?.me;
     if (!me || me.dead) return;
-    const [wx, wz] = world || this.lastVec;
+    const [wx, wz] = world || this.steer.vec;
     const m = Math.hypot(wx, wz);
     const dir = m > 0.15 ? [wx / m, wz / m] : null;
     this.send({ t: 'in', dodge: dir ? [Math.round(dir[0] * 100) / 100, Math.round(dir[1] * 100) / 100] : true, act: 1 });
@@ -781,6 +790,7 @@ class App {
     if (!v || me.dg > 0.15 || (v.flags & F.ROOTED)) return;
     const foe = me.tgt != null ? this.scene.views.get(me.tgt) : null;
     const [dx, dz] = dodgeDir(dir ? dir[0] : 0, dir ? dir[1] : 0, this.face ?? v.rot, this.pred, foe && !(foe.flags & F.DEAD) ? foe : null);
+    this.pull = { x: 0, z: 0 };
     this.dashP.start(dx, dz);
   }
 
@@ -907,21 +917,24 @@ class App {
     if (next !== this.dynRes) { this.dynRes = Math.round(next * 100) / 100; P.slowFor = 0; P.fastFor = 0; this.resize(); }
   }
 
+  /**
+   * Tell the sim where the stick is. Our own heir follows it at once
+   * (steer.vec); the server is told as often as it can use it.
+   */
   sendMovement(now) {
     const [sx, sy] = this.input.get();
-    const m = Math.hypot(sx, sy);
-    let mx = 0, mz = 0;
-    if (m > 0.05) [mx, mz] = this.scene.stickToWorld(sx, sy);
-    const changed = Math.abs(mx - this.lastVec[0]) > 0.06 || Math.abs(mz - this.lastVec[1]) > 0.06;
-    const moving = m > 0.05;
-    if (changed || (moving && now - this.lastSend > 250)) {
-      this.lastVec = [mx, mz];
-      this.lastSend = now;
-      this.send({ t: 'in', mx: Math.round(mx * 100) / 100, mz: Math.round(mz * 100) / 100, act: moving ? 1 : 0 });
-    } else if (now - this.lastSend > 2000 && now - this.input.lastAct < 2000) {
-      this.lastSend = now;
-      this.send({ t: 'in', mx: 0, mz: 0, act: 1 });
+    const [mx, mz] = Math.hypot(sx, sy) > 0.05 ? this.scene.stickToWorld(sx, sy) : [0, 0];
+    const say = this.steer.frame(now, mx, mz);
+    if (say) this.move(say[0], say[1]);
+    else if (now - this.steer.sent > 20000 && now - this.input.lastAct < 20000) {
+      // still here, just not walking: keeps the heir from going idle
+      this.steer.sent = now;
+      this.move(0, 0, 1);
     }
+  }
+
+  move(mx, mz, act = mx || mz ? 1 : 0) {
+    this.send({ t: 'in', mx: Math.round(mx * 100) / 100, mz: Math.round(mz * 100) / 100, act });
   }
 }
 

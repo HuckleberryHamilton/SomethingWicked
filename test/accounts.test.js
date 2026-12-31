@@ -12,14 +12,15 @@ import { Sim } from '../shared/sim/sim.js';
 import { PROTOCOL } from '../shared/protocol.js';
 import { cleanPlayer, playerKey } from '../shared/player.js';
 import { affinityKeys, cleanLoadout } from '../shared/data/progression.js';
+import { unpacker } from './unpack.js';
 
 const season = { length: 43200, firstRaid: 1200, raidEvery: 2700, raidLength: 600 };
 
 function client(shard) {
-  const handlers = {};
+  const handlers = {}, open = unpacker();
   const c = { open: true, ip: '1', backlog: 0, got: [], code: null,
     on: (k, f) => { handlers[k] = f; },
-    send: (s) => c.got.push(JSON.parse(s)),
+    send: (s) => c.got.push(open(s)),
     close: (code) => { if (!c.open) return; c.open = false; c.code = code; handlers.close?.(); } };
   shard.onConn(c);
   c.hello = (extra) => { handlers.message(JSON.stringify({ t: 'hello', v: PROTOCOL, ...extra })); return c; };

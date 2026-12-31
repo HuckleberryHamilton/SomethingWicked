@@ -3,7 +3,12 @@
 // backoff; the server keeps the heir "lingering" for a few seconds so a
 // dropped phone connection is not a free kill or a free escape.
 import { PROTOCOL } from '../../shared/protocol.js';
+import { SnapDecoder, packMove, isMove } from '../../shared/wire.js';
+import { SnapClock } from '../render/views.js';
 import { store } from '../store.js';
+
+/** Snapshots come ten a second. This many seconds without one and the line is dead, whatever the socket says. */
+const SILENT_FOR = 6;
 
 export class SocketTransport {
   /**
@@ -30,8 +35,32 @@ export class SocketTransport {
     this.queue = [];
     this.snapInterval = 100;
     this.snapAge = 0;
+    /** when the latest snapshot is due on screen */
+    this.snapDue = 0;
+    this.clock = new SnapClock();
     this.status = 'connecting';
+    /** seconds since the last snapshot, counted only once they have started */
+    this.quiet = -1;
+    /** @type {any} */ this.retry = 0;
+    this.timer = setInterval(() => this.watch(), 1000);
     this.connect();
+  }
+
+  /**
+   * A phone that changes from wifi to mobile can keep a socket that looks open
+   * and never speaks again. Counted in our own ticks, so a phone waking from
+   * sleep gives the line time to catch up before it is judged.
+   */
+  watch() {
+    if (this.quiet < 0 || ++this.quiet < SILENT_FOR) return;
+    this.quiet = -1;
+    const ws = this.ws;
+    if (!ws) return;
+    // close() on a dead line waits for an answer that never comes: let go now
+    const gone = ws.onclose;
+    ws.onclose = ws.onmessage = ws.onerror = ws.onopen = null;
+    try { ws.close(); } catch { /* ignore */ }
+    gone?.call(ws, /** @type {any} */ ({ code: 1006 }));
   }
 
   hello() {
@@ -61,7 +90,12 @@ export class SocketTransport {
 
   connect() {
     const ws = new WebSocket(this.url);
+    ws.binaryType = 'arraybuffer';
     this.ws = ws;
+    this.quiet = -1;
+    this.clock.reset();
+    // what the server has told this connection so far; a new one starts blank
+    const dec = new SnapDecoder();
     ws.onopen = () => {
       this.tries = 0;
       this.restarting = 0;
@@ -71,7 +105,18 @@ export class SocketTransport {
     };
     ws.onmessage = (e) => {
       let msg;
-      try { msg = JSON.parse(e.data); } catch { return; }
+      if (typeof e.data === 'string') { try { msg = JSON.parse(e.data); } catch { return; } }
+      else {
+        // each packed message builds on the ones before it, so after one that
+        // makes no sense only a fresh connection can be trusted
+        try { msg = dec.open(e.data); } catch (err) { console.warn('bad message, reconnecting', err); ws.onmessage = null; ws.close(); return; }
+        if (msg.t === 'snap') {
+          this.quiet = 0;
+          const at = msg.time * 1000, gap = at - this.clock.last;
+          this.snapDue = this.clock.due(at, performance.now());
+          this.snapInterval = gap > 0 && gap < 1000 ? gap : 100;
+        }
+      }
       if (msg.t === 'auth') {
         // signed in with a password: this device stays signed in with the key
         store.set('key', msg.key);
@@ -89,6 +134,7 @@ export class SocketTransport {
       this.cb(msg);
     };
     ws.onclose = (e) => {
+      this.quiet = -1;
       // signed in elsewhere: reconnecting would just throw the other one off
       if (e.code === 4002) { this.status = 'replaced'; this.cb({ t: 'net', status: 'replaced' }); return; }
       // the server runs a newer game than this page: only a reload can fix that
@@ -102,7 +148,7 @@ export class SocketTransport {
       let wait;
       if (restart) { this.restarting--; wait = 1000; }
       else wait = Math.min(8000, 400 * 2 ** this.tries++);
-      setTimeout(() => this.connect(), wait);
+      this.retry = setTimeout(() => this.connect(), wait);
     };
     ws.onerror = () => { try { ws.close(); } catch { /* ignore */ } };
   }
@@ -110,9 +156,21 @@ export class SocketTransport {
   onMessage(cb) { this.cb = cb; }
 
   send(msg) {
+    if (isMove(msg)) {
+      // the message sent most, so the smallest; a stick from before the line dropped is no use after it
+      if (this.ws && this.ws.readyState === 1) this.ws.send(packMove(msg.mx, msg.mz));
+      return;
+    }
     const s = JSON.stringify(msg);
     if (this.ws && this.ws.readyState === 1) this.ws.send(s);
     else if (msg.t !== 'in') this.queue.push(s);
+  }
+
+  /** Hang up for good. */
+  stop() {
+    clearInterval(this.timer);
+    clearTimeout(this.retry);
+    if (this.ws) { this.ws.onclose = null; this.ws.close(); }
   }
 
   update() {}

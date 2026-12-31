@@ -1,6 +1,6 @@
 // @ts-check
-// Minimal RFC 6455 WebSocket server on top of node:http. Text frames, ping/
-// pong and close only; enough for a JSON game protocol with no dependencies.
+// Minimal RFC 6455 WebSocket server on top of node:http: text and binary
+// messages, ping/pong and close; enough for a game protocol with no dependencies.
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
@@ -11,7 +11,7 @@ export function acceptKey(key) {
   return createHash('sha1').update(key + GUID).digest('base64');
 }
 
-/** One connected socket. Emits 'message' (string) and 'close'. */
+/** One connected socket. Emits 'message' (a string, or a Buffer for a binary message) and 'close'. */
 export class WsConn extends EventEmitter {
   /** @param {import('node:net').Socket} sock @param {string} ip */
   constructor(sock, ip) {
@@ -20,7 +20,11 @@ export class WsConn extends EventEmitter {
     this.ip = ip;
     this.buf = Buffer.alloc(0);
     this.open = true;
+    /** a message still arriving in pieces, and whether it is binary */
     this.frag = null;
+    this.fragBin = false;
+    /** when anything last arrived, pongs included (the shard drops a socket gone silent) */
+    this.heard = Date.now();
     sock.setNoDelay(true);
     sock.on('data', (d) => this.onData(d));
     sock.on('close', () => this.finish());
@@ -28,6 +32,7 @@ export class WsConn extends EventEmitter {
   }
 
   onData(d) {
+    this.heard = Date.now();
     this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
     if (this.buf.length > MAX_FRAME * 2) return this.close(1009);
     while (this.open) {
@@ -44,35 +49,45 @@ export class WsConn extends EventEmitter {
       if (!masked) return this.close(1002); // clients must mask
       if (b.length < off + 4 + len) return;
       const mask = b.subarray(off, off + 4);
-      const payload = Buffer.from(b.subarray(off + 4, off + 4 + len));
+      const payload = Buffer.allocUnsafe(len);
+      b.copy(payload, 0, off + 4, off + 4 + len);
       for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
       this.buf = b.subarray(off + 4 + len);
       if (op === 0x8) return this.close(1000);
       if (op === 0x9) { this.frame(0xa, payload); continue; }
       if (op === 0xa) continue;
-      if (op === 0x1 || op === 0x0) {
+      if (op === 0x1 || op === 0x2 || op === 0x0) {
+        // a piece with nothing to continue, or a new message inside another
+        if ((op === 0x0) !== (this.frag !== null)) return this.close(1002);
+        if (op) this.fragBin = op === 0x2;
         if (!fin) { this.frag = this.frag ? Buffer.concat([this.frag, payload]) : payload; if (this.frag.length > MAX_FRAME) return this.close(1009); continue; }
         const msg = this.frag ? Buffer.concat([this.frag, payload]) : payload;
         this.frag = null;
-        this.emit('message', msg.toString('utf8'));
+        this.emit('message', this.fragBin ? msg : msg.toString('utf8'));
         continue;
       }
-      return this.close(1003); // binary not supported
+      return this.close(1002);
     }
   }
 
+  /** Header and payload in one write, so a small message is one packet. @param {number} op @param {Uint8Array} payload */
   frame(op, payload) {
     if (!this.open) return;
-    const len = payload.length;
-    let head;
-    if (len < 126) { head = Buffer.alloc(2); head[1] = len; }
-    else if (len < 65536) { head = Buffer.alloc(4); head[1] = 126; head.writeUInt16BE(len, 2); }
-    else { head = Buffer.alloc(10); head[1] = 127; head.writeUInt32BE(0, 2); head.writeUInt32BE(len, 6); }
-    head[0] = 0x80 | op;
-    this.sock.write(Buffer.concat([head, payload]));
+    const len = payload.length, head = len < 126 ? 2 : len < 65536 ? 4 : 10;
+    const out = Buffer.allocUnsafe(head + len);
+    out[0] = 0x80 | op;
+    if (head === 2) out[1] = len;
+    else if (head === 4) { out[1] = 126; out.writeUInt16BE(len, 2); }
+    else { out[1] = 127; out.writeUInt32BE(0, 2); out.writeUInt32BE(len, 6); }
+    out.set(payload, head);
+    this.sock.write(out);
   }
 
-  send(str) { this.frame(0x1, Buffer.from(str, 'utf8')); }
+  /** @param {string|Uint8Array} msg text, or bytes for a binary message */
+  send(msg) { if (typeof msg === 'string') this.frame(0x1, Buffer.from(msg, 'utf8')); else this.frame(0x2, msg); }
+
+  /** Ask the other end to answer; browsers do it by themselves. */
+  ping() { this.frame(0x9, Buffer.alloc(0)); }
 
   /** Bytes queued in the kernel buffer; used to drop snapshots for slow clients. */
   get backlog() { return this.sock.writableLength; }
