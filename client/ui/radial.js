@@ -2,11 +2,54 @@
 // The quick button's radial: a fan of choices above it. Slide onto one and let
 // go, or let go first and tap one. Tapping anywhere else puts it away.
 
-/** @typedef {{ key:string, name:string, icon:string, cd?:number, ap?:number, poor?:boolean, on?:boolean }} Choice */
+/** @typedef {{ key:string, name:string, icon:string, cd?:number, ap?:number, poor?:boolean, on?:boolean, own?:string }} Choice */
 
 const SIZE = 58;
 /** Two rings: the near one takes the first four, so the names do not collide. */
 const RINGS = [{ r: 112, n: 4 }, { r: 190, n: 7 }];
+/**
+ * More than the fan holds (an old heir knows twenty and more): a block of rows
+ * above the button instead, the first of them nearest the thumb.
+ */
+const FAN = RINGS.reduce((n, r) => n + r.n, 0);
+const CELL = { w: 68, h: 76, small: 62 };
+
+/**
+ * Where each of n choices goes, as screen points: the fan while it fits, then
+ * rows that fill upward from the button, bent a little toward the thumb.
+ * @param {number} n @param {{x:number, y:number}} at the button's middle
+ * @param {number} W @param {number} H the screen
+ */
+export function layout(n, at, W, H) {
+  const lim = (v, max) => Math.max(SIZE / 2 + 4, Math.min(max - SIZE / 2 - 4, v));
+  /** @type {{x:number, y:number}[]} */
+  const out = [];
+  if (n <= FAN) {
+    let left = n;
+    for (const ring of RINGS) {
+      const row = Math.min(left, ring.n);
+      for (let i = 0; i < row; i++) {
+        const ang = Math.PI * (1 + (i + 0.5) / row);
+        out.push({ x: lim(at.x + Math.cos(ang) * ring.r, W), y: lim(at.y + Math.sin(ang) * ring.r, H) });
+      }
+      left -= row;
+    }
+    return out;
+  }
+  // as many columns as it takes to stay under the top of the screen
+  const room = Math.max(1, Math.floor((at.y - 64 - 96) / CELL.h) + 1);
+  const cols = Math.min(Math.floor((W - 12) / CELL.small), Math.max(5, Math.ceil(n / room)));
+  const w = Math.min(CELL.w, (W - 12) / cols), rows = Math.ceil(n / cols);
+  const h = Math.min(CELL.h, rows > 1 ? (at.y - 64 - 96) / (rows - 1) : CELL.h);
+  const mid = Math.max(6 + (cols * w) / 2, Math.min(W - 6 - (cols * w) / 2, at.x));
+  // each row starts under the thumb and works outward, so the near ones are near
+  const order = Array.from({ length: cols }, (_, i) => i).sort((a, b) => Math.abs(mid + (a - (cols - 1) / 2) * w - at.x) - Math.abs(mid + (b - (cols - 1) / 2) * w - at.x));
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / cols), c = order[i % cols];
+    out.push({ x: mid + (c - (cols - 1) / 2) * w, y: at.y - 96 - r * h });
+  }
+  return out;
+}
 
 export class Radial {
   constructor() {
@@ -46,7 +89,6 @@ export class Radial {
     const a = anchor.getBoundingClientRect();
     this.at = { x: a.left + a.width / 2, y: a.top + a.height / 2 };
     document.getElementById('app')?.appendChild(el);
-    /** @type {HTMLElement} */ (el.firstChild).style.top = Math.max(60, this.at.y - 262) + 'px';
     window.addEventListener('pointerup', this.release);
     this.update();
   }
@@ -58,24 +100,24 @@ export class Radial {
     if (sig !== this.drawn) {
       this.drawn = sig;
       this.el.querySelectorAll('[data-rk]').forEach((b) => b.remove());
-      let start = 0;
-      for (const ring of RINGS) {
-        const row = items.slice(start, start + ring.n);
-        row.forEach((c, i) => {
-          const ang = Math.PI * (1 + (i + 0.5) / row.length);
-          const clamp = (v, max) => Math.max(SIZE / 2 + 4, Math.min(max - SIZE / 2 - 4, v));
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.dataset.rk = c.key;
-          b.style.left = clamp(this.at.x + Math.cos(ang) * ring.r, window.innerWidth) + 'px';
-          b.style.top = clamp(this.at.y + Math.sin(ang) * ring.r, window.innerHeight) + 'px';
-          b.setAttribute('aria-label', c.name);
-          b.innerHTML = `<svg><use href="#i-${c.icon}"/></svg><small></small><i></i>`;
-          /** @type {HTMLElement} */ (b.querySelector('small')).textContent = c.name;
-          this.el?.appendChild(b);
-        });
-        start += ring.n;
-      }
+      const full = items.length > FAN;
+      this.el.classList.toggle('full', full);
+      const at = layout(items.length, this.at, window.innerWidth, window.innerHeight);
+      items.forEach((c, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.rk = c.key;
+        b.style.left = at[i].x + 'px';
+        b.style.top = at[i].y + 'px';
+        if (c.own) b.style.setProperty('--own', c.own);
+        b.classList.toggle('own', !!c.own);
+        b.setAttribute('aria-label', c.name);
+        b.innerHTML = `<svg><use href="#i-${c.icon}"/></svg><small></small><i></i>`;
+        /** @type {HTMLElement} */ (b.querySelector('small')).textContent = c.name;
+        this.el?.appendChild(b);
+      });
+      const top = Math.min(...at.map((p) => p.y));
+      /** @type {HTMLElement} */ (this.el.firstChild).style.top = (full ? Math.max(14, top - 62) : Math.max(60, this.at.y - 262)) + 'px';
     }
     for (const c of items) {
       const b = /** @type {HTMLElement|null} */ (this.el.querySelector(`[data-rk="${c.key}"]`));

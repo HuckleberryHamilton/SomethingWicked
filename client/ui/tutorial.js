@@ -38,7 +38,7 @@ const STEPS = [
     show: (s) => s.me.rel >= 2, done: (s) => s.me.rel < 2 },
   { id: 'ap', text: 'Abilities spend AP (the right-hand vial). It refills over time and with every blow you land.',
     show: (s) => s.me.ap < 40 && s.me.tgt != null, done: (s) => s.me.ap >= 90 },
-  { id: 'calling', text: (t) => `Level 3: choose a calling. ${affinityKeys(t.faction).map((k) => AFFINITIES[k].name).join(', ')}: each adds two abilities and a gift.`,
+  { id: 'calling', text: (t) => `Level 3: choose a calling. ${affinityKeys(t.faction).map((k) => AFFINITIES[k].name).join(', ')}: each adds three abilities and a gift.`,
     show: (s) => !!s.me.affOffer, done: (s) => !s.me.affOffer },
   { id: 'delve', text: 'A delve! It opens for a while, then collapses. Go in with the button: rooms of monsters, a keeper, a chest, a portal home.',
     show: (s) => s.me.dv >= 0, done: (s) => !!s.me.dl || s.me.dv < 0 },

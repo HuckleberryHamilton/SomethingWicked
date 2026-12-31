@@ -333,7 +333,8 @@ test('no special counts for anything after its heir falls, and a missing target 
   for (const k of ['powder_keg']) { const ap = (p.ap = 500); p.cds = [0, 0, 0]; castKey(sim, p, k); assert.equal(p.ap, ap); }
   use(sim, p, 'cold_iron'); use(sim, p, 'quickdraw');
   const snap = buildSnapshot(sim, p, newSession(), []);
-  assert.ok(snap.me.ir > 0 && snap.me.irn === 3 && snap.me.qk > 0);
+  const me = /** @type {any} */ (snap.me);
+  assert.ok(me.ir > 0 && me.irn === 3 && me.qk > 0);
   p.boons = {};
   sim.kill(p, null);
   assert.ok(!p.ironUntil && !p.quickUntil);

@@ -21,7 +21,7 @@ import { cleanPlayer, slotName, SLOTS } from '../shared/player.js';
 import { buildWorld } from '../shared/world.js';
 import { ZONES, RULINGS, FACTION_INFO } from '../shared/constants.js';
 import { QUALITY, ITEMS, RESOURCES, DECOR, itemName, gearStats } from '../shared/data/items.js';
-import { ABILITIES, ABILITY_BY_KEY, RELICS } from '../shared/data/progression.js';
+import { ABILITIES, ABILITY_BY_KEY, AFFINITIES, RELICS } from '../shared/data/progression.js';
 import { gearScore, esc, DECOR_ICON } from './ui/hud.js';
 import { deathRuling } from '../shared/zones.js';
 import { store, loadSettings } from './store.js';
@@ -33,6 +33,9 @@ import { dodgeDir } from '../shared/sim/combat.js';
 import { F } from '../shared/protocol.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+/** rev18: what is heard when one of the wider library goes off nearby. */
+const ART_SOUND = { kegburst: 'blast', hellburst: 'blast', blunderbuss: 'crit', bell: 'bell', absolved: 'bell', standard: 'shrine', witching: 'bell', lullaby: 'lull', white_hart: 'summon', peregrine: 'summon', spring_gun: 'summon', hellmouth: 'summon' };
 
 class App {
   constructor() {
@@ -479,6 +482,8 @@ class App {
         if (ev.k === 'firedamp' && Math.hypot(ev.x - me.x, ev.z - me.z) < 30) sfx('blast');
         if ((ev.k === 'pack' || ev.k === 'bear') && ev.id === this.you) sfx('summon');
         if (ev.k === 'portal') sfx('portal');
+        // rev18: the loud ones are heard by whoever is near
+        if (ART_SOUND[ev.k] && Math.hypot(ev.x - me.x, ev.z - me.z) < 22) sfx(ART_SOUND[ev.k]);
         sc.onEvent(ev);
         break;
       default: sc.onEvent(ev);
@@ -501,8 +506,11 @@ class App {
     const lines = ['Choose a boon when the fight allows'];
     // the last two levels bring nothing new: they are for the long walk home and the last stand
     if (level === 24 && from < 24) lines.push('No new abilities come now. Bring your best things home, then go out in a blaze of glory.');
+    // the calling's own come at 3, 8 and 16
+    const own = (AFFINITIES[this.snap?.me.aff]?.abilities || []).filter((a) => a.lvl > from && a.lvl <= level && a.lvl > 3);
+    if (own.length) lines.push(`Your calling teaches you <b>${own.map((a) => esc(a.name)).join(', ')}</b>`);
     if (fresh.length) lines.push(`New abilit${fresh.length > 1 ? 'ies' : 'y'}: <b>${fresh.map((a) => esc(a.name)).join(', ')}</b>. Ready ${fresh.length > 1 ? 'them' : 'it'} in Bag › Skills, or hold an ability button.`);
-    this.hud.splash({ title: `Level ${level}`, kind: 'level', icon: 'star', color: '#e8c35a', big: fresh.length > 0, lines });
+    this.hud.splash({ title: `Level ${level}`, kind: 'level', icon: 'star', color: '#e8c35a', big: fresh.length + own.length > 0, lines });
   }
 
   /** Something crafted, brewed, built or bought. */
@@ -729,7 +737,7 @@ class App {
     if (!me) return [];
     return [
       { key: 'dodge', name: 'Dash', icon: 'hud-dash', cd: Math.max(0, me.dg) },
-      ...me.sp.map(([key, cd, , ap]) => ({ key, name: ABILITY_BY_KEY[key].name, icon: ABILITY_BY_KEY[key].icon, cd, ap, poor: me.ap < ap })),
+      ...me.sp.map(([key, cd, , ap]) => ({ key, name: ABILITY_BY_KEY[key].name, icon: ABILITY_BY_KEY[key].icon, own: ABILITY_BY_KEY[key].aff ? AFFINITIES[ABILITY_BY_KEY[key].aff]?.color : '', cd, ap, poor: me.ap < ap })),
     ];
   }
 
@@ -738,7 +746,9 @@ class App {
     const cur = this.quickKey();
     const list = this.quickChoices().filter((c) => c.key !== cur);
     if (this.snap?.me.rel > 0) list.push({ key: 'home', name: 'Home', icon: 'hud-home' });
-    return list;
+    // when there are rows of them, the dash, the way home and the calling's own sit nearest the thumb
+    const near = (c) => (c.key === 'dodge' ? 0 : c.key === 'home' ? 1 : c.own ? 2 : 3);
+    return list.length > 11 ? list.sort((a, b) => near(a) - near(b)) : list;
   }
 
   chooseQuick(b) {

@@ -219,7 +219,7 @@ export class Hud {
     if (A) { seal.querySelector('use')?.setAttribute('href', '#i-' + (A.crest || A.icon)); seal.title = A.name; }
   }
 
-  /** A calling chosen: a moment for it, and its two abilities fly into the arc. */
+  /** A calling chosen: a moment for it, and its abilities fly into the arc. */
   callingChosen(A) {
     this.splash({ title: A.name, sub: 'Your calling', icon: A.crest || A.icon, crest: !!A.crest, color: A.color, big: true, lines: [esc(A.tag || ''), (A.abilities || []).map((a) => `<em style="color:${A.color}">${esc(a.name)}</em>`).join(' · ')] });
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
@@ -448,7 +448,7 @@ export class Hud {
     this.html('qp-body', html);
   }
 
-  /** Small effect chips under the name: shield, empowered, beguiled, rooted, wounded, wading. */
+  /** Small effect chips under the name: shield, empowered, beguiled, wounded, wading, and what the wider library puts on you. */
   buffs(me, inv) {
     const html = this.effects(me, inv).map(([ic, cls, t]) => `<i class="${cls}" title="${esc(t)}">${icon(ic)}</i>`).join('');
     this.html('buffs', html);
@@ -460,6 +460,13 @@ export class Hud {
     if (me.sh > 0) chips.push(['shield', 'cool', `Shield ${me.sh}`]);
     if (me.emp > 0) chips.push(['curse', 'good', `Empowered ${Math.ceil(me.emp)}s`]);
     if (me.mn > 0) chips.push(['shield', 'good', `Cursed Mantle ${Math.ceil(me.mn)}s`]);
+    // rev18
+    if (me.ir > 0) chips.push(['hs-cold-iron', 'good', `Cold Iron: turns ${me.irn} more blow${me.irn === 1 ? '' : 's'}`]);
+    if (me.qk > 0) chips.push(['hs-quickdraw', 'good', `Quickdraw ${Math.ceil(me.qk)}s`]);
+    if (me.lc > 0) chips.push(['ws-leechcraft', 'good', `Leechcraft: your blows heal, ${Math.ceil(me.lc)}s`]);
+    if (me.bk > 0) chips.push(['hs-bell-book', 'good', `Bell, Book and Candle ${Math.ceil(me.bk)}s`]);
+    if (me.se > 0) chips.push(['ws-sin-eater', 'gold', `Sin-Eater: ${Math.ceil(me.se)}s until it is settled`]);
+    if (me.st) chips.push(['hs-standard', 'good', 'By the standard']);
     if (me.bg > 0) chips.push(['eye', 'bad', 'Beguiled']);
     if (me.wnd) chips.push(['heart', 'bad', `Wounded ${me.wnd}s`]);
     if (me.wd) chips.push(['gel', 'cool', 'Wading: slowed']);
@@ -485,6 +492,8 @@ export class Hud {
     if (v.flags & F.MARKED) tags.push('marked');
     if (v.flags & F.ROOTED) tags.push('rooted');
     if (v.flags & F.BEGUILED) tags.push('beguiled');
+    if (v.flags & F.ASLEEP) tags.push('asleep');
+    if (v.flags & F.AFRAID) tags.push('afraid');
     if (v.flags & F.ENRAGED) tags.push('enraged');
     if (v.flags & F.SHIELD) tags.push('shielded');
     if (!isP && scaleOf(v.extra) > 1 && MONSTERS[v.extra]?.elite) tags.push('elite');

@@ -168,7 +168,7 @@ svg { width: 22px; height: 22px; display: block; }
 /* rev13: the calling's crest is the seal; it brings its own rim, so the wax disc goes */
 #arc-seal { background: none; box-shadow: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
 #arc-seal svg { width: 26px; height: 26px; }
-/* choosing a calling: its two abilities fly into the arc */
+/* choosing a calling: its abilities fly into the arc */
 .flyab { position: fixed; z-index: 40; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; display: grid; place-items: center; pointer-events: none; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 60%, #fff 10%), color-mix(in srgb, var(--c) 25%, #120e16)); box-shadow: 0 0 22px color-mix(in srgb, var(--c) 70%, transparent), inset 0 0 0 2px color-mix(in srgb, var(--c) 70%, #fff 10%); }
 .flyab svg { width: 30px; height: 30px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
 /* potions: a row along the bottom */
@@ -641,6 +641,11 @@ body.lefty #chat:not(.open) #chat-log { text-align: right; }
 #radial button { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: var(--panel2); border: 2px solid var(--acc); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.5); touch-action: none; }
 #radial button svg { width: 26px; height: 26px; }
 #radial button small { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 700 10.5px var(--ui); text-shadow: 0 1px 2px #000, 0 0 5px #000; pointer-events: none; }
+#radial button.own { border-color: var(--own); }
+/* an old heir's twenty and more: smaller buttons in rows, names on two lines */
+#radial.full button { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
+#radial.full button svg { width: 24px; height: 24px; }
+#radial.full button small { white-space: normal; width: 66px; text-align: center; line-height: 1.02; font-size: 9.5px; }
 #radial button i { position: absolute; top: -5px; right: -5px; font: 800 10px/1 var(--ui); font-style: normal; padding: 2px 5px; border-radius: 7px; background: rgba(10, 8, 16, .9); color: var(--ap); }
 #radial button i:empty { display: none; }
 #radial button.wait { filter: brightness(.55); } #radial button.wait i, #radial button.poor i { color: #ff8a7a; }

@@ -10,7 +10,7 @@ import { ABILITIES, AFFINITIES, apCost } from '../shared/data/progression.js';
 
 const level = +(process.argv[2] || 20);
 
-/** @param {string} faction @param {string|null} aff @param {any} ab @param {number} n */
+/** @param {"witch"|"hunter"} faction @param {string|null} aff @param {any} ab @param {number} n */
 function trial(faction, aff, ab, n) {
   const sim = new Sim({ seed: 7, bots: 0, rngSeed: 5 });
   const h = sim.createHouse({ name: 'T', given: 'T', faction, human: true });

@@ -11,6 +11,7 @@ import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout, reveal, DTILE } from '../../shared/delves.js';
 import { caveView, drawCave, drawMouths, caveLights } from './caves.js';
+import { artFx, artGround, artGroundGlow, drawArtFx, artSigns, ART_ZONES } from './arts.js';
 import { inCaveSpace } from '../../shared/caves.js';
 import { F } from '../../shared/protocol.js';
 import { easeAngle, TURN_RATE } from './turn.js';
@@ -112,6 +113,7 @@ const ZONE_LOOK = {
   cinders: { disc: [1, 0.35, 0.1, 1], ring: [1, 0.5, 0.15, 1], p: [1, 0.55, 0.2], rate: 0.8 },
   cauldron: { disc: [0.3, 0.85, 0.45, 1], ring: [0.5, 1, 0.6, 1], p: [0.6, 1, 0.65], rate: 0.6, up: true },
   caltrops: { disc: [0.55, 0.55, 0.6, 1], ring: [0.8, 0.8, 0.85, 1], p: [0.9, 0.9, 1], rate: 0.35, still: true },
+  ...ART_ZONES, // rev18
 };
 
 export class Scene {
@@ -234,7 +236,7 @@ export class Scene {
     for (const k of monsterMeshes()) m[k] = up(M.monster(k));
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
     for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard', 'glowcap', 'jet']) m['n_' + k] = up(M.node(k));
-    for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame']) m[k] = up(M.simple(k));
+    for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame', 'keg', 'banner', 'brand', 'clock', 'hand', 'maw']) m[k] = up(M.simple(k));
     // a melee blow's slash: a thin arc in the side's colour, brightest where the blade ends
     for (const f of /** @type {const} */ (['witch', 'hunter'])) m['arc_' + f] = R.mesh(slashArc(mix(FAC_COL[f], [1, 1, 1], 0.35)).data());
   }
@@ -511,6 +513,7 @@ export class Scene {
       case 'mantle': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.8, col: hex('#e2d2a8') }); this.fx.push({ k: 'pillar', x: ev.x, z: ev.z, r: 0.8, t0: T, life: 1.0, col: hex('#8a6ab8') }); this.burst(ev.x, y + 1, ev.z, 28, [0.55, 0.4, 0.75], 3, 1.0, 0.7, -1, true); break;
       case 'reckoning': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: hex('#e2d2a8') }); this.burst(ev.x, y + 0.6, ev.z, 46, [0.45, 0.25, 0.6], 8, 0.7, ev.r * 0.8); this.burst(ev.x, y + 0.6, ev.z, 20, [0.9, 0.85, 0.7], 5, 0.6, ev.r * 0.6); this.shake = Math.max(this.shake, 0.2); break;
       case 'portal': this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 3, t0: T, life: 1.4, col: hex('#9fd0ff') }); this.burst(ev.x, y + 0.6, ev.z, 60, [0.6, 0.8, 1], 5, 1.5, 1.6, -3, true); break;
+      default: artFx(this, ev, y); // rev18: the wider library (render/arts.js)
     }
     void v;
   }
@@ -1138,8 +1141,9 @@ export class Scene {
         const elite = scaleOf(v.extra) > 1;
         const ally = v.flags & F.ALLY;
         const spirit = v.extra === 'spirit_wolf' || v.extra === 'illusion_w' || v.extra === 'illusion_h' || v.extra === 'revenant_w' || v.extra === 'revenant_h';
-        const tint = flash || (spirit ? [0.55, 0.85, 1, 0.42 + 0.08 * Math.sin(T * 6 + v.id)] : ally ? [0.4, 1, 0.75, 0.22] : v.flags & F.BEGUILED ? [1, 0.6, 1, 0.3] : v.flags & F.ENRAGED ? [1, 0.2, 0.15, 0.25] : v.flags & F.ROOTED ? [0.3, 0.8, 0.3, 0.3] : elite && !ally ? [0.9, 0.55, 0.15, 0.16] : null);
+        const tint = flash || (spirit ? [0.55, 0.85, 1, 0.42 + 0.08 * Math.sin(T * 6 + v.id)] : ally ? [0.4, 1, 0.75, 0.22] : v.flags & F.BEGUILED ? [1, 0.6, 1, 0.3] : v.flags & F.ENRAGED ? [1, 0.2, 0.15, 0.25] : v.flags & F.ROOTED ? [0.3, 0.8, 0.3, 0.3] : v.flags & F.ASLEEP ? [0.45, 0.5, 0.85, 0.3] : elite && !ally ? [0.9, 0.55, 0.15, 0.16] : null);
         R.draw(this.meshes[modelOf(v.extra)] || this.meshes.gorb, m, tint);
+        if (!shadowPass && v.flags & (F.ASLEEP | F.AFRAID)) artSigns(this, v, y, bodyOf('m', v.extra).top);
         if (!shadowPass && spirit && Math.random() < 0.2) this.burst(v.x, y + 0.6, v.z, 1, [0.6, 0.85, 1], 0.6, 0.7, 0.4, -1, true);
         if (!shadowPass && elite && Math.random() < 0.15) this.burst(v.x, y + 1.6 * scaleOf(v.extra), v.z, 1, [1, 0.6, 0.2], 1, 1, 1, -1);
         if (!shadowPass && boss && Math.random() < 0.2) this.burst(v.x, y + 4, v.z, 1, [0.5, 0.9, 0.3], 1, 1.4, 2.5, -1);
@@ -1151,7 +1155,7 @@ export class Scene {
       } else if (v.kind === 't') {
         trs(m, v.x, y + 0.03, v.z, 0, 1);
         R.draw(this.meshes.trap, m);
-      }
+      } else if (v.kind === 'z') artGround(this, m, v);
     }
   }
 
@@ -1164,9 +1168,10 @@ export class Scene {
       if (v.kind !== 'z' || !this.near(v.x, v.z, 50)) continue;
       const r = v.hp || 3, G = ZONE_LOOK[v.extra] || ZONE_LOOK.cinders;
       trs(m, v.x, H(v.x, v.z) + 0.1, v.z, 0, r);
-      R.draw(this.meshes.disc, m, G.disc, 0.2 + 0.08 * Math.sin(T * 9 + v.id), 0);
+      R.draw(this.meshes.disc, m, G.disc, (G.dark || 0.2) + 0.08 * Math.sin(T * 9 + v.id), 0);
       trs(m, v.x, H(v.x, v.z) + 0.12, v.z, T * 0.7, r);
       R.draw(this.meshes.ring, m, G.ring, 0.6, 0);
+      artGroundGlow(this, m, v);
       if (Math.random() < G.rate) {
         const a = Math.random() * 6.28, d = Math.random() * r, h = H(v.x, v.z);
         // cinders fall; a cauldron's bubbles rise; caltrops glint where they lie
@@ -1229,7 +1234,9 @@ export class Scene {
     // timed effects
     this.fx = this.fx.filter((f) => T - f.t0 < f.life);
     for (const f of this.fx) {
+      if (T < f.t0) continue;
       const a = (T - f.t0) / f.life;
+      if (drawArtFx(this, m, f, a)) continue;
       if (f.k === 'ring') {
         trs(m, f.x, H(f.x, f.z) + 0.15, f.z, 0, f.r * (0.4 + 0.6 * a));
         R.draw(this.meshes.ring, m, [f.col[0], f.col[1], f.col[2], 1], 1 - a, 0);
