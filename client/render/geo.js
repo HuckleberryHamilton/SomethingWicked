@@ -119,9 +119,10 @@ export class Geo {
    * Smooth normals over vertices [from, to) that share a position, averaging
    * only faces within `crease` radians of each other (area-weighted, since
    * the face normals are summed before normalising). With colors, shared
-   * corners also average their colours: soft gradients for terrain.
+   * corners also average their colours: soft gradients for terrain. Corners
+   * count as shared within 1/grid metres (finer for small things like faces).
    */
-  smooth(from = 0, to = this.count, crease = 0.75, colors = false) {
+  smooth(from = 0, to = this.count, crease = 0.75, colors = false, grid = 32) {
     const v = this.v, S = STRIDE;
     const cosC = Math.cos(crease);
     const n = to - from;
@@ -133,7 +134,7 @@ export class Geo {
     const next = new Int32Array(n).fill(-1);
     for (let i = 0; i < n; i++) {
       const o = (from + i) * S;
-      const kx = Math.round(v[o] * 32) + 524288, kz = Math.round(v[o + 2] * 32) + 524288, ky = Math.round(v[o + 1] * 32) & 2047;
+      const kx = Math.round(v[o] * grid) + 524288, kz = Math.round(v[o + 2] * grid) + 524288, ky = Math.round(v[o + 1] * grid) & 2047;
       const key = (kx * 2097152 + kz) * 2048 + ky;
       const h = head.get(key);
       if (h !== undefined) next[i] = h;

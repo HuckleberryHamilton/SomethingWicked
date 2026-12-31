@@ -50,6 +50,10 @@ const SEASON_LOOK = {
 const FREEZE_LEAN = 1.4;
 const FIRE = [1, 0.55, 0.22];
 const FLASH = [1, 1, 1, 0.55];
+/** Heirs are drawn a little over life size, so they read on a phone; where they stand and what hits them is unchanged. */
+const HEIR_SCALE = 1.1;
+/** where the hand of the arm just drawn is, for what it holds */
+const HAND = new Float32Array(4);
 /** How far the sun's shadow box reaches around the camera (metres, half-size). */
 const SHADOW_R = 46;
 const SUN = (() => { const v = [-0.45, 0.82, 0.35]; const l = Math.hypot(...v); return new Float32Array(v.map((x) => x / l)); })();
@@ -214,24 +218,10 @@ export class Scene {
   buildMeshes() {
     const R = this.r, m = this.meshes;
     const up = (g) => R.mesh(g.smooth(0, g.count, 0.8).data());
-    // heirs come in parts so their gear shows: a head and hands per House look
-    // (skin, hair, beard), the faction's own hat per look, garb and sleeves in
-    // every dye, each hat, and each pair of boots on either side's legs
-    for (const f of /** @type {const} */ (['witch', 'hunter'])) {
-      for (let lk = 0; lk < M.LOOKS_PER_FACTION; lk++) {
-        m[`head_${f}_${lk}`] = up(M.head(f, lk));
-        m[`hand_${f}_${lk}`] = up(M.limb(f, 'hand', lk));
-        m[`hat_${f}_${lk}`] = up(M.hat(f, '', lk));
-      }
-      for (let d = 0; d < DYES.length; d++) {
-        m[`garb_${f}_${d}`] = up(f === 'witch' ? M.witchGarb(d) : M.hunterGarb(d));
-        m[`sleeve_${f}_${d}`] = up(M.limb(f, 'sleeve', 0, d));
-      }
-      m[`leg_${f}`] = up(M.limb(f, 'leg'));
-      for (const k of Object.keys(BOOT_LOOK)) m[`leg_${f}_${k}`] = up(M.limb(f, 'leg', 0, FACTION_DYE[f], k));
-    }
-    for (const k of Object.keys(HAT_LOOK)) m['hat_' + k] = up(M.hat(ITEMS[k]?.fac === 'hunter' ? 'hunter' : 'witch', k));
-    for (const k of ['wand', 'staff', 'sickle', 'crossbow', 'saber']) m['w_' + k] = up(M.weapon(k));
+    // heirs are built as they are met (heirMesh): only their likenesses, for
+    // illusions and revenants, and the weapons are made up front
+    for (const f of /** @type {const} */ (['witch', 'hunter'])) m[f] = this.fine(M.likeness(f));
+    for (const k of Object.keys(M.WEAPON_MESH)) m['w_' + k] = this.fine(M.weapon(k));
     // every mesh the monster table names, so a new monster can't go undrawn
     for (const k of monsterMeshes()) m[k] = up(M.monster(k));
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
@@ -239,6 +229,26 @@ export class Scene {
     for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame', 'keg', 'banner', 'brand', 'clock', 'hand', 'maw']) m[k] = up(M.simple(k));
     // a melee blow's slash: a thin arc in the side's colour, brightest where the blade ends
     for (const f of /** @type {const} */ (['witch', 'hunter'])) m['arc_' + f] = R.mesh(slashArc(mix(FAC_COL[f], [1, 1, 1], 0.35)).data());
+  }
+
+  /** Upload a mesh of small rounded things: normals soften across finer corners. */
+  fine(g) { return this.r.mesh(g.smooth(0, g.count, 1.0, false, 256).data()); }
+
+  /**
+   * One part of an heir, built the first time somebody wears it: the body
+   * (garb in its dye, head in the House's look, hat), an arm, a leg or a cape.
+   * @param {'body'|'arm'|'leg'|'cape'} part @param {'witch'|'hunter'} f
+   */
+  heirMesh(part, f, dye, look, key = '') {
+    const id = `h_${part}_${f}_${dye}_${look}_${key}`;
+    let mesh = this.meshes[id];
+    if (mesh) return mesh;
+    let g;
+    if (part === 'body') { g = f === 'witch' ? M.witchGarb(dye, look) : M.hunterGarb(dye, look); M.head(f, look, g); M.hat(f, key, look, g); }
+    else if (part === 'arm') g = M.limb(f, 'arm', look, dye);
+    else if (part === 'leg') g = M.limb(f, 'leg', 0, dye, key);
+    else g = M.cape(f, dye, look);
+    return (this.meshes[id] = mesh = this.fine(g));
   }
 
   /** How far terrain is kept and drawn (grows with zoom, since fog does). */
@@ -1087,7 +1097,7 @@ export class Scene {
         const stride = moving && !dead ? Math.sin(v.walk) : 0;
         const roll = dead ? 0 : stride * 0.05;
         const breathe = moving || dead ? 1 : 1 + Math.sin(T * 2.2 + v.id) * 0.012;
-        trs(m, v.x, y + bob, v.z, v.rot, 1, breathe, 1, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0), roll);
+        trs(m, v.x, y + bob, v.z, v.rot, HEIR_SCALE, breathe * HEIR_SCALE, HEIR_SCALE, dead ? 1.4 : lean + dash + (pose ? pose[2] : 0), roll);
         const fac = v.extra === 'hunter' ? 'hunter' : 'witch';
         // the House's look (skin, hair, band) on the head and hands; the gear's
         // own look on the rest: the robe's dye, the hat, the boots
@@ -1095,22 +1105,29 @@ export class Scene {
         const [hk, bk, dye, tk, til] = Array.isArray(v.gl) ? v.gl : ['', '', FACTION_DYE[fac], '', 0];
         const dy = Number.isInteger(dye) && dye >= 0 && dye < DYES.length ? dye : FACTION_DYE[fac];
         const tint = flash || (v.flags & F.VEILED ? [0.35, 0.4, 0.75, 0.6] : v.flags & F.LINGER ? [0.6, 0.7, 1, 0.35] : v.flags & F.OATH ? [1, 0.95, 0.75, 0.4] : v.flags & F.WOUNDED ? [0.7, 0.2, 0.2, 0.15] : null);
-        R.draw(this.meshes[`garb_${fac}_${dy}`], m, tint);
-        R.draw(this.meshes[`head_${fac}_${lk}`], m, tint);
-        R.draw((hk && this.meshes['hat_' + hk]) || this.meshes[`hat_${fac}_${lk}`], m, tint);
+        const hunter = fac === 'hunter', hat = hk && HAT_LOOK[hk] ? hk : '', boot = bk && BOOT_LOOK[bk] ? bk : '';
+        R.draw(this.heirMesh('body', fac, dy, lk, hat), m, tint);
+        // the cape trails behind a run, lifts on a dash and stirs when still
+        const flow = dead ? 0 : dash ? 0.75 : moving ? 0.34 + Math.sin(v.walk * 2) * 0.07 : Math.sin(T * 1.7 + v.id) * 0.025;
+        attach(wm, m, 0, 1.17, -0.13, 0, 1, (hunter ? 0.17 : 0.36) + flow, -stride * 0.05);
+        R.draw(this.heirMesh('cape', fac, dy, lk), wm, tint);
         if (!dead) {
-          const lm = (bk && this.meshes[`leg_${fac}_${bk}`]) || this.meshes[`leg_${fac}`];
-          const sm = this.meshes[`sleeve_${fac}_${dy}`], hm = this.meshes[`hand_${fac}_${lk}`];
-          if (fac === 'hunter') {
-            for (const sd of [-1, 1]) { attach(wm, m, sd * 0.13, 0.5, 0, 0, 1, -sd * stride * 0.55); R.draw(lm, wm, tint); }
+          const lm = this.heirMesh('leg', fac, FACTION_DYE[fac], 0, boot), am = this.heirMesh('arm', fac, dy, lk);
+          if (hunter) {
+            for (const sd of [-1, 1]) { attach(wm, m, sd * 0.115, 0.5, 0, sd * 0.12, 1, -sd * stride * 0.6); R.draw(lm, wm, tint); }
           } else {
-            for (const sd of [-1, 1]) { attach(wm, m, sd * 0.12, 0, -sd * stride * 0.17, 0, 1); R.draw(lm, wm, tint); }
+            // (only the toes show: no need of them in the shadow)
+            if (!shadowPass) for (const sd of [-1, 1]) { attach(wm, m, sd * 0.12, 0, -sd * stride * 0.19, sd * 0.15, 1); R.draw(lm, wm, tint); }
           }
-          const ax = fac === 'hunter' ? 0.3 : 0.27;
-          // the weapon arm follows the swing or holds still to aim; the other swings free
-          const reach = pose ? -pose[0] * 0.5 : ranged && wk ? -0.5 - sw * 0.4 : 0;
-          attach(wm, m, -ax, 1.13, 0.03, 0, 1, stride * 0.5, -0.16); R.draw(sm, wm, tint); R.draw(hm, wm, tint);
-          attach(wm, m, ax, 1.13, 0.03, 0, 1, wk ? reach : -stride * 0.5, 0.16); R.draw(sm, wm, tint); R.draw(hm, wm, tint);
+          const ax = hunter ? 0.27 : 0.245, bow = wk === 'crossbow';
+          // the weapon arm follows the swing or holds still to aim; the other
+          // swings free, or comes across to steady a crossbow
+          const reach = pose ? -0.35 - pose[0] * 0.5 : bow ? -0.95 - sw * 0.2 : ranged && wk ? -0.75 - sw * 0.5 : 0;
+          if (bow) attach(wm, m, -ax, 1.12, 0.03, 0.62, 1, -1.15 - sw * 0.15, 0); else attach(wm, m, -ax, 1.12, 0.03, 0, 1, stride * 0.5 - 0.08, -0.2);
+          R.draw(am, wm, tint);
+          attach(wm, m, ax, 1.12, 0.03, bow ? -0.25 : 0, 1, wk ? reach : -stride * 0.5 - 0.08, bow ? 0.08 : 0.2);
+          R.draw(am, wm, tint);
+          HAND.set(transform4(wm, 0, -0.45, 0.05));
           // a trinket shows as a flicker at the chest now and then (about every
           // ten seconds, each heir on their own beat): its colour says what it
           // does, its brightness its item level, its number of glints its tier
@@ -1121,10 +1138,13 @@ export class Scene {
         if (!shadowPass && (v.flags & F.AIMING) && Math.random() < 0.5) this.burst(v.x + Math.sin(v.rot) * 0.9, y + 1.2, v.z + Math.cos(v.rot) * 0.9, 1, [1, 0.85, 0.45], 0.3, 0.3, 0.05, 0, true);
         if (!shadowPass && (v.flags & F.GATHER) && Math.random() < 0.35) this.burst(v.x + Math.sin(v.rot) * 0.7, y + 0.5, v.z + Math.cos(v.rot) * 0.7, 1, [1, 0.95, 0.6], 1.5, 0.6, 0.3, -1, true);
         if (wk && !dead) {
-          if (wk === 'crossbow') attach(wm, m, 0.22, 0.95, 0.25, 0, 1, -sw * 0.35, 0);
-          else if (ranged) attach(wm, m, 0.34, 0.95, 0.12, 0, 1, 1.4 - sw * 0.6, 0);
-          else attach(wm, m, 0.34, 0.95, 0.12, 0, 1, pose[0], pose[1]);
-          R.draw(this.meshes['w_' + wk], wm, flash);
+          // held in the hand the arm has just put somewhere
+          if (wk === 'crossbow') attach(wm, m, 0, 0, 0, 0, 1, -0.04 - sw * 0.3, 0);
+          else if (wk === 'staff') attach(wm, m, 0, 0, 0, 0, 1, 0.12 + sw * 0.7, -0.06);
+          else if (ranged) attach(wm, m, 0, 0, 0, 0, 1, 1.0 - sw * 0.6, -0.1);
+          else attach(wm, m, 0, 0, 0, 0, 1, pose[0] + 0.25, pose[1]);
+          wm[12] = HAND[0]; wm[13] = HAND[1]; wm[14] = HAND[2];
+          R.draw(this.meshes['w_' + v.wk], wm, flash);
           // a short bright trail off the blade tip through the slash
           if (!shadowPass && pose && pose[3] > 0 && this.near(v.x, v.z, 30)) {
             const tip = transform4(wm, 0, wk === 'saber' ? 0.85 : 0.5, 0);
