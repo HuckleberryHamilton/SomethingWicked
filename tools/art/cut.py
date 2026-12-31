@@ -2,7 +2,8 @@
 
   python3 tools/art/cut.py SHEETS_DIR [--full DIR]
 
-SHEETS_DIR holds sheet-01.jpg ... sheet-19.jpg, painted on plain bright green.
+SHEETS_DIR holds sheet-01.jpg ... sheet-19.jpg, painted on plain bright green,
+and any later replacements named in FIXES.
 Writes web/art/<group>.webp (one packed picture a group, 128 px a cell) and
 client/ui/pic-table.js, which says where each icon sits. --full also keeps the
 cut pictures one by one, full size, to look at. Needs Pillow and numpy; the
@@ -96,11 +97,14 @@ def group(k):
     if k in HG|{'shepherd_hood'}: return 'hgear'
     return 'goods'
 
+# drawn again later: these win over the same picture on an earlier sheet
+FIXES={'sheet-20-fixes.jpg':(3,1,'caltrops bramble crow_murder')}
 def cut(folder):
     """Every picture on every sheet, squared up around what is solid in it."""
     out={}
-    for n,(cols,rows,names) in S.items():
-        f=os.path.join(folder,f'sheet-{n:02d}.jpg')
+    sheets=[(f'sheet-{n:02d}.jpg',v) for n,v in S.items()]+list(FIXES.items())
+    for name,(cols,rows,names) in sheets:
+        f=os.path.join(folder,name)
         if not os.path.exists(f): print('no',f); continue
         F0,a,near=matte(Image.open(f)); H,W=a.shape
         for i,k in enumerate(names.split()):
