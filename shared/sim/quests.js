@@ -13,6 +13,7 @@ import { DELVE_KINDS } from '../delves.js';
 import { regionAt, REGION_BY_ID } from '../regions.js';
 import { ITEMS, lootable } from '../data/items.js';
 import * as eco from './economy.js';
+import { omenIs, OMEN_K } from './omens.js';
 
 export const MAX_ACTIVE = 3;
 const OFFERS = 3;
@@ -326,13 +327,16 @@ function checkDone(sim, p) {
     Q.active.splice(Q.active.indexOf(q), 1);
     Q.done++;
     p.ledger.quests = (p.ledger.quests || 0) + 1;
-    p.bag.gold += q.rw.gold;
-    p.ledger.gold += q.rw.gold;
+    // rev16 omen, Crows' Gossip: errands pay more on the day
+    const crow = omenIs(sim, 'crows') ? OMEN_K.crows : 1;
+    const gold = Math.round(q.rw.gold * crow), xp = Math.round(q.rw.xp * crow);
+    p.bag.gold += gold;
+    p.ledger.gold += gold;
     let item = null;
     if (q.rw.gear) item = eco.rewardGear(sim, p, p.level, q.k === 'bounty' ? 2 : 1);
-    sim.grantXp(p, q.rw.xp);
+    sim.grantXp(p, xp);
     p.house.renown += 0.5;
-    sim.emit({ e: 'quest', to: p.id, title: q.title, gold: q.rw.gold, xp: q.rw.xp, item: !!item });
+    sim.emit({ e: 'quest', to: p.id, title: q.title, gold, xp, item: !!item });
     if (q.chain) chainNext(sim, p, q);
     p.invDirty = true;
   }

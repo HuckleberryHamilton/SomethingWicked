@@ -420,6 +420,7 @@ class App {
         break;
       }
       case 'made': this.onMade(ev); break;
+      case 'risen': this.onRisen(ev); break;
       case 'quest': {
         sfx('level'); this.tut.note('quest');
         hud.splash({ title: ev.title, sub: 'Errand done', icon: 'hud-errands', color: '#e8c35a', lines: [ev.prize ? `You earned ${esc(ev.prize)}` : `+${ev.xp} XP · +${ev.gold} gold${ev.item ? ' · gear' : ''}`] });
@@ -781,6 +782,23 @@ class App {
     const foe = me.tgt != null ? this.scene.views.get(me.tgt) : null;
     const [dx, dz] = dodgeDir(dir ? dir[0] : 0, dir ? dir[1] : 0, this.face ?? v.rot, this.pred, foe && !(foe.flags & F.DEAD) ? foe : null);
     this.dashP.start(dx, dz);
+  }
+
+  /**
+   * rev16: a fallen heir has risen. Your own House's, or one near you, gets a
+   * banner and a sound; the rest of the valley hears it as a line.
+   */
+  onRisen(ev) {
+    const me = this.snap?.me;
+    if (!me) return;
+    const mine = ev.hid != null && ev.hid === this.inv?.house?.id;
+    const near = Math.hypot(ev.x - me.x, ev.z - me.z) < 150;
+    const kin = ev.f === this.faction;
+    if (mine || near) {
+      sfx('risen');
+      this.hud.splash({ title: `${ev.n}, risen`, sub: mine ? 'Your own will not lie still' : `Risen in ${ev.where}`, icon: 'ws-grave-rise', color: '#9fe0c8',
+        lines: [mine ? `In ${esc(ev.where)}. Lay them to rest for your House` : kin ? 'Lay them to rest for renown' : 'Hunt them down for renown'] });
+    } else this.hud.toast(`${ev.n} of House ${ev.h} has risen in ${ev.where}`, 'info', 'ws-grave-rise');
   }
 
   /** The name of a flick binding, for the menu and toasts. */

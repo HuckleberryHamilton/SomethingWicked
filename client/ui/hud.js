@@ -23,6 +23,7 @@ import { targetSpot } from './hang.js';
 import { store } from '../store.js';
 import { portraitSVG } from './portrait.js';
 import { caveAction, surfaceX } from './lamp.js';
+import { OMENS } from '../../shared/sim/omens.js';
 const icon = (n) => `<svg><use href="#i-${n}"/></svg>`;
 
 /** Band colors for maps: witch haven → hunter haven. */
@@ -362,7 +363,7 @@ export class Hud {
     else this.chan = null;
 
     this.standing(snap.obj.se);
-    if (snap.dy) { this.dy = snap.dy; this.dyAt = performance.now(); }
+    if (snap.dy) { this.dy = snap.dy; this.dyAt = performance.now(); this.omen(snap.dy); }
     this.dailyLine();
     this.well(inv);
 
@@ -968,6 +969,23 @@ export class Hud {
     this.html('ev-daily', `<svg class="ic"><use href="#i-${ic}"/></svg><small>Today</small>${place ? `<b>${ordinal(place)}</b>` : '<b class="go">Join</b>'}<i>›</i><span>${esc(name)}</span>`);
   }
 
+  /**
+   * rev16: the day's omen. Told once a day with a banner, then kept as one
+   * line on the standing banner for when you unroll it.
+   * @param {{om?:string, day?:number}} dy
+   */
+  omen(dy) {
+    const O = dy.om ? OMENS[dy.om] : null;
+    if (!O) { this.html('ev-omen', ''); return; }
+    if (this.vals.get('omen') === dy.om) return;
+    this.vals.set('omen', dy.om);
+    this.html('ev-omen', `<svg class="ic"><use href="#i-${O.icon}"/></svg><span><b>${esc(O.name)}</b> <small>${esc(O.line)}</small></span>`);
+    const seen = `${dy.day}:${dy.om}`;
+    if (store.get('omen.seen') === seen) return;
+    store.set('omen.seen', seen);
+    this.splash({ title: O.name, sub: 'Today’s omen', icon: O.icon, color: '#c9b2ff', lines: [esc(O.line)] });
+  }
+
   /** The House Well's bucket hangs under the first banner while the well is full. */
   well(inv) {
     const w = inv?.house?.well;
@@ -1159,6 +1177,12 @@ export class Hud {
     }
     for (const [x, z] of extra?.allies || []) dot(x, z, 1.8, '#9fd2ff');
     for (const [x, z] of extra?.foes || []) dot(x, z, 2.4, '#ff6b6b');
+    // rev16: the risen, wherever they walk: a pale ring with a dark heart
+    for (const [x, z] of extra?.risen || []) {
+      const X = toX(x), Y = toY(z);
+      g.fillStyle = '#bff0dc'; g.beginPath(); g.arc(X, Y, 4, 0, 7); g.fill();
+      g.fillStyle = '#16221d'; g.beginPath(); g.arc(X, Y, 1.8, 0, 7); g.fill();
+    }
     // rev10: your pass's beacon is lit: enemy heirs on your side's ground
     for (const [x, z] of snap.me.bc || []) { dot(x, z, 3.4, '#ffa23a'); dot(x, z, 1.6, '#3a1a08'); }
     for (const m of snap.party) dot(m.x, m.z, 2.6, '#8ff09a');

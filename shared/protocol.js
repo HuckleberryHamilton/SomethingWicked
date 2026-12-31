@@ -10,6 +10,7 @@ import { nearby as lairsNear, lairAt } from './sim/lairs.js';
 import { list as delveList, mine as delveMine, delveAt } from './sim/delves.js';
 import { standingFor } from './sim/standings.js';
 import { dailyLine, dailyView, ribbonsOf } from './sim/daily.js';
+import { risenList } from './sim/revenants.js';
 import { wellView } from './sim/well.js';
 import { calendarWire } from './sim/calendar.js';
 import { dyeOf } from './data/looks.js';
@@ -298,7 +299,7 @@ export function answerQuery(sim, p, q) {
       // the House that took your last heir: shown when its heir is near
       const g = sim.grudgeHeir(p);
       const grudge = g && !g.inst && !p.inst && Math.hypot(g.x - p.x, g.z - p.z) < GRUDGE_NEAR ? { x: r1(g.x), z: r1(g.z), n: g.name, h: g.house.name, l: g.level } : null;
-      return { q, allies, foes, boss: !!boss, grudge };
+      return { q, allies, foes, boss: !!boss, grudge, risen: risenList(sim) };
     }
     case 'daily':
       return dailyView(sim, p);

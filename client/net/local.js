@@ -33,7 +33,7 @@ export class LocalTransport {
     this.snapAge = 0;
     const saved = store.get(this.key);
     const seasonN = saved?.season?.n ?? 1;
-    this.sim = new Sim({ seed: 20261204, bots: 26, seasonNumber: seasonN });
+    this.sim = new Sim({ seed: 20261204, bots: 26, seasonNumber: seasonN, revenants: true, omens: true });
     const sim = this.sim;
     let house;
     if (saved && saved.house) {

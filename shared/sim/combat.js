@@ -9,6 +9,7 @@ import { own } from './guard.js';
 import { harvest } from './economy.js';
 import * as fury from './fury.js';
 import * as specials from './specials.js';
+import { omenIs, OMEN_K } from './omens.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -458,6 +459,8 @@ export function damage(sim, src, tgt, amt, o = {}) {
 
   // marked / cursed foes take more from everyone
   if (tgt.markUntil > t && tgt.markAmp) amt *= 1 + tgt.markAmp;
+  // rev16 omen, Blood Moon: the valley's monsters bite harder past the havens
+  if (src && src.t === 'm' && !src.ally && tgt.t === 'p' && tgt.rel > 0 && omenIs(sim, 'bloodmoon')) amt *= OMEN_K.bloodDmg;
   if (!o.raw) {
     const lvl = src?.level ?? 1;
     amt *= 1 - tgt.armor / (tgt.armor + 40 + 8 * lvl);
@@ -1162,7 +1165,8 @@ export function dodge(sim, p, dir = null) {
   p.dashVz = dz * v;
   p.dashT = DODGE.dur;
   p.iframes = DODGE.iframes;
-  p.dodgeCd = p.dodgeMax || DODGE.cd;
+  // rev16 omen, Thin Veil: the dash comes back sooner
+  p.dodgeCd = (p.dodgeMax || DODGE.cd) * (omenIs(sim, 'thinveil') ? OMEN_K.veil : 1);
   p.recallT = 0;
   p.moveTo = null;
   sim.emit({ e: 'fx', k: 'dodge', id: p.id, x: p.x, z: p.z });

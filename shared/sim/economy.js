@@ -8,6 +8,7 @@ import { PLOT_W, PLOT_D } from '../world.js';
 import { recalc, heal, loadoutOf, spareAbilities } from './combat.js';
 import * as quests from './quests.js';
 import * as daily from './daily.js';
+import { omenIs, OMEN_K } from './omens.js';
 import { own, EQUIP_SLOTS, finite } from './guard.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -52,7 +53,8 @@ function addToBag(sim, p, it) {
 export function monsterLoot(sim, p, m) {
   const d = MONSTERS[m.type];
   const scav = 1 + 0.3 * (p.boons.scavenger || 0);
-  const gold = Math.round(sim.rng.int(d.gold[0], d.gold[1]) * (1 + 0.12 * m.level) * scav);
+  // rev16 omen, Blood Moon: monsters carry more gold
+  const gold = Math.round(sim.rng.int(d.gold[0], d.gold[1]) * (1 + 0.12 * m.level) * scav * (omenIs(sim, 'bloodmoon') ? OMEN_K.bloodGold : 1));
   p.bag.gold += gold;
   p.ledger.gold += gold;
   const got = [];
@@ -224,7 +226,9 @@ export function tickGather(sim, p) {
 /** Take a ready node's yield into `p`'s bag (a finished gather, or a Lodestone). */
 export function harvest(sim, p, n) {
   if (!n.ready) return;
-  const amt = sim.rng.int(2, 4) + (n.k === 'moonshard' ? -1 : 0) + gatherBoon(p.boons, n.k);
+  let amt = sim.rng.int(2, 4) + (n.k === 'moonshard' ? -1 : 0) + gatherBoon(p.boons, n.k);
+  // rev16 omen, Green Man's Day: a little more from every gather (always at least one more)
+  if (omenIs(sim, 'greenman')) amt = Math.max(amt + 1, Math.round(amt * OMEN_K.green));
   p.bag.res[n.k] = (p.bag.res[n.k] || 0) + amt;
   quests.onGather(sim, p, n.k, amt, n);
   daily.onGather(sim, p, n.k, amt);

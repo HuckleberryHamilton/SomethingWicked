@@ -16,6 +16,7 @@ import { upgradeHouse, upgradeHeir, sortBoons, placeBelow } from '../save.js';
 import { xpToNext, MOVE_SPEED, cleanLoadout, RELIC_KEYS, AFFINITIES, AFFINITY_LVL, AP_MAX, affinityKeys, affinityFor } from '../data/progression.js';
 import * as talk from './talk.js';
 import * as revenants from './revenants.js';
+import { omenIs, OMEN_K } from './omens.js';
 import { newLedger, heirName, valorFor, epitaph, renownFor, computeHonors, markKill } from './lineage.js';
 import * as combat from './combat.js';
 import * as mon from './monsters.js';
@@ -87,7 +88,7 @@ const realItems = (list) => (Array.isArray(list) ? list.filter(isItem) : []);
 
 export class Sim {
   /**
-   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number, revenants?:boolean, calendar?:Partial<typeof CALENDAR>}} opts
+   * @param {{seed?:number, bots?:number, season?:Partial<typeof SEASON_DEFAULTS>, rngSeed?:number, seasonNumber?:number, clock?:() => number, revenants?:boolean, omens?:boolean, calendar?:Partial<typeof CALENDAR>}} opts
    */
   constructor(opts = {}) {
     this.opts = { seed: 20261204, bots: 24, ...opts };
@@ -820,7 +821,9 @@ export class Sim {
     }
     // trackers range ahead: quicker on the move while no one is fighting them
     const sp = p.speed * (p.affinity === 'tracker' && this.time - p.inCombat > 4 ? 1.12 : 1)
-      * (p.broomUntil > this.time ? p.broomK || 1.9 : 1) * combat.slowK(this, p);
+      * (p.broomUntil > this.time ? p.broomK || 1.9 : 1) * combat.slowK(this, p)
+      // rev16 omen, Fair Winds
+      * (omenIs(this, 'fairwinds') ? OMEN_K.wind : 1);
     // holding a Deadeye aim: you go nowhere unless you move yourself (which spoils it)
     if (p.aimShot) { p.moveTo = null; p.approach = null; }
     const mag = Math.hypot(p.input.mx, p.input.mz);

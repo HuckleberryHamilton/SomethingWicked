@@ -73,6 +73,8 @@ export function sfx(name) {
     case 'summon': tone(220, 0.25, 'triangle', 0.05, 220); noise(0.2, 0.03, 600); break;
     // rev10: firedamp going up in the Deeps
     case 'blast': noise(0.6, 0.14, 120); tone(70, 0.7, 'sawtooth', 0.08, -30); break;
+    // rev16: a fallen heir rises: a low breath of earth, then a hollow falling call
+    case 'risen': noise(0.5, 0.06, 300); tone(196, 0.9, 'sine', 0.06, -40, 0.15); tone(233, 1.1, 'triangle', 0.04, -70, 0.35); break;
   }
 }
 

@@ -21,6 +21,7 @@ import { RESOURCES } from '../data/items.js';
 import { DELVE_KINDS } from '../delves.js';
 import { inCaveSpace } from '../caves.js';
 import { dayOf, msToRefill } from './well.js';
+import { omenKey } from './omens.js';
 
 /** How many heirs a board keeps; the lowest drop off past this. */
 export const DAILY_KEEP = 300;
@@ -206,12 +207,15 @@ export const eventName = (e) => DAILY_KINDS[e.k].name(e.a);
 /**
  * One heir's line for the banner: [name, score, place, of, group] for each of
  * today's events (place 0: not on the board yet), and ms until new events.
- * @returns {{ev:[string, number, number, number, string][], in:number}}
+ * rev16: `om` is today's omen and `day` the day it belongs to.
+ * @returns {{ev:[string, number, number, number, string][], in:number, om:string, day:number}}
  */
 export function dailyLine(sim, p) {
   const B = boards(sim);
   const key = p?.house?.id;
   return {
+    om: omenKey(sim),
+    day: today(sim).day,
     ev: B.map((b) => {
       const i = b.idx.get(key);
       return [eventName(b.e), i === undefined ? 0 : b.rows[i].s, i === undefined ? 0 : i + 1, b.rows.length, DAILY_KINDS[b.e.k].cat];
@@ -229,6 +233,7 @@ export function dailyView(sim, p) {
   const key = p?.house?.id;
   return {
     q: 'daily',
+    om: omenKey(sim),
     in: Math.round(msToRefill(sim.clock())),
     evs: B.map((b) => {
       const i = b.idx.get(key);
