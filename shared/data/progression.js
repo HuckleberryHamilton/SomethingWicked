@@ -3,8 +3,8 @@
 // (per House, permanent, bought with renown).
 
 /**
- * Each faction has a pool of thirteen abilities (the last seven are the long
- * road, levels 12 to 23); an heir carries three of them in
+ * Each faction has a pool of eighteen abilities (rev18 filled the levels that
+ * brought nothing: 5, 6, 9, 11 and 20); an heir carries three of them in
  * the arc. The first three are the starting loadout; the rest unlock with
  * level. The House remembers the chosen loadout for every future heir.
  * kind drives the sim implementation in shared/sim/combat.js.
@@ -17,6 +17,12 @@ export const ABILITIES = {
     { key: 'soul_leech', name: 'Soul Leech', kind: 'drain', cd: 9, mult: 1.9, leech: 0.6, range: 8.5, lvl: 4, icon: 'ws-soul-leech', desc: 'A draining bolt; heals you for 60% of the harm it does.' },
     { key: 'crow_step', name: 'Crow Step', kind: 'blink', cd: 11, dist: 6.5, iframes: 0.35, lvl: 7, icon: 'ws-crow-step', desc: 'Scatter into crows and reform ahead, untouchable for a breath.' },
     { key: 'frailty', name: 'Curse of Frailty', kind: 'mark', cd: 14, r: 3, range: 9, amp: 0.2, dur: 6, rot: 1.2, lvl: 10, icon: 'ws-frailty', col: 'curse', desc: 'Foes around your target take 20% more harm and rot for 6s.' },
+    // rev18: the levels that used to bring nothing (the sim side is in shared/sim/arts.js)
+    { key: 'widdershins', name: 'Widdershins', kind: 'shove', cd: 11, mult: 0.9, r: 4, push: 3.4, slow: 0.5, slowT: 2.5, lvl: 5, icon: 'ws-widdershins', desc: 'Turn once against the sun: foes around you are flung back and come on slowly.' },
+    { key: 'crow_murder', name: 'Murder of Crows', kind: 'chain', cd: 9, mult: 1.35, n: 4, fall: 0.85, hop: 5.5, range: 9, lvl: 6, icon: 'ws-crow-murder', desc: 'Crows tear at your target, then fly on to three more foes, a little weaker each time.' },
+    { key: 'evil_eye', name: 'Evil Eye', kind: 'fear', cd: 17, r: 6, dur: 2.6, lvl: 9, icon: 'ws-evil-eye', desc: 'Creatures near you turn and run for a breath or two (not the great ones). An heir who meets it forgets to fight.' },
+    { key: 'poppet', name: 'Poppet', kind: 'poppet', cd: 16, share: 0.35, cap: 4.5, dur: 6, range: 9, lvl: 11, icon: 'ws-poppet', desc: 'Stitch a doll of your target: after 6s it suffers a third of your harm again. If it falls first, the nearest foe suffers it instead.' },
+    { key: 'witching_hour', name: 'Witching Hour', kind: 'witching', cd: 22, mult: 0.26, r: 5, dur: 5, slow: 0.4, range: 9, lvl: 20, icon: 'ws-witching-hour', desc: 'The clock drags where your target stands: for 5s foes there crawl, strike seldom and wither.' },
     // the long road, level 12 to 23 (24 and 25 bring nothing new: those are for the blaze of glory)
     { key: 'broom', name: 'Broomstick', kind: 'broom', cd: 16, dur: 3, speed: 1.9, lvl: 12, icon: 'ws-broom', desc: 'Fly low and fast for 3s. You cannot strike or cast while you ride.' },
     { key: 'wither', name: 'Wither', kind: 'wither', cd: 10, range: 9, dur: 8, lvl: 13, icon: 'ws-wither', desc: 'Wither a foe: your next ability that hits it does double harm.' },
@@ -33,6 +39,12 @@ export const ABILITIES = {
     { key: 'silver_stake', name: 'Silver Stake', kind: 'snipe', cd: 9, mult: 3.0, range: 9.5, lvl: 4, icon: 'hs-silver-stake', desc: 'One heavy silvered bolt at your target.' },
     { key: 'smoke_step', name: 'Smoke Step', kind: 'blink', cd: 11, dist: 6, iframes: 0.35, back: true, root: 1.5, r: 3, lvl: 7, icon: 'hs-smoke-step', desc: 'Leap back in a burst of smoke; foes caught in it are rooted.' },
     { key: 'mark', name: 'Hunter\u2019s Mark', kind: 'mark', cd: 14, r: 3, range: 9.5, amp: 0.25, dur: 6, lvl: 10, icon: 'hs-mark', col: 'mark', desc: 'Foes around your target take 25% more harm for 6s.' },
+    // rev18: the levels that used to bring nothing (the sim side is in shared/sim/arts.js)
+    { key: 'blunderbuss', name: 'Blunderbuss', kind: 'cone', cd: 10, mult: 1.75, len: 6.5, half: 0.62, push: 2.2, lvl: 5, icon: 'hs-blunderbuss', desc: 'A blast of nails and silver in front of you, hardest up close. It knocks foes back.' },
+    { key: 'powder_keg', name: 'Powder Keg', kind: 'keg', cd: 10, mult: 2.2, r: 3.2, fuse: 1.1, range: 9, lvl: 6, icon: 'hs-powder-keg', desc: 'Roll a lit keg to your target. A moment later it takes everything around it.' },
+    { key: 'cold_iron', name: 'Cold Iron', kind: 'parry', cd: 17, n: 3, dr: 0.8, stun: 1, dur: 5, lvl: 9, icon: 'hs-cold-iron', desc: 'For 5s the next three blows all but glance off you, and whoever struck them is staggered.' },
+    { key: 'quickdraw', name: 'Quickdraw', kind: 'quickdraw', cd: 16, haste: 0.5, apGain: 2.5, dur: 6, lvl: 11, icon: 'hs-quickdraw', desc: 'For 6s you strike half again as fast, and every blow brings back twice the AP.' },
+    { key: 'spring_gun', name: 'Spring Gun', kind: 'conjure', pet: 'spring_gun', cd: 22, dur: 9, range: 9, lvl: 20, icon: 'hs-spring-gun', desc: 'Set up a tripod gun where you stand: for 9s it shoots whatever comes near.' },
     // the long road, level 12 to 23
     { key: 'bolas', name: 'Bolas', kind: 'bolas', cd: 9, mult: 0.6, root: 1.5, range: 9.5, lvl: 12, icon: 'hs-bolas', desc: 'Weighted cords trip your target: it is caught for 1.5s.' },
     { key: 'brand', name: 'Bounty Brand', kind: 'brand', cd: 12, range: 9.5, dur: 8, lvl: 13, icon: 'hs-brand', desc: 'Brand a foe. Kill it within 8s for extra gold and XP, and your AP back.' },
@@ -58,7 +70,7 @@ export const RELIC_KEYS = RELICS.map((a) => a.key);
 
 /**
  * Class affinities: at level 3 every heir chooses a calling. Each gives a
- * passive, two abilities that join the faction's thirteen to choose from, and boons
+ * passive, three abilities (levels 3, 8 and 16) that join the faction's own, and boons
  * of its own. Each side has its own five, mirrored role for role and listed
  * in that order: support (healer), power (damage), frontline (tank),
  * control, and creatures.
@@ -72,6 +84,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'blood_mend', name: 'Blood Mend', kind: 'mend', cd: 14, frac: 0.2, hot: 0.18, dur: 5, r: 9, lvl: 3, icon: 'ws-blood-mend', desc: 'Mend you and nearby kin at once, then over five seconds.' },
       { key: 'covenant', name: 'Dark Covenant', kind: 'buff', cd: 22, dmg: 0.2, haste: 0.15, dur: 8, r: 10, lvl: 8, icon: 'ws-covenant', desc: 'You and nearby kin strike 20% harder and 15% faster for 8s.' },
+      { key: 'leechcraft', name: 'Leechcraft', kind: 'leechcraft', cd: 26, leech: 0.16, dur: 8, r: 10, lvl: 16, icon: 'ws-leechcraft', desc: 'The old medicine: for 8s every blow you and nearby kin land mends whoever landed it.' },
     ],
   },
   warlock: {
@@ -81,6 +94,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'doombolt', name: 'Doombolt', kind: 'bomb', cd: 9, mult: 2.3, r: 3.2, range: 9, lvl: 3, icon: 'ws-doombolt', desc: 'A slow black bolt that bursts where it lands.' },
       { key: 'cinders', name: 'Rain of Cinders', kind: 'zone', cd: 16, mult: 0.34, r: 3.6, dur: 5, range: 9, lvl: 8, icon: 'ws-cinders', desc: 'Burning ash falls on the ground at your target for 5s.' },
+      { key: 'hellmouth', name: 'Hellmouth', kind: 'hellmouth', cd: 22, mult: 2.9, r: 4.4, pull: 1.4, range: 9, lvl: 16, icon: 'ws-hellmouth', desc: 'The ground yawns under your target and drags foes to its middle, then it erupts.' },
     ],
   },
   hexguard: {
@@ -90,6 +104,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'cursed_mantle', name: 'Cursed Mantle', kind: 'mantle', cd: 16, r: 7, dur: 6, dr: 0.3, rot: 0.35, lvl: 3, icon: 'ws-cursed-mantle', desc: 'Wrap yourself in curses for 6s: nearby creatures turn on you, you take 30% less harm, and whatever strikes you rots.' },
       { key: 'reckoning', name: 'Black Reckoning', kind: 'reckoning', cd: 14, mult: 1.0, take: 0.6, mend: 0.33, within: 6, r: 4, lvl: 8, icon: 'ws-reckoning', desc: 'The curses burst: every foe around you is hit for the harm you took in the last 6s, and you mend a third of it.' },
+      { key: 'sin_eater', name: 'Sin-Eater', kind: 'sineater', cd: 26, r: 8, share: 0.4, back: 0.5, cap: 0.5, dur: 6, lvl: 16, icon: 'ws-sin-eater', desc: 'For 6s you take two fifths of the harm meant for kin near you. When it ends, half of all you took comes back as health.' },
     ],
   },
   siren: {
@@ -99,6 +114,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'mirror', name: 'Mirror Self', kind: 'decoy', cd: 20, n: 2, dur: 7, hp: 0.3, r: 10, lvl: 3, icon: 'ws-mirror', desc: 'Two illusions of you draw the foes’ eyes, then shatter and beguile.' },
       { key: 'call', name: 'Siren’s Call', kind: 'charm', cd: 18, dur: 7, range: 9, lvl: 8, icon: 'ws-call', desc: 'Charm a creature to fight for you for 7s. A player is beguiled instead.' },
+      { key: 'lullaby', name: 'Lullaby', kind: 'lullaby', cd: 24, r: 7, dur: 5, wake: 0.5, lvl: 16, icon: 'ws-lullaby', desc: 'Creatures near you fall asleep for 5s (not the great ones). The blow that wakes one lands half again as hard.' },
     ],
   },
   druid: {
@@ -108,6 +124,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'pack', name: 'Call the Pack', kind: 'summon', pet: 'spirit_wolf', n: 2, cd: 20, dur: 15, lvl: 3, icon: 'ws-pack', desc: 'Two spirit wolves run with you and hunt what you hunt.' },
       { key: 'bear', name: 'Wild Bear', kind: 'summon', pet: 'bear', n: 1, cd: 26, dur: 12, taunt: 6, lvl: 8, icon: 'ws-bear', desc: 'A great bear guards you, drawing every foe nearby to it.' },
+      { key: 'white_hart', name: 'White Hart', kind: 'conjure', pet: 'white_hart', cd: 28, dur: 14, lvl: 16, icon: 'ws-white-hart', desc: 'The white stag walks with you for 14s: you and your party mend near it, and your creatures hit a quarter harder.' },
     ],
   },
   purifier: {
@@ -117,6 +134,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'cleansing_light', name: 'Cleansing Light', kind: 'mend', cd: 14, frac: 0.2, hot: 0.18, dur: 5, r: 9, cleanse: true, fx: 'purify', lvl: 3, icon: 'hs-cleansing-light', desc: 'Mend you and nearby kin, and burn away rot, roots and beguiling.' },
       { key: 'sanctify', name: 'Sanctify', kind: 'buff', cd: 22, dmg: 0.2, haste: 0.15, dur: 8, r: 10, fx: 'sanctify', lvl: 8, icon: 'hs-sanctify', desc: 'You and nearby kin strike 20% harder and 15% faster for 8s.' },
+      { key: 'bell_book', name: 'Bell, Book and Candle', kind: 'bell', cd: 26, r: 10, frac: 0.24, mult: 1.4, dur: 6, lvl: 16, icon: 'hs-bell-book', desc: 'Every curse on you and nearby kin is struck off, a shield closes round you, and nothing can hold you for 6s. The undead near you burn.' },
     ],
   },
   slayer: {
@@ -126,6 +144,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'serrated', name: 'Serrated Bolt', kind: 'serrate', cd: 8, mult: 1.3, bleed: 1.6, dur: 6, range: 9.5, lvl: 3, icon: 'hs-serrated', desc: 'A barbed bolt at your target: it hits, then bleeds for 6s.' },
       { key: 'execute', name: 'Executioner\u2019s Shot', kind: 'execute', cd: 12, mult: 2.4, low: 0.35, range: 10, lvl: 8, icon: 'hs-execute', desc: 'One killing shot. Twice as hard on a foe below 35% health, and harder still if it bleeds.' },
+      { key: 'bloodletting', name: 'Bloodletting', kind: 'bloodletting', cd: 22, mult: 1.6, bleed: 1.4, mend: 0.05, r: 9, lvl: 16, icon: 'hs-bloodletting', desc: 'Every foe near you that bleeds from your blows bleeds out at once, and you mend for each. The rest are cut, and start to bleed.' },
     ],
   },
   templar: {
@@ -135,6 +154,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'challenge', name: 'Challenge', kind: 'taunt', cd: 14, r: 7, frac: 0.25, dur: 6, lvl: 3, icon: 'hs-challenge', desc: 'Nearby creatures turn on you, and a shield of faith takes the first blows.' },
       { key: 'judgement', name: 'Judgement', kind: 'aoe_self', cd: 12, mult: 1.9, r: 3.8, root: 1.2, fx: 'judgement', lvl: 8, icon: 'hs-judgement', desc: 'Smite every foe around you and pin them for a moment.' },
+      { key: 'standard', name: 'Raise the Standard', kind: 'standard', cd: 26, r: 5, dur: 8, dr: 0.25, dmg: 0.1, lvl: 16, icon: 'hs-standard', desc: 'Plant the Lodge\u2019s banner for 8s: kin who stand by it take a quarter less harm and strike 10% harder.' },
     ],
   },
   inquisitor: {
@@ -144,6 +164,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'writ', name: 'Binding Writ', kind: 'bind', cd: 13, mult: 0.9, r: 3.2, root: 2.5, range: 9, lvl: 3, icon: 'hs-writ', desc: 'Chains rise at your target, rooting every foe there.' },
       { key: 'witch_eye', name: 'Witchfinder\u2019s Eye', kind: 'reveal', cd: 18, r: 12, amp: 0.2, dur: 7, lvl: 8, icon: 'hs-witch-eye', desc: 'Shatter enemy illusions far around you; every foe revealed takes 20% more harm.' },
+      { key: 'ordeal', name: 'Trial by Ordeal', kind: 'ordeal', cd: 24, mult: 0.34, r: 4, dur: 5, range: 9, lvl: 16, icon: 'hs-ordeal', desc: 'A ring of brands closes round your target for 5s: creatures cannot leave it, and everything inside it burns.' },
     ],
   },
   tracker: {
@@ -153,6 +174,7 @@ export const AFFINITIES = {
     abilities: [
       { key: 'hounds', name: 'Loose the Hounds', kind: 'summon', pet: 'hound', n: 2, cd: 20, dur: 15, lvl: 3, icon: 'hs-hounds', desc: 'Two hunting hounds run with you and take down what you hunt.' },
       { key: 'mastiff', name: 'War Mastiff', kind: 'summon', pet: 'mastiff', n: 1, cd: 26, dur: 12, taunt: 6, lvl: 8, icon: 'hs-mastiff', desc: 'A great mastiff guards you, drawing every foe nearby to it.' },
+      { key: 'peregrine', name: 'Peregrine', kind: 'conjure', pet: 'peregrine', cd: 28, dur: 14, lvl: 16, icon: 'hs-peregrine', desc: 'A hunting falcon flies with you for 14s. Whatever it stoops on takes 12% more harm for a moment.' },
     ],
   },
 };
@@ -181,7 +203,7 @@ export const AP_MAX = 100;
 /** The starting loadout of a faction. */
 export const defaultLoadout = (faction) => ABILITIES[faction].slice(0, 3).map((a) => a.key);
 
-/** Abilities an heir may slot: the faction's own, the relics, and their affinity's two. */
+/** Abilities an heir may slot: the faction's own, the relics, and their affinity's three. */
 export function abilityPool(faction, affinity) {
   return [...ABILITIES[faction], ...RELICS, ...(affinity && AFFINITIES[affinity]?.faction === faction ? AFFINITIES[affinity].abilities : [])];
 }

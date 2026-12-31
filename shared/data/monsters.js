@@ -46,6 +46,10 @@ export const MONSTERS = {
   mastiff: { name: 'War Mastiff', family: 'beast', hp: 220, dmg: 12, speed: 5.6, range: 2.0, atk: 1.5, xp: 0, r: 0.9, aggro: 9, model: 'ashwolf', scale: 1.45, pet: true, drops: {}, gold: [0, 0] },
   illusion_w: { name: 'Illusion', family: 'beast', hp: 40, dmg: 0, speed: 6.2, range: 1, atk: 99, xp: 0, r: 0.5, aggro: 0, model: 'witch', pet: true, decoy: true, drops: {}, gold: [0, 0] },
   illusion_h: { name: 'Illusion', family: 'beast', hp: 40, dmg: 0, speed: 6.2, range: 1, atk: 99, xp: 0, r: 0.5, aggro: 0, model: 'hunter', pet: true, decoy: true, drops: {}, gold: [0, 0] },
+  // rev18: the callings' third creatures, and the hunters' tripod gun
+  white_hart: { name: 'White Hart', family: 'beast', hp: 160, dmg: 9, speed: 5.8, range: 1.9, atk: 1.5, xp: 0, r: 0.8, aggro: 9, pet: true, aura: { r: 6, mend: 0.0075 }, drops: {}, gold: [0, 0] },
+  peregrine: { name: 'Peregrine', family: 'beast', hp: 60, dmg: 9, speed: 9, range: 1.3, atk: 1.35, xp: 0, r: 0.4, aggro: 11, pet: true, marks: 0.12, drops: {}, gold: [0, 0] },
+  spring_gun: { name: 'Spring Gun', family: 'beast', hp: 90, dmg: 6, speed: 0, range: 9, atk: 0.75, xp: 0, r: 0.45, aggro: 9, ranged: true, still: true, shot: 'bolt', pet: true, drops: {}, gold: [0, 0] },
   gorb_mother: { name: 'The Gorb Mother', family: 'boss', hp: 1150, dmg: 20, speed: 2.4, range: 3.4, atk: 2.6, xp: 60, r: 2.6, aggro: 11, boss: true, slam: { r: 5.5, wind: 2 }, summon: { type: 'gorblet', n: 3, every: 17, max: 8, lvl: 18 }, enrage: 0.3, drops: { gel: [10, 16], moonshard: [3, 6], dust: [3, 5] }, gold: [120, 220] },
   // Lair keepers: elites that guard a lair's last wave. model/scale reuse a
   // base monster's mesh; summon brings adds on a timer; enrage below a hp fraction.

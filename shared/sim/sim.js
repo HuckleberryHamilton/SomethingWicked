@@ -35,6 +35,7 @@ import { own, EQUIP_SLOTS } from './guard.js';
 import { cleanLook, cleanDye } from '../data/looks.js';
 import * as specials from './specials.js';
 import * as fires from './fires.js';
+import { clearArts, tickHeir } from './arts.js';
 
 /** Uniform grid for radius queries. Rebuilt every tick (cheap at this scale). */
 class Grid {
@@ -728,6 +729,7 @@ export class Sim {
     const t = this.time;
     p.atkCd -= DT; p.dodgeCd -= DT; p.iframes -= DT; p.rootT -= DT; p.draughtCd -= DT;
     if (p.beguileT > 0) p.beguileT -= DT;
+    tickHeir(this, p);
     combat.tickAp(this, p);
     fury.tick(this, p);
     specials.tickPlayer(this, p);
@@ -1060,6 +1062,7 @@ export class Sim {
     combat.onKill(this, victim, killer?.t === 'p' ? killer : null);
     victim.veilUntil = 0; victim.ambushUntil = 0; victim.broomUntil = 0; victim.aimShot = null;
     victim.oathUntil = 0; victim.weakUntil = 0; victim.slowUntil = 0; victim.waystep = null;
+    clearArts(victim);
 
     const ruling = this.rulingOf(victim);
     const t = this.time;

@@ -14,6 +14,7 @@ import * as caves from './caves.js';
 import * as revenants from './revenants.js';
 import * as talk from './talk.js';
 import * as specials from './specials.js';
+import { dazed, petAura } from './arts.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -136,6 +137,12 @@ export function think(sim, m) {
   const d = MONSTERS[m.type];
   const t = sim.time;
   if (m.ally) { thinkAlly(sim, m, d); return; }
+  // rev18: sung to sleep, or running from the Evil Eye: nothing else gets a turn
+  if (m.sleepUntil > t || m.fearUntil > t) {
+    m.atkCd -= DT; m.rootT -= DT;
+    if (m.dots.length) { tickDots(sim, m); if (m.dead) return; }
+    if (dazed(sim, m, d, moveToward)) return;
+  }
   // rev10: the passes' and the caves' own behaviours (see shared/sim/specials.js)
   if (d.special && specials.think(sim, m, d)) return;
   // idle monsters (nothing to chase, nothing pending) think at a quarter of
@@ -309,13 +316,14 @@ function thinkAlly(sim, m, d) {
   m.rootT -= DT;
   if (m.dots.length) { tickDots(sim, m); if (m.dead) return; }
   m.moving = false;
+  petAura(sim, m, d, owner);
   if (d.decoy) {
     if (t > m.wanderAt) { m.wanderAt = t + 1.5; m.wx2 = m.home.x + sim.rng.range(-1.5, 1.5); m.wz2 = m.home.z + sim.rng.range(-1.5, 1.5); }
     moveToward(sim, m, m.wx2, m.wz2, d.speed * 0.4, 0.2);
     return;
   }
   // too far behind: catch up in a blink (summons only)
-  if (!A.charm && dist(m, owner) > 26) { m.x = owner.x + sim.rng.range(-1.5, 1.5); m.z = owner.z + sim.rng.range(-1.5, 1.5); m.target = null; }
+  if (!A.charm && !d.still && dist(m, owner) > 26) { m.x = owner.x + sim.rng.range(-1.5, 1.5); m.z = owner.z + sim.rng.range(-1.5, 1.5); m.target = null; }
   let tgt = m.target != null ? sim.getEnt(m.target) : null;
   if (tgt && (!allyHostile(sim, m, tgt) || dist(m, tgt) > 14)) { tgt = null; m.target = null; }
   const ot = owner.target != null ? sim.getEnt(owner.target) : null;
@@ -332,18 +340,24 @@ function thinkAlly(sim, m, d) {
   }
   if (!tgt) {
     const dd = dist(m, owner);
-    if (dd > 3.5) moveToward(sim, m, owner.x, owner.z, d.speed * 1.15, 2.4);
+    if (dd > 3.5 && !d.still) moveToward(sim, m, owner.x, owner.z, d.speed * 1.15, 2.4);
     return;
   }
   const reach = d.range + (tgt.r || 0.5) + m.r * 0.3;
-  if (dist(m, tgt) > reach) { moveToward(sim, m, tgt.x, tgt.z, d.speed, reach * 0.85); return; }
+  if (dist(m, tgt) > reach) { if (d.still) m.target = null; else moveToward(sim, m, tgt.x, tgt.z, d.speed, reach * 0.85); return; }
   m.rot = Math.atan2(tgt.x - m.x, tgt.z - m.z);
   if (m.atkCd > 0) return;
   m.atkCd = d.atk;
-  if (d.ranged) fire(sim, m, tgt, m.dmg, d.drain ? 'drain' : 'spit', {});
+  if (d.ranged) fire(sim, m, tgt, m.dmg, d.shot || (d.drain ? 'drain' : 'spit'), {});
   else {
     sim.emit({ e: 'swing', id: m.id, x: m.x, z: m.z });
     damage(sim, m, tgt, m.dmg, { melee: true, basic: true });
+    // the Peregrine: whatever it stoops on is marked for a moment
+    if (d.marks && !tgt.dead && tgt.t !== 'b') {
+      const prior = tgt.markUntil > t ? tgt.markAmp || 0 : 0;
+      tgt.markUntil = Math.max(tgt.markUntil || 0, t + 3);
+      tgt.markAmp = Math.max(prior, d.marks);
+    }
   }
 }
 
