@@ -567,6 +567,19 @@ export function weapon(key) {
   return g;
 }
 
+/** An heir as the sun sees them: a plain shape for the shadow map, which could not show more. @param {'witch'|'hunter'} f @param {boolean} hood */
+export function shadowBody(f, hood = false) {
+  const g = new Geo(), c = [0, 0, 0], w = f === 'witch', o = { n: 9 };
+  loft(g, w ? [{ y: 0, rx: 0.46, c }, { y: 0.62, rx: 0.27, c }, { y: 0.92, rx: 0.36, c }, { y: 1.18, rx: 0.16, c }, { y: 1.4, rx: 0.21, c }, { y: 1.58, rx: 0.14, c }] : [{ y: 0.26, rx: 0.39, c }, { y: 0.72, rx: 0.25, c }, { y: 0.97, rx: 0.36, c }, { y: 1.2, rx: 0.14, c }, { y: 1.4, rx: 0.21, c }, { y: 1.58, rx: 0.14, c }], o);
+  if (!w) for (const s of [-1, 1]) g.limb([s * 0.12, 0, 0.03], [s * 0.12, 0.5, 0], 0.08, 0.1, 5, c);
+  if (!hood) {
+    const from = count(g);
+    loft(g, [{ y: 1.5, rx: 0.4, c }, { y: 1.52, rx: 0.2, c }, { y: w ? 1.82 : 1.74, rx: w ? 0.12 : 0.17, c }, { y: w ? 2.05 : 1.76, rx: 0.02, cz: w ? -0.12 : 0, c }], o);
+    tip(g, from, -0.34, 0, 1.5, -0.12);
+  }
+  return g;
+}
+
 /** A whole heir standing still, for whoever is only a likeness (illusions, revenants). @param {'witch'|'hunter'} f */
 export function likeness(f) {
   const g = new Geo(), d = FACTION_DYE[f];

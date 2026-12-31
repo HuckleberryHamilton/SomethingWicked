@@ -37,7 +37,7 @@ export const C = {
 // ── characters ───────────────────────────────────────────────────────
 // The heirs live in heroes.js (rev18): body, arms, legs, cape and weapon.
 export { FINER };
-export { witchGarb, hunterGarb, head, hat, limb, cape, weapon, likeness, WEAPON_MESH } from './heroes.js';
+export { witchGarb, hunterGarb, head, hat, limb, cape, weapon, likeness, shadowBody, WEAPON_MESH } from './heroes.js';
 
 // ── monsters ─────────────────────────────────────────────────────────
 function eyes(g, y, z, r, spread, col = C.eye) {
