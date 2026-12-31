@@ -30,7 +30,7 @@ const P = {
  * @param {{ n?:number, a0?:number, a1?:number, fold?:(a:number, j:number)=>number, lift?:(a:number, j:number)=>number,
  *   paint?:(a:number, j:number, c:number[])=>number[], sway?:(j:number, a:number)=>number, skip?:(a:number, j:number)=>boolean, top?:boolean, bottom?:boolean }} [o]
  */
-function loft(g, rings, o = {}) {
+export function loft(g, rings, o = {}) {
   const { n = 14, a0 = 0, a1 = TAU, fold, lift, paint, sway, skip, top = false, bottom = false } = o;
   const sw0 = g.sway < 0 ? g.sway : 0;
   const rows = rings.map((r, j) => {
@@ -59,7 +59,7 @@ function loft(g, rings, o = {}) {
 }
 
 /** One triangle with a colour and a sway for each corner. */
-function face(g, A, B, C) {
+export function face(g, A, B, C) {
   const a = A.p, b = B.p, c = C.p;
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -70,7 +70,7 @@ function face(g, A, B, C) {
 }
 
 /** Turn everything added since vertex `from` about a point: pitch (x) then roll (z). */
-function tip(g, from, rx, rz, py, pz = 0) {
+export function tip(g, from, rx, rz, py, pz = 0) {
   const c = Math.cos(rx), s = Math.sin(rx), C = Math.cos(rz), S = Math.sin(rz), v = g.v;
   for (let o = from * STRIDE; o < g.n; o += STRIDE) for (const k of [0, 3]) {
     const off = k ? 0 : 1;
@@ -82,8 +82,8 @@ function tip(g, from, rx, rz, py, pz = 0) {
 }
 const count = (g) => g.n / STRIDE;
 /** How far an angle is from the front, 0..π. */
-const off = (a) => { a = ((a % TAU) + TAU) % TAU; return a > Math.PI ? TAU - a : a; };
-const light = (c, k) => mix(c, [1, 1, 1], k);
+export const off = (a) => { a = ((a % TAU) + TAU) % TAU; return a > Math.PI ? TAU - a : a; };
+export const light = (c, k) => mix(c, [1, 1, 1], k);
 
 // ── garb ─────────────────────────────────────────────────────────────
 

@@ -223,7 +223,7 @@ export class Scene {
     for (const f of /** @type {const} */ (['witch', 'hunter'])) m[f] = this.fine(M.likeness(f));
     for (const k of Object.keys(M.WEAPON_MESH)) m['w_' + k] = this.fine(M.weapon(k));
     // every mesh the monster table names, so a new monster can't go undrawn
-    for (const k of monsterMeshes()) m[k] = up(M.monster(k));
+    for (const k of monsterMeshes()) if (!m[k]) m[k] = M.FINER.has(k) ? this.fine(M.monster(k)) : up(M.monster(k));
     for (const k of DELVE_KIND_LIST) m['dm_' + k] = R.mesh(M.delveMouth(k).data());
     for (const k of ['timber', 'stone', 'herb', 'ore', 'moonshard', 'glowcap', 'jet']) m['n_' + k] = up(M.node(k));
     for (const k of ['shadow', 'ring', 'disc', 'orb', 'bolt', 'shrineCrystal', 'trap', 'cache', 'flame', 'keg', 'banner', 'brand', 'clock', 'hand', 'maw']) m[k] = up(M.simple(k));

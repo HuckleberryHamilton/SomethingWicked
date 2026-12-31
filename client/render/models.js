@@ -10,6 +10,7 @@ import { BIOMES, regionPair, RIVERS, riverZ } from '../../shared/regions.js';
 import { sceneryScale, sceneryTint, propWidth, CUTAWAY, CUT_FLAG, VARIETY_DEFAULT } from './scenery.js';
 import { LOOK_COUNT } from '../../shared/data/looks.js';
 import { passMonster, passProp, passNode } from './models_pass.js';
+import { finerMonster, FINER } from './creatures.js';
 import { artMonster, artProp } from './models_arts.js';
 
 /** How many looks each faction has: the scene builds a body for each. */
@@ -35,6 +36,7 @@ export const C = {
 
 // ── characters ───────────────────────────────────────────────────────
 // The heirs live in heroes.js (rev18): body, arms, legs, cape and weapon.
+export { FINER };
 export { witchGarb, hunterGarb, head, hat, limb, cape, weapon, likeness, WEAPON_MESH } from './heroes.js';
 
 // ── monsters ─────────────────────────────────────────────────────────
@@ -48,77 +50,8 @@ function eyes(g, y, z, r, spread, col = C.eye) {
 export function monster(type) {
   const g = new Geo();
   g.seed = type.length * 7 + 3;
+  if (finerMonster(g, type)) return g; // rev18: the ones met most (creatures.js)
   switch (type) {
-    case 'gorblet':
-      g.ball(0, 0.42, 0, 0.45, C.gorb, { sy: 0.85, jitter: 0.12, flatBottom: true });
-      g.ball(0, 0.35, 0.22, 0.28, C.gorbBelly, { detail: 0, sy: 0.8 });
-      eyes(g, 0.62, 0.3, 0.1, 0.14);
-      g.cyl(-0.2, 0.75, 0, 0.06, 0, 0.18, 4, C.bone);
-      g.cyl(0.2, 0.75, 0, 0.06, 0, 0.18, 4, C.bone);
-      break;
-    case 'gorb':
-      g.ball(0, 0.75, 0, 0.7, C.gorb, { sy: 0.9, jitter: 0.12, flatBottom: true });
-      g.ball(0, 0.62, 0.36, 0.42, C.gorbBelly, { detail: 0, sy: 0.85 });
-      eyes(g, 1.05, 0.48, 0.13, 0.2);
-      g.box(-0.72, 0.6, 0.1, 0.22, 0.6, 0.22, C.gorbDark, 0.3);
-      g.box(0.72, 0.6, 0.1, 0.22, 0.6, 0.22, C.gorbDark, -0.3);
-      for (const x of [-0.14, 0, 0.14]) g.cyl(x, 0.62, 0.62, 0.04, 0, 0.12, 3, C.bone);
-      break;
-    case 'gorb_shaman':
-      g.ball(0, 0.68, 0, 0.62, shade(C.gorb, 0.85), { sy: 0.95, jitter: 0.12, flatBottom: true });
-      g.box(0, 1.05, 0.45, 0.5, 0.42, 0.12, C.bone);
-      g.box(-0.12, 1.08, 0.52, 0.09, 0.07, 0.03, C.black);
-      g.box(0.12, 1.08, 0.52, 0.09, 0.07, 0.03, C.black);
-      g.cyl(0, 1.25, 0, 0.05, 0, 0.6, 4, C.flowerR, { tipX: -0.2 });
-      g.cyl(0.6, 0, 0.2, 0.04, 0.04, 1.7, 5, C.wood);
-      g.ball(0.6, 1.75, 0.2, 0.14, C.ember, { detail: 0 });
-      g.cyl(0, 0.05, 0, 0.66, 0.5, 0.3, 8, C.hunterCape, { top: false });
-      break;
-    case 'gorb_brute':
-      g.ball(0, 1.15, 0, 1.1, shade(C.gorb, 0.8), { sy: 0.92, jitter: 0.14, flatBottom: true });
-      g.ball(0, 0.95, 0.55, 0.62, C.gorbBelly, { detail: 0, sy: 0.85 });
-      eyes(g, 1.65, 0.72, 0.14, 0.26);
-      g.cyl(-0.55, 1.9, 0, 0.16, 0, 0.6, 5, C.bone, { tipX: -0.25 });
-      g.cyl(0.55, 1.9, 0, 0.16, 0, 0.6, 5, C.bone, { tipX: 0.25 });
-      g.box(-1.15, 1.0, 0.2, 0.42, 1.0, 0.42, C.gorbDark, 0.2);
-      g.box(1.15, 1.0, 0.2, 0.42, 1.0, 0.42, C.gorbDark, -0.2);
-      g.cyl(1.2, 0.2, 0.55, 0.12, 0.26, 1.3, 6, C.wood);
-      for (const x of [-0.22, 0, 0.22]) g.cyl(x, 0.95, 1.02, 0.07, 0, 0.18, 3, C.bone);
-      break;
-    case 'ashwolf':
-      g.box(0, 0.62, 0, 0.52, 0.48, 1.15, C.wolf);
-      g.box(0, 0.82, 0.08, 0.6, 0.22, 0.7, C.wolfDark);
-      g.box(0, 0.86, 0.7, 0.42, 0.4, 0.42, C.wolf);
-      g.box(0, 0.76, 0.98, 0.24, 0.2, 0.3, C.wolfDark);
-      g.cyl(-0.14, 1.04, 0.66, 0.08, 0, 0.22, 4, C.wolfDark);
-      g.cyl(0.14, 1.04, 0.66, 0.08, 0, 0.22, 4, C.wolfDark);
-      g.box(-0.11, 0.92, 0.92, 0.07, 0.05, 0.03, C.ember);
-      g.box(0.11, 0.92, 0.92, 0.07, 0.05, 0.03, C.ember);
-      for (const [x, z] of [[-0.18, 0.38], [0.18, 0.38], [-0.18, -0.38], [0.18, -0.38]]) g.box(x, 0.2, z, 0.14, 0.42, 0.14, C.wolfDark);
-      g.cyl(0, 0.75, -0.55, 0.1, 0.03, 0.55, 5, C.wolfDark, { tipZ: -0.35 });
-      break;
-    case 'barrow_wight':
-      g.cyl(0, 0, 0, 0.5, 0.18, 1.6, 9, C.wightDark, { top: false });
-      g.cyl(0, 0.05, 0, 0.6, 0.5, 0.25, 9, shade(C.wightDark, 1.3), { top: false });
-      g.ball(0, 1.72, 0, 0.26, C.wight, { detail: 1 });
-      g.cyl(0, 1.5, -0.05, 0.36, 0.08, 0.68, 8, C.wightDark, { tipZ: -0.15 });
-      g.box(-0.09, 1.74, 0.22, 0.07, 0.06, 0.03, C.glow);
-      g.box(0.09, 1.74, 0.22, 0.07, 0.06, 0.03, C.glow);
-      g.box(-0.42, 1.15, 0.12, 0.1, 0.55, 0.1, C.wight, 0.4);
-      g.box(0.42, 1.15, 0.12, 0.1, 0.55, 0.1, C.wight, -0.4);
-      break;
-    case 'bear': {
-      const fur = hex('#6a4a32'), dark = hex('#3e2a1c');
-      g.ball(0, 1.05, -0.15, 1.0, fur, { sy: 0.82, jitter: 0.1 });
-      g.ball(0, 1.25, 0.55, 0.75, shade(fur, 1.05), { sy: 0.9, jitter: 0.1 });
-      g.ball(0, 1.45, 1.15, 0.48, fur, { detail: 1 });
-      g.box(0, 1.35, 1.58, 0.32, 0.26, 0.36, hex('#a07a58'));
-      g.ball(0, 1.42, 1.78, 0.07, C.black, { detail: 0 });
-      g.ball(-0.32, 1.85, 1.05, 0.14, dark, { detail: 0 }); g.ball(0.32, 1.85, 1.05, 0.14, dark, { detail: 0 });
-      g.box(-0.16, 1.55, 1.52, 0.07, 0.06, 0.03, C.black); g.box(0.16, 1.55, 1.52, 0.07, 0.06, 0.03, C.black);
-      for (const [x, z] of [[-0.5, 0.65], [0.5, 0.65], [-0.5, -0.65], [0.5, -0.65]]) g.cyl(x, 0, z, 0.24, 0.26, 0.75, 7, dark);
-      break;
-    }
     case 'thornling':
       // a walking briar: knotted trunk, thorn crown, two glowing knots for eyes
       g.cyl(0, 0, 0, 0.42, 0.26, 0.9, 6, C.bark, { bottom: true });
@@ -136,33 +69,6 @@ export function monster(type) {
       g.box(-0.12, 1.42, 0.36, 0.08, 0.1, 0.03, C.black); g.box(0.12, 1.42, 0.36, 0.08, 0.1, 0.03, C.black);
       g.box(-0.4, 1.0, 0.1, 0.08, 0.45, 0.08, C.wight, 0.6); g.box(0.4, 1.0, 0.1, 0.08, 0.45, 0.08, C.wight, -0.6);
       break;
-    case 'skeleton':
-      g.box(-0.12, 0.38, 0, 0.08, 0.76, 0.08, C.bone); g.box(0.12, 0.38, 0, 0.08, 0.76, 0.08, C.bone);
-      g.box(0, 0.8, 0, 0.36, 0.12, 0.18, C.bone);
-      for (let i = 0; i < 4; i++) g.box(0, 0.95 + i * 0.12, 0.02, 0.4 - i * 0.04, 0.05, 0.24, C.bone);
-      g.box(0, 1.15, -0.06, 0.06, 0.6, 0.06, shade(C.bone, 0.85));
-      g.ball(0, 1.6, 0, 0.2, C.bone, { detail: 1 });
-      g.box(-0.07, 1.62, 0.17, 0.07, 0.07, 0.03, C.black); g.box(0.07, 1.62, 0.17, 0.07, 0.07, 0.03, C.black);
-      g.box(-0.3, 1.1, 0.06, 0.07, 0.55, 0.07, C.bone, 0.3); g.box(0.3, 1.1, 0.06, 0.07, 0.55, 0.07, C.bone, -0.3);
-      g.box(0.38, 1.0, 0.35, 0.05, 0.05, 0.75, C.rust); // a rusted blade
-      g.box(-0.4, 1.0, 0.2, 0.06, 0.5, 0.38, C.ore); // a dented shield
-      break;
-    case 'bristleback': {
-      // a hedge boar: humped back, a ridge of bristles, tusks out front
-      const hide = hex('#6b4a3a'), dark = hex('#3f2a22'), snout = hex('#b88a72');
-      g.ball(0, 0.68, -0.22, 0.55, hide, { sy: 0.85, jitter: 0.1 });
-      g.ball(0, 0.76, 0.24, 0.58, shade(hide, 1.05), { sy: 0.9, jitter: 0.1 });
-      for (let i = 0; i < 6; i++) g.cyl(0, 1.12 - i * 0.04, 0.42 - i * 0.17, 0.07, 0, 0.3, 3, dark, { tipZ: -0.18 });
-      g.ball(0, 0.68, 0.72, 0.34, hide, { detail: 1 });
-      g.box(0, 0.6, 1.0, 0.26, 0.22, 0.24, snout);
-      g.cyl(-0.14, 0.52, 0.98, 0.04, 0, 0.3, 4, C.bone, { tipX: -0.08, tipZ: 0.1 });
-      g.cyl(0.14, 0.52, 0.98, 0.04, 0, 0.3, 4, C.bone, { tipX: 0.08, tipZ: 0.1 });
-      g.box(-0.15, 0.84, 0.94, 0.06, 0.05, 0.03, C.ember); g.box(0.15, 0.84, 0.94, 0.06, 0.05, 0.03, C.ember);
-      g.cyl(-0.2, 0.92, 0.6, 0.07, 0, 0.2, 3, dark, { tipX: -0.08 }); g.cyl(0.2, 0.92, 0.6, 0.07, 0, 0.2, 3, dark, { tipX: 0.08 });
-      for (const [x, z] of [[-0.25, 0.42], [0.25, 0.42], [-0.25, -0.42], [0.25, -0.42]]) g.box(x, 0.18, z, 0.15, 0.36, 0.15, dark);
-      g.cyl(0, 0.74, -0.72, 0.04, 0.01, 0.25, 3, dark, { tipZ: -0.15 });
-      break;
-    }
     case 'carrion_crow': {
       // a big black crow on the wing, talons down, eyes like coals
       const ink = hex('#1f1c26'), sheen = hex('#3a3550');
@@ -176,21 +82,6 @@ export function monster(type) {
       }
       g.box(0, 1.0, -0.4, 0.24, 0.05, 0.32, ink);
       g.cyl(-0.08, 0.66, 0.02, 0.02, 0.035, 0.2, 3, C.bone); g.cyl(0.08, 0.66, 0.02, 0.02, 0.035, 0.2, 3, C.bone);
-      break;
-    }
-    case 'ghoul': {
-      // hunched grave-eater: long arms, head thrust forward, cold eyes
-      const flesh = hex('#8c9a86'), rot = hex('#4e5a4c'), rag = hex('#3b3440');
-      g.box(-0.16, 0.3, 0, 0.12, 0.6, 0.12, rot); g.box(0.16, 0.3, 0, 0.12, 0.6, 0.12, rot);
-      g.cyl(0, 0.48, 0, 0.32, 0.26, 0.32, 7, rag);
-      g.ball(0, 1.0, 0.12, 0.38, flesh, { sy: 1.05, jitter: 0.15 });
-      for (let i = 0; i < 3; i++) g.ball(0, 1.28 - i * 0.16, -0.2 + i * 0.02, 0.07, rot, { detail: 0 });
-      g.ball(0, 1.3, 0.42, 0.22, flesh, { detail: 1 });
-      g.box(0, 1.16, 0.56, 0.2, 0.08, 0.14, rot);
-      g.box(-0.08, 1.34, 0.62, 0.06, 0.05, 0.03, C.glowcap); g.box(0.08, 1.34, 0.62, 0.06, 0.05, 0.03, C.glowcap);
-      g.ball(-0.32, 1.14, 0.18, 0.15, flesh, { detail: 0 }); g.ball(0.32, 1.14, 0.18, 0.15, flesh, { detail: 0 });
-      g.box(-0.37, 0.74, 0.28, 0.11, 0.8, 0.11, flesh, 0.3); g.box(0.37, 0.74, 0.28, 0.11, 0.8, 0.11, flesh, -0.3);
-      g.ball(-0.38, 0.32, 0.32, 0.1, rot, { detail: 0 }); g.ball(0.38, 0.32, 0.32, 0.1, rot, { detail: 0 });
       break;
     }
     case 'cairn_troll': {
@@ -217,20 +108,6 @@ export function monster(type) {
       for (const x of [-0.08, -0.03, 0.03, 0.08]) g.cyl(x, 1.43, 0.36, 0.025, 0, 0.1, 3, hex('#d9e8b0'));
       g.box(-0.46, 1.15, 0.3, 0.1, 0.1, 0.7, skin, 0.25); g.box(0.46, 1.15, 0.3, 0.1, 0.1, 0.7, skin, -0.25);
       for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) g.cyl(sd * (0.5 + i * 0.04), 1.12, 0.66, 0.025, 0, 0.18, 3, dark, { tipZ: 0.12 });
-      break;
-    }
-    case 'black_shuck': {
-      // the black dog: shaggy, shoulders high, one great head and two coals for eyes
-      const fur = hex('#1d1b20'), fur2 = hex('#2c2830');
-      g.box(0, 0.85, -0.1, 0.7, 0.62, 1.4, fur);
-      g.ball(0, 1.12, 0.3, 0.5, fur2, { sy: 0.9, jitter: 0.25 });
-      g.box(0, 1.1, 0.95, 0.52, 0.5, 0.52, fur);
-      g.box(0, 0.95, 1.3, 0.3, 0.24, 0.36, fur2);
-      g.box(-0.13, 1.18, 1.22, 0.1, 0.07, 0.03, C.fire); g.box(0.13, 1.18, 1.22, 0.1, 0.07, 0.03, C.fire);
-      g.cyl(-0.18, 1.32, 0.9, 0.1, 0, 0.26, 4, fur2); g.cyl(0.18, 1.32, 0.9, 0.1, 0, 0.26, 4, fur2);
-      for (let i = 0; i < 5; i++) g.cyl(0, 1.35 - i * 0.05, 0.5 - i * 0.22, 0.09, 0, 0.28, 3, fur2, { tipZ: -0.2 });
-      for (const [x, z] of [[-0.24, 0.45], [0.24, 0.45], [-0.24, -0.6], [0.24, -0.6]]) g.box(x, 0.28, z, 0.18, 0.58, 0.18, fur2);
-      g.cyl(0, 0.95, -0.78, 0.12, 0.04, 0.7, 5, fur, { tipZ: -0.45 });
       break;
     }
     case 'spriggan': {
