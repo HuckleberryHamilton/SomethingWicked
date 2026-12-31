@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { ITEMS, RESOURCES } from '../shared/data/items.js';
+import { PIC_TABLE } from '../client/ui/pic-table.js';
 import { ABILITIES, AFFINITIES, RELICS, BOONS } from '../shared/data/progression.js';
 
 const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -39,4 +40,23 @@ test('every literal icon name in the client is drawn', () => {
   }
   for (const m of html.matchAll(/<use href="#i-([a-z0-9-]+)"/g)) { has(m[1], 'web/index.html'); n++; }
   assert.ok(n > 40, 'found the icon names');
+});
+
+test('every ability, item, material and crest has its painted picture, over a drawn icon', () => {
+  const all = Object.values(PIC_TABLE).flat();
+  assert.equal(all.length, new Set(all).size, 'no picture twice');
+  for (const k of all) has(k, 'picture');
+  const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8');
+  for (const [g, keys] of Object.entries(PIC_TABLE)) {
+    const b = readFileSync(new URL(`../web/art/${g}.webp`, import.meta.url));
+    assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP');
+    // eight across, 128 px a cell (VP8X holds width and height less one)
+    assert.equal(b.toString('latin1', 12, 16), 'VP8X');
+    assert.equal(b.readUIntLE(24, 3) + 1, 1024, g);
+    assert.equal(b.readUIntLE(27, 3) + 1, Math.ceil(keys.length / 8) * 128, g);
+    assert.ok(css.includes(`.has-${g} .art-${g} {`) && css.includes(`.has-${g} .art-${g} use`), `styles for ${g}`);
+  }
+  const pics = new Set(all);
+  const want = [...Object.values(ITEMS), ...Object.values(RESOURCES), ...ABILITIES.witch, ...ABILITIES.hunter, ...RELICS, ...Object.values(AFFINITIES).flatMap((A) => A.abilities)].map((d) => d.icon);
+  for (const k of [...want, ...Object.values(AFFINITIES).map((A) => A.crest)]) assert.ok(pics.has(/** @type {string} */ (k)), `no picture for ${k}`);
 });

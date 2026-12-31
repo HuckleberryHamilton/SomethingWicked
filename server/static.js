@@ -12,7 +12,7 @@ const gzip = promisify(zlib.gzip), brotli = promisify(zlib.brotliCompress);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon',
 };
 const TEXT = new Set(['.html', '.js', '.css', '.json', '.webmanifest', '.svg']);
 

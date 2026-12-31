@@ -1,6 +1,7 @@
 // @ts-check
 // Bottom tabs open half-height sheets with sub-tabs, so the world stays
 // visible behind them and every control stays in thumb reach.
+import { pic } from './pics.js';
 import { ITEMS, QUALITY, RESOURCES, RECIPES, recipeAllowed, DECOR, HOME_TIERS, decorLinks, TIER_CAP, gearStats, salvageValue, warmthBonus, itemName } from '../../shared/data/items.js';
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
@@ -217,7 +218,7 @@ export class Sheets {
       const s = inv.stash;
       const decor = Object.entries(s.decor || {}).filter(([, n]) => n > 0);
       return `<p class="note">${home ? 'Your stash is safe. Tap a piece to compare it with what you wear, and equip it straight from here.' : 'The stash stays at home. You can look and compare, but equipping from it waits until you are home or at camp.'}</p>
-        <div class="res"><div>${icon('mat-gold')}Gold<b>${s.gold}</b></div>${Object.entries(s.res).filter(([, n]) => n > 0).map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>
+        <div class="res"><div>${pic('mat-gold')}Gold<b>${s.gold}</b></div>${Object.entries(s.res).filter(([, n]) => n > 0).map(([k, n]) => `<div>${pic(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>
         <div class="sec">Gear in the stash · ${s.items.length}</div>
         ${s.items.length ? `<div class="grid">${this.sortItems(s.items).map((it) => this.slotHtml(it, 'stash')).join('')}</div>` : '<p class="note">Nothing stored yet. Crafted gear lands here.</p>'}
         ${decor.length ? `<div class="sec">Decor waiting to be placed</div><div class="chips">${decor.map(([k, n]) => `<span class="chip">${icon(DECOR_ICON[k] || 'house')}${esc(DECOR[k].name)} ×${n}</span>`).join('')}</div>` : ''}`;
@@ -253,7 +254,7 @@ export class Sheets {
       <div class="sec">Carried <span class="cap${full ? ' full' : ''}">${inv.bag.items.length}/${cap}</span> <span class="cap">${icon('mat-gold')}${inv.bag.gold}</span></div>
       ${inv.bag.items.length ? `<div class="grid">${this.sortItems(inv.bag.items).map((it) => this.slotHtml(it, 'bag')).join('')}</div>` : '<p class="note">Loot from kills lands here. Walk into your Haven or a camp to bank it.</p>'}
       ${full ? '<p class="note warn">Your bag is full: new gear stays on the ground. Salvage or bank something.</p>' : ''}
-      ${res.length ? `<div class="sec">Materials</div><div class="res mats">${res.map(([k, n]) => `<div>${icon(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>` : ''}
+      ${res.length ? `<div class="sec">Materials</div><div class="res mats">${res.map(([k, n]) => `<div>${pic(RESOURCES[k].icon)}${RESOURCES[k].name}<b>${n}</b></div>`).join('')}</div>` : ''}
       <div class="sec">Boons of this heir</div>
       ${boons.length ? `<div class="chips">${boons.map(([k, n]) => `<span class="chip" title="${esc(BOONS[k].desc)}">${BOONS[k].icon ? icon(BOONS[k].icon) : ''}${esc(BOONS[k].name)}${n > 1 ? ' ×' + n : ''}<small>${esc(BOONS[k].desc)}</small></span>`).join('')}</div>` : '<p class="note">Each level offers a choice of three boons. They die with the heir.</p>'}`;
   }
@@ -282,7 +283,7 @@ export class Sheets {
     const v = where === 'equip' ? 0 : this.verdict(it);
     const badge = v === 1 ? '<span class="vd up" title="Better than yours">▲</span>' : v === -1 ? '<span class="vd dn" title="Worse than yours">▼</span>' : v === -2 ? '<span class="vd no" title="Not for your kind">✕</span>' : '';
     const name = itemName(it);
-    return `<button class="slot${wide ? ' wide' : ''}${sel}${v === -2 ? ' wrong' : ''}" data-act="sel" data-u="${it.u}" data-w="${where}" style="--q:${q.color}" aria-label="${esc(name)}, item level ${it.il}">${icon(d.icon)}<span class="nm${name.length > 15 ? ' long' : ''}">${esc(name)}</span>${slotLabel ? `<small class="sl">${slotLabel}</small>` : ''}<span class="il">${it.il}</span>${badge}${it.hl ? '<span class="n" title="Heirloom">H</span>' : ''}</button>`;
+    return `<button class="slot${wide ? ' wide' : ''}${sel}${v === -2 ? ' wrong' : ''}" data-act="sel" data-u="${it.u}" data-w="${where}" style="--q:${q.color}" aria-label="${esc(name)}, item level ${it.il}">${pic(d.icon)}<span class="nm${name.length > 15 ? ' long' : ''}">${esc(name)}</span>${slotLabel ? `<small class="sl">${slotLabel}</small>` : ''}<span class="il">${it.il}</span>${badge}${it.hl ? '<span class="n" title="Heirloom">H</span>' : ''}</button>`;
   }
 
   /** The pinned item panel: what it is, how it compares, what you can do. */
@@ -322,7 +323,7 @@ export class Sheets {
     const verdict = where === 'equip' ? '<span class="pill">Equipped</span>' : v === 1 ? `<span class="pill up">${cur ? 'Upgrade' : 'Fills an empty slot'}</span>` : v === -1 ? '<span class="pill dn">Weaker than yours</span>' : v === 0 ? '<span class="pill">About the same</span>' : '<span class="pill no">Not for your kind</span>';
     const arm = this.salvageArm === it.u;
     return `<div class="ipanel" style="--q:${q.color}">
-      <div class="ip-head"><div class="ip-ic">${icon(d.icon)}</div><div><h3>${it.hn ? esc(it.hn) : `${q.name} ${esc(d.name)}`}</h3>
+      <div class="ip-head"><div class="ip-ic">${pic(d.icon)}</div><div><h3>${it.hn ? esc(it.hn) : `${q.name} ${esc(d.name)}`}</h3>
         <p>${it.hn ? `${q.name} ${esc(d.name)} · ` : ''}${d.slot}${d.kind ? ' · ' + d.kind : ''} · tier ${d.tier} · ${where === 'bag' ? 'in your bag' : where === 'stash' ? 'in the stash' : 'worn'}${it.hl ? ` · heirloom of ${it.hl + 1}` : ''}</p></div>
         <button class="ip-x" data-act="unsel" aria-label="Close">${icon('hud-close')}</button></div>
       <div class="ip-verdict">${verdict}${cur ? `<small>vs your ${esc(itemName(cur))}</small>` : ''}</div>
@@ -343,7 +344,7 @@ export class Sheets {
     const A = me.aff ? AFFINITIES[me.aff] : null;
     const slots = keys.map((k, i) => {
       const a = ABILITY_BY_KEY[k];
-      return `<button class="ldslot${i === slot ? ' on' : ''}" data-act="lslot" data-i="${i}"><small>Slot ${i + 1}</small>${icon(a?.icon || 'star')}<b>${esc(a?.name || k)}</b><span>${a ? `${a.cd}s · ${apCost(a)} AP` : ''}</span></button>`;
+      return `<button class="ldslot${i === slot ? ' on' : ''}" data-act="lslot" data-i="${i}"><small>Slot ${i + 1}</small>${pic(a?.icon || 'star')}<b>${esc(a?.name || k)}</b><span>${a ? `${a.cd}s · ${apCost(a)} AP` : ''}</span></button>`;
     }).join('');
     const relics = this.inv?.relics || [];
     const byLevel = [...ABILITIES[f]].sort((a, b) => (a.lvl || 1) - (b.lvl || 1));
@@ -354,7 +355,7 @@ export class Sheets {
       const btn = locked ? `<span class="lockd">${icon('lock')}Level ${a.lvl}${a.relic ? ' or a page' : ''}</span>`
         : at === slot ? '<span class="pill up">In this slot</span>'
           : `<button class="btn${at >= 0 ? ' ghost' : ''}" data-act="ready" data-k="${a.key}">${at >= 0 ? `${icon('hud-swap')}Swap` : 'Ready'}</button>`;
-      return `<div class="item ab-row${locked ? ' locked' : ''}${at >= 0 ? ' inuse' : ''}">${icon(a.icon)}<div><h4>${esc(a.name)}${at >= 0 ? `<small class="slotno">slot ${at + 1}</small>` : ''}</h4><p>${esc(a.desc)}</p><p class="abmeta">${a.cd}s cooldown · ${apCost(a)} AP${found ? ' · your House found its page' : a.lvl > 1 ? ` · from level ${a.lvl}` : ''}</p></div>${btn}</div>`;
+      return `<div class="item ab-row${locked ? ' locked' : ''}${at >= 0 ? ' inuse' : ''}">${pic(a.icon)}<div><h4>${esc(a.name)}${at >= 0 ? `<small class="slotno">slot ${at + 1}</small>` : ''}</h4><p>${esc(a.desc)}</p><p class="abmeta">${a.cd}s cooldown · ${apCost(a)} AP${found ? ' · your House found its page' : a.lvl > 1 ? ` · from level ${a.lvl}` : ''}</p></div>${btn}</div>`;
     };
     const calling = A
       ? `<div class="sec" style="color:${A.color}">${esc(A.name)} <small style="font:600 12px var(--ui);color:var(--faint)">${esc(A.tag)}</small></div>
@@ -383,7 +384,7 @@ export class Sheets {
     this.modal(`<h2>Choose a calling</h2>
       <p class="lead">${me.aff ? `Walking a new path costs ${cost} gold, and the old path's boons fall away.` : 'Every heir walks one path. It brings a gift, three abilities for your arc, and boons of its own.'}</p>
       <div class="affs">${Object.entries(AFFINITIES).filter(([, A]) => A.faction === this.app.faction).map(([k, A]) => `<button class="affc${me.aff === k ? ' on' : ''}" style="--c:${A.color}" data-m="aff" data-k="${k}">
-        <div class="h">${icon(A.crest || A.icon)}<div><b>${esc(A.name)}</b><small>${esc(ROLE_WORD[A.role] || '')} · ${esc(A.tag)}</small></div></div>
+        <div class="h">${pic(A.crest || A.icon)}<div><b>${esc(A.name)}</b><small>${esc(ROLE_WORD[A.role] || '')} · ${esc(A.tag)}</small></div></div>
         <p>${esc(A.passive)}</p>
         <ul>${A.abilities.map((a) => `<li><b>${esc(a.name)}</b> (lvl ${a.lvl}): ${esc(a.desc)}</li>`).join('')}</ul></button>`).join('')}</div>
       <div class="row-btns" style="margin-top:10px"><button class="btn ghost" data-m="close" style="flex:1">${me.aff ? 'Keep my path' : 'Later'}</button></div>`, 'affinity');
@@ -421,7 +422,7 @@ export class Sheets {
       } else {
         desc = `Heals 42% over 4 seconds · you carry ${me.dr}`;
       }
-      return `<div class="rcp${ok ? ' ready' : ''}" style="--c:${col}"><div class="rc-ic">${icon(ic)}</div>
+      return `<div class="rcp${ok ? ' ready' : ''}" style="--c:${col}"><div class="rc-ic">${pic(ic)}</div>
         <div class="rc-main"><h4>${esc(name)}</h4><p>${desc}</p>${extra}<div class="mats">${matsHtml(r.cost, have)}</div></div>
         <button class="btn" data-act="craft" data-id="${r.id}" ${ok && home ? '' : 'disabled'}>${ok ? (r.cat === 'brew' ? 'Brew' : 'Craft') : 'Need more'}</button></div>`;
     };
@@ -1047,8 +1048,8 @@ export class Sheets {
     this.modal(`<h2>Found your House</h2>
       <p class="lead">Each heir is one life. When one falls, the next of the line takes up the name: ${esc('Aric I, Aric II, Aric III…')}</p>
       <div class="facs">
-        <button class="fac w on" data-m="fac" data-f="witch">${icon('cr-witch')}<b>Witch</b><span>Manakind. Hexfire, bramble snares and wards. A home that grows stranger.</span></button>
-        <button class="fac h" data-m="fac" data-f="hunter">${icon('cr-hunter')}<b>Hunter</b><span>The Helsings. Silver bolts, iron traps and tonics. A lodge of trophies.</span></button>
+        <button class="fac w on" data-m="fac" data-f="witch">${pic('cr-witch')}<b>Witch</b><span>Manakind. Hexfire, bramble snares and wards. A home that grows stranger.</span></button>
+        <button class="fac h" data-m="fac" data-f="hunter">${pic('cr-hunter')}<b>Hunter</b><span>The Helsings. Silver bolts, iron traps and tonics. A lodge of trophies.</span></button>
       </div>
       <div class="field">The look of your line<div id="f-looks" class="looks">${this.lookButtons('witch', 0)}</div></div>
       <label class="field">Given name, carried by every heir<input id="f-given" maxlength="14" autocomplete="off" value="${esc(this.randomGiven('witch'))}"></label>
