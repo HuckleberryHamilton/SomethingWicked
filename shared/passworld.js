@@ -102,9 +102,29 @@ export function dressPasses(world, seed) {
     const up = main.find((s) => s.s >= 18);
     if (up) N.foot = { ...N.foot, x: up.x, z: up.z };
     const onLedge = (name) => spots.filter((s) => s.ledge === name);
-    const kit = { id: P.id, name: P.name, faction: P.faction, fires: [], places: {}, lanes: [], gusts: [], ice: [], climbers: [], keeper: KEEPERS[P.id] };
+    const kit = { id: P.id, name: P.name, faction: P.faction, fires: [], places: {}, bothies: [], lanes: [], gusts: [], ice: [], climbers: [], keeper: KEEPERS[P.id] };
     kits[P.id] = kit;
     const place = (key, x, z, a, off) => { const p = onFoot(x, z, a, off); kit.places[key] = p; return p; };
+
+    // rev23: a bothy is solid, and shelters whoever stands by it (shared/sim/pass.js).
+    // It stands off to the side, clear of `off` (a fire, the gate) and of the trail's middle.
+    const bothy = (x, z, r, off) => {
+      let best = null, bs = -Infinity;
+      for (let d = 3; d <= r + 8; d += 1) for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * 6.283, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, at = passAt(px, pz);
+        if (!at || at.d > -2.4 || !clearOf(px, pz, 2.4)) continue;
+        const gap = Math.min(...off.map((o) => Math.hypot(o.x - px, o.z - pz)));
+        if (gap < 5) continue;
+        const score = -Math.abs(gap - 6) - Math.abs(at.d + 3) * 0.7;
+        if (score > bs) { bs = score; best = { x: r1(px), z: r1(pz) }; }
+      }
+      if (!best) return;
+      const o = off[0];
+      // the door looks at the fire
+      prop('bothy', best.x, best.z, 1, Math.atan2(o.x - best.x, o.z - best.z));
+      world.addSolid?.({ x: best.x, z: best.z, r: 2, k: 'bothy', s: 1, rot: 0, drawn: true });
+      kit.bothies.push(best);
+    };
 
     // ── fire stops, the beacon and the cairn ─────────────────────────
     for (const F of FIRE_STOPS) {
@@ -130,10 +150,10 @@ export function dressPasses(world, seed) {
     // ── the Shieling: Ned's fold ────────────────────────────────────
     const sh = N.shieling;
     place('gate', sh.x, sh.z, rng.range(0, 6.28), sh.r * 0.4);
-    prop('bothy', sh.x + 0.5, sh.z + 0.5, 0.9);
+    bothy(sh.x, sh.z, sh.r, [kit.places.gate]);
     for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; prop('fence', sh.x + Math.cos(a) * sh.r * 0.6, sh.z + Math.sin(a) * sh.r * 0.6, 1, a + 1.57); }
     addSpawn('crag_goat', sh.x, sh.z, 7, 2);
-    { const b = settle(N.foot.x + 3, N.foot.z, 2.5); prop('bothy', b.x, b.z, 1); }
+    bothy(N.foot.x, N.foot.z, N.foot.r, [kit.fires.find((f) => f.at === 'foot')]);
 
     // ── frozen climbers, the nest ───────────────────────────────────
     const cf = N.cairnfield, ic = N.icefall, ey = N.eyrie;
@@ -151,9 +171,15 @@ export function dressPasses(world, seed) {
     // ── rockfall lanes: one on the Foot's climb, one across the Cairnfield's mouth ──
     const low = main.filter((s) => s.climb > 0.04 && s.climb < 0.12);
     if (low.length) { const s = low[Math.floor(low.length / 2)]; kit.lanes.push({ x: s.x, z: s.z, r: 3.2 }); }
-    const mouth = main.filter((s) => Math.hypot(s.x - N.bend1.x, s.z - N.bend1.z) < 18).sort((a, b) => Math.hypot(a.x - cf.x, a.z - cf.z) - Math.hypot(b.x - cf.x, b.z - cf.z))[0];
+    const mouth = main.filter((s) => Math.hypot(s.x - N.bend1.x, s.z - N.bend1.z) < 24 && kit.lanes.every((L) => Math.hypot(L.x - s.x, L.z - s.z) > 18)).sort((a, b) => Math.hypot(a.x - cf.x, a.z - cf.z) - Math.hypot(b.x - cf.x, b.z - cf.z))[0];
     if (mouth) kit.lanes.push({ x: mouth.x, z: mouth.z, r: 3.2 });
-    for (const L of kit.lanes) for (let i = 0; i < 4; i++) prop('rock', L.x + rng.range(-5, 5), L.z + rng.range(-5, 5), rng.range(0.5, 0.9));
+    for (const L of kit.lanes) {
+      for (let i = 0; i < 4; i++) prop('rock', L.x + rng.range(-5, 5), L.z + rng.range(-5, 5), rng.range(0.5, 0.9));
+      // rev23: what has come down before, and a warning on each side of it
+      for (let i = 0; i < 9; i++) { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 9) * (L.r + 1.2); prop('scree', L.x + Math.cos(a) * q, L.z + Math.sin(a) * q, rng.range(0.8, 1.3)); }
+      const d = downhill(P, L.x, L.z);
+      for (const sgn of [-1, 1]) { const w = onFoot(L.x + d.dx * sgn * (L.r + 4), L.z + d.dz * sgn * (L.r + 4), Math.atan2(d.dx, -d.dz), 3); prop('rocksign', w.x, w.z, 1, P.faction === 'witch' ? 0.52 + Math.PI : 0.52); }
+    }
 
     // ── gust places, rags on stakes, and a lee stone or two ─────────
     for (const k of GUST_AT) {

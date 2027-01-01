@@ -124,14 +124,19 @@ export function flankOf(x, z) {
 /** Height of a pass's summit above the valley floor, and of its lookout. */
 export const PASS_SUMMIT_H = 34;
 export const PASS_LOOKOUT_H = 26;
-/** Trail half-width; and where the snow starts (fraction of the climb). */
-export const PASS_HALF = 4;
+/**
+ * Trail half-width where the plan gives none (rev23: most points give their
+ * own `w`, 6 to 12, so the climb opens out and closes in); and where the snow
+ * starts (fraction of the climb).
+ */
+export const PASS_HALF = 8;
 export const SNOWLINE = 0.45;
 
 /**
  * Each faction's pass, climbing out of its own haven into the mountains.
  * Points are (z, d): d metres out past that side's wall (negative = inside
- * the valley). r widens a point into a landing. The witch pass is the hunter
+ * the valley). r widens a point into a landing, w is the trail's half-width
+ * there (it eases from point to point). The witch pass is the hunter
  * pass turned half round the valley. `spur` branches off the main trail at
  * point `from` and runs along the ridge to a lookout. `ledges` are the next
  * tier down: short side paths, one off each stretch of the climb and one off
@@ -142,35 +147,35 @@ export const SNOWLINE = 0.45;
  */
 const PASS_PLAN = {
   main: [
-    { name: 'foot', z: 470, d: -8, r: 6 },
-    { z: 482, d: 18 },
-    { name: 'bend1', z: 505, d: 42, r: 7 },
-    { z: 488, d: 66 },
-    { name: 'bend2', z: 500, d: 92, r: 7 },
-    { z: 530, d: 108 },
-    { name: 'summit', z: 560, d: 118, r: 16 },
+    { name: 'foot', z: 470, d: -8, r: 8, w: 7 },
+    { z: 484, d: 26, w: 9 },
+    { name: 'bend1', z: 512, d: 62, r: 12, w: 10 },
+    { z: 488, d: 98, w: 7 },
+    { name: 'bend2', z: 502, d: 138, r: 12, w: 11 },
+    { z: 540, d: 164, w: 8 },
+    { name: 'summit', z: 580, d: 182, r: 22, w: 12 },
   ],
   from: 4,
   spur: [
-    { z: 472, d: 104 },
-    { z: 440, d: 110 },
-    { name: 'lookout', z: 414, d: 100, r: 10 },
+    { z: 464, d: 154, w: 8 },
+    { z: 438, d: 168, w: 10 },
+    { name: 'lookout', z: 421, d: 150, r: 14, w: 9 },
   ],
   ledges: [
     // the Foot: a sheltered fold below the scree
-    { name: 'shieling', stretch: 'foot', at: { main: 1 }, rise: 2, pts: [{ z: 474, d: 30 }, { z: 462, d: 36, r: 6 }] },
+    { name: 'shieling', stretch: 'foot', at: { main: 1 }, rise: 2, pts: [{ z: 470, d: 44, w: 6 }, { z: 450, d: 54, r: 11, w: 7 }] },
     // the Scree: a shelf of cairns above the first bend
-    { name: 'cairnfield', stretch: 'scree', at: { main: 2 }, rise: 5, pts: [{ z: 520, d: 36 }, { z: 532, d: 44, r: 7 }] },
+    { name: 'cairnfield', stretch: 'scree', at: { main: 2 }, rise: 5, pts: [{ z: 536, d: 58, w: 7 }, { z: 556, d: 70, r: 13, w: 8 }] },
     // the Snowline: an ice shelf under a frozen fall
-    { name: 'icefall', stretch: 'snowline', at: { main: 3 }, rise: 3, pts: [{ z: 474, d: 72 }, { z: 462, d: 82, r: 7 }] },
+    { name: 'icefall', stretch: 'snowline', at: { main: 3 }, rise: 3, pts: [{ z: 466, d: 106, w: 6 }, { z: 446, d: 118, r: 12, w: 7 }] },
     // the Crown: a tor above the summit plateau, the highest ground there is
-    { name: 'tor', stretch: 'crown', at: { main: 6 }, rise: 5, pts: [{ z: 574, d: 136 }, { z: 584, d: 150, r: 8 }] },
+    { name: 'tor', stretch: 'crown', at: { main: 6 }, rise: 5, pts: [{ z: 600, d: 210, w: 7 }, { z: 610, d: 232, r: 13, w: 8 }] },
     // off the spur: an eyrie out on the ridge, past the lookout's path
-    { name: 'eyrie', stretch: 'lookout', at: { spur: 2 }, rise: 3, pts: [{ z: 432, d: 128 }, { z: 422, d: 142, r: 7 }] },
+    { name: 'eyrie', stretch: 'lookout', at: { spur: 2 }, rise: 3, pts: [{ z: 434, d: 194, w: 6 }, { z: 420, d: 212, r: 12, w: 7 }] },
   ],
   beck: {
-    course: [{ z: 538, d: 80 }, { z: 518, d: 70 }, { z: 504, d: 60 }, { z: 497, d: 54 }, { z: 489, d: 47 }, { z: 480, d: 50 }],
-    tarn: { z: 480, d: 50, r: 5 },
+    course: [{ z: 550, d: 112 }, { z: 526, d: 100 }, { z: 512, d: 86 }, { z: 503, d: 77 }, { z: 492, d: 68 }, { z: 478, d: 72 }],
+    tarn: { z: 478, d: 72, r: 7 },
     w: 2.6, // half-width of the channel
   },
 };
@@ -187,10 +192,10 @@ function meet(p, q, r, s) {
 
 function buildPass(id, name, faction, s) {
   const side = /** @type {-1|1} */ (s);
-  const pt = (q) => ({ x: wallX(side, s * q.z) + side * q.d, z: s * q.z, r: q.r || 0, name: q.name });
+  const pt = (q) => ({ x: wallX(side, s * q.z) + side * q.d, z: s * q.z, r: q.r || 0, w: q.w || PASS_HALF, name: q.name });
   const main = PASS_PLAN.main.map(pt);
   const spur = [main[PASS_PLAN.from], ...PASS_PLAN.spur.map(pt)];
-  /** @type {{ax:number,az:number,bx:number,bz:number,s0:number,len:number,h0:number,h1:number,spur:boolean,ledge:string|null}[]} */
+  /** @type {{ax:number,az:number,bx:number,bz:number,s0:number,len:number,h0:number,h1:number,w0:number,w1:number,spur:boolean,ledge:string|null}[]} */
   const segs = [];
   let len = 0;
   for (let i = 1; i < main.length; i++) len += Math.hypot(main[i].x - main[i - 1].x, main[i].z - main[i - 1].z);
@@ -200,7 +205,7 @@ function buildPass(id, name, faction, s) {
   let acc = 0;
   for (let i = 1; i < main.length; i++) {
     const a = main[i - 1], b = main[i], l = Math.hypot(b.x - a.x, b.z - a.z);
-    segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: acc, len: l, h0: hMain(acc / len), h1: hMain((acc + l) / len), spur: false, ledge: null });
+    segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: acc, len: l, h0: hMain(acc / len), h1: hMain((acc + l) / len), w0: a.w, w1: b.w, spur: false, ledge: null });
     acc += l;
     mainS.push(acc); mainH.push(hMain(acc / len));
   }
@@ -213,7 +218,7 @@ function buildPass(id, name, faction, s) {
   for (let i = 1; i < spur.length; i++) {
     const a = spur[i - 1], b = spur[i], l = Math.hypot(b.x - a.x, b.z - a.z);
     const k0 = acc / sl, k1 = (acc + l) / sl;
-    segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: fromS + acc, len: l, h0: hFrom + (PASS_LOOKOUT_H - hFrom) * k0, h1: hFrom + (PASS_LOOKOUT_H - hFrom) * k1, spur: true, ledge: null });
+    segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: fromS + acc, len: l, h0: hFrom + (PASS_LOOKOUT_H - hFrom) * k0, h1: hFrom + (PASS_LOOKOUT_H - hFrom) * k1, w0: a.w, w1: b.w, spur: true, ledge: null });
     acc += l;
     spurS.push(fromS + acc); spurH.push(hFrom + (PASS_LOOKOUT_H - hFrom) * (acc / sl));
   }
@@ -232,7 +237,7 @@ function buildPass(id, name, faction, s) {
     acc = 0;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], l = Math.hypot(b.x - a.x, b.z - a.z);
-      segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: s0 + acc, len: l, h0: h0 + (L.rise * acc) / ll, h1: h0 + (L.rise * (acc + l)) / ll, spur: !('main' in L.at), ledge: L.name });
+      segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, s0: s0 + acc, len: l, h0: h0 + (L.rise * acc) / ll, h1: h0 + (L.rise * (acc + l)) / ll, w0: i === 1 ? pts[1].w : a.w, w1: b.w, spur: !('main' in L.at), ledge: L.name });
       acc += l;
     }
     const end = pts[pts.length - 1];
@@ -265,7 +270,7 @@ function buildPass(id, name, faction, s) {
     z0: Math.min(...all.map((p) => p.z)) - pad, z1: Math.max(...all.map((p) => p.z)) + pad,
   };
   const landings = pts.filter((p) => p.r > 0);
-  return { id, name, snowName: name.replace(' Pass', ' Snows'), faction, side, segs, landings, named, ledges, beck, box, length: len, spurLength: sl };
+  return { id, name, snowName: name.replace(' Pass', ' Snows'), faction, side, segs, landings, named, ledges, beck, box, length: len, spurLength: sl, /** scratch for passAt: each segment's distance and height */ ds: new Float64Array(segs.length * 2) };
 }
 
 /** The two passes: hunter on the east wall of its haven, witch on the west wall of its own. */
@@ -281,25 +286,35 @@ export const PASSES = [
  *   climb  0 at the foot, 1 at the summit (the lookout is a little lower)
  *   h      the trail's height here
  *   ledge  the side ledge's name when on one (null on the main trail and spur)
+ * reach is how far past the trail still counts (the mountainside asks further).
  * @returns {{pass:any, d:number, s:number, climb:number, h:number, spur:boolean, ledge:string|null}|null}
  */
-export function passAt(x, z) {
+export function passAt(x, z, reach = 36) {
+  const more = Math.max(0, reach - 36);
   for (const P of PASSES) {
     const b = P.box;
-    if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+    if (x < b.x0 - more || x > b.x1 + more || z < b.z0 - more || z > b.z1 + more) continue;
+    // the edge wanders a little, so the trail never reads as a ruled ribbon
+    const wob = 0.8 * Math.sin(x * 0.29 + z * 0.13) + 0.6 * Math.sin(z * 0.37 - x * 0.11);
+    const ds = P.ds;
     let best = Infinity, bs = 0, bh = 0, bspur = false, bledge = null;
-    for (const g of P.segs) {
-      const vx = g.bx - g.ax, vz = g.bz - g.az;
+    for (let i = 0; i < P.segs.length; i++) {
+      const g = P.segs[i], vx = g.bx - g.ax, vz = g.bz - g.az;
       const t = Math.max(0, Math.min(1, ((x - g.ax) * vx + (z - g.az) * vz) / (g.len * g.len)));
       const px = g.ax + vx * t, pz = g.az + vz * t;
-      const d = Math.hypot(x - px, z - pz) - PASS_HALF;
-      if (d < best) { best = d; bs = g.s0 + g.len * t; bh = g.h0 + (g.h1 - g.h0) * t; bspur = g.spur; bledge = g.ledge; }
+      const d = Math.hypot(x - px, z - pz) - (g.w0 + (g.w1 - g.w0) * t) + wob;
+      ds[i * 2] = d; ds[i * 2 + 1] = g.h0 + (g.h1 - g.h0) * t;
+      if (d < best) { best = d; bs = g.s0 + g.len * t; bspur = g.spur; bledge = g.ledge; }
     }
+    // where two paths part, the ground eases from one's height to the other's
+    let wt = 0;
+    for (let i = 0; i < ds.length; i += 2) { const k = Math.exp((best - ds[i]) / 2.5); wt += k; bh += k * ds[i + 1]; }
+    bh /= wt;
     for (const L of P.landings) {
-      const d = Math.hypot(x - L.x, z - L.z) - L.r;
+      const d = Math.hypot(x - L.x, z - L.z) - L.r + wob;
       if (d < best) best = d; // a landing keeps the trail's height and place
     }
-    if (best > 36) continue;
+    if (best > reach) continue;
     return { pass: P, d: best, s: bs, climb: Math.max(0, Math.min(1, (bh - 1.2) / (PASS_SUMMIT_H - 1.2))), h: bh, spur: bspur, ledge: bledge };
   }
   return null;
@@ -351,7 +366,7 @@ export function onPass(x, z, margin = 0) {
 export function outside(x, z) {
   const o = outsideWide(x, z);
   if (o < 0) return o;
-  const P = passAt(x, z);
+  const P = passAt(x, z, 80);
   return P ? Math.min(o, P.d) : o;
 }
 

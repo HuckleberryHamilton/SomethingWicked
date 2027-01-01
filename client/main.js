@@ -398,6 +398,15 @@ class App {
     const H = sc.world.heightAt;
     this.fury?.onEvent(ev, this.you, sc);
     switch (ev.e) {
+      case 'tele':
+        // rev23: falling rock says so: a rumble, and a word if it is over you
+        if (ev.rock) {
+          const d = Math.hypot(ev.x - me.x, ev.z - me.z);
+          if (d < 26) sfx('rumble');
+          if (d < ev.r + 0.6) hud.toast('Rocks falling! Step out of the ring', 'warn');
+        }
+        sc.onEvent(ev);
+        break;
       case 'hit': {
         const mine = ev.id === this.you;
         const tgt = ev.id === me.tgt;
@@ -482,6 +491,7 @@ class App {
         // rev10: firedamp going up below
         if (ev.k === 'firedamp' && Math.hypot(ev.x - me.x, ev.z - me.z) < 30) sfx('blast');
         if ((ev.k === 'pack' || ev.k === 'bear') && ev.id === this.you) sfx('summon');
+        if (ev.k === 'slam' && ev.rock && Math.hypot(ev.x - me.x, ev.z - me.z) < 26) sfx('rockfall');
         if (ev.k === 'portal') sfx('portal');
         // rev18: the loud ones are heard by whoever is near
         if (ART_SOUND[ev.k] && Math.hypot(ev.x - me.x, ev.z - me.z) < 22) sfx(ART_SOUND[ev.k]);
@@ -665,6 +675,7 @@ class App {
     tap('btn-menu', () => this.sheets.settings());
     tap('btn-full', () => this.fullscreen());
     tap('minimap', () => this.sheets.map());
+    tap('tracker', () => { sfx('ui'); this.hud?.toggleTracker(); });
     tap('btn-flip', () => this.hud?.flipMap());
     // the two banners unroll on a tap (Enter or Space with a keyboard)
     for (const id of ['evb', 'locb']) {

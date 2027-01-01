@@ -58,8 +58,10 @@ export const VALLEY = {
   half: 630,
   havenEdge: 405,
   frontierEdge: 112,
-  /** Widest |x| the outline ever reaches (map framing, chunk bounds). */
+  /** Widest |x| the old outline ever reaches. The world generator draws from it: never change it. */
   maxX: 308,
+  /** Widest |x| the maps show: the passes climb further out (rev23). */
+  mapX: 360,
 };
 
 export const ZONES = [

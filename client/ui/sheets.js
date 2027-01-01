@@ -7,7 +7,9 @@ import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
 import { shareCard } from './card.js';
 import { BOONS, PERKS, ABILITIES, AFFINITIES, ABILITY_BY_KEY, apCost, affinityKeys, RELICS, knows, ROLE_WORD } from '../../shared/data/progression.js';
-import { BAG_SLOTS } from '../../shared/constants.js';
+import { BAG_SLOTS, VALLEY } from '../../shared/constants.js';
+import { regionAt } from '../../shared/regions.js';
+import { surfaceX } from './lamp.js';
 import { FACTION_INFO, ZONES, enemyOf } from '../../shared/constants.js';
 import { epitaph, monsterKills } from '../../shared/sim/lineage.js';
 import { houseFootprint } from '../../shared/sim/economy.js';
@@ -18,7 +20,7 @@ import { portraitSVG } from './portrait.js';
 import { heirCard, slotCard, ribbonChip, ribbonWords } from './roster.js';
 import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '../../shared/player.js';
 import { LocalTransport } from '../net/local.js';
-import { esc, fmtTime, fmtLong, gearScore, DECOR_ICON, DAILY_ICON, ordinal } from './hud.js';
+import { esc, fmtTime, fmtLong, gearScore, DECOR_ICON, DAILY_ICON, ordinal, mapScale, MAP_ZOOM } from './hud.js';
 import { sfx } from '../audio.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -840,6 +842,19 @@ export class Sheets {
       case 'import': this.pickSave(); break;
       case 'import2': if (this.pending) this.app.loadSave(this.pending.player, this.pending.save); break;
       case 'map': this.map(); break;
+      case 'mapin': this.mapView?.by(1.6); break;
+      case 'mapout': this.mapView?.by(1 / 1.6); break;
+      case 'mapme': case 'mapgo': {
+        const v = this.mapView, me = this.snap.me;
+        if (!v) break;
+        const go = a === 'mapgo';
+        v.x = go ? +(b.dataset.x || 0) : surfaceX(this.app.world, me.x); v.y = go ? +(b.dataset.z || 0) : me.z;
+        v.pick = go ? b.dataset.k || '' : '';
+        v.zoom = Math.max(v.zoom, 3.2);
+        document.querySelectorAll('.opens button').forEach((o) => o.classList.toggle('on', o === b));
+        v.draw();
+        break;
+      }
       case 'card': if (this.cardRec) { b.textContent = 'Drawing…'; const r = await shareCard(this.cardRec); b.textContent = r === 'shared' ? 'Shared' : r === 'saved' ? 'Saved to your device' : 'Could not share'; } break;
       case 'draw': {
         b.setAttribute('disabled', '');
@@ -1248,19 +1263,83 @@ export class Sheets {
     const travel = atWay
       ? (ways.length ? `<div class="sec">Travel from ${esc(w.ways[me.way].name)}</div><div class="ways">${ways.map((x) => `<button class="btn ghost" data-m="travel" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : '<p class="note">Find more waystones out in your country to travel between them.</p>')
       : `<p class="note">Waystones known: ${known.size}. Stand at one (or your hearth) to travel between them.</p>`;
-    this.modal(`<h2>The valley</h2><p class="note">Your side is at the bottom, laid out as your camera sees it. White: you, with a wedge for where you look. Gold diamonds: your errands. Blue diamonds: waystones. Rings: lairs, with their level. Squares: towns and camps. ? marks places you have not found yet.</p>
-      <div class="mapfull"><canvas id="mapc"></canvas></div>${travel}<div class="row-btns" style="margin-top:10px"><button class="btn" data-m="close" style="flex:1">Close</button></div>`, 'map');
-    const extra = await this.app.query('map');
-    const c = /** @type {HTMLCanvasElement} */ ($('mapc'));
+    // what is open right now, and what it is near: tap one to see where
+    const now = this.snap.time, sc = this.app.scene;
+    const open = [...(sc?.delves || [])].map((d) => ({ ...d, near: this.nearPlace(d.x, d.z) })).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+    const opens = open.length ? `<div class="opens" aria-label="Open delves">${open.map((d) => `<button data-m="mapgo" data-k="delve:${d.id}" data-x="${d.x}" data-z="${d.z}">${esc(d.name)} · ${d.lvl}<small>${esc(d.near)} · ${fmtLong(Math.max(0, d.closes - now))} left</small></button>`).join('')}</div>` : '';
+    this.modal(`<h2>The valley</h2>
+      <div class="mapfull"><canvas id="mapc" aria-label="Map of the valley. Pinch or scroll to look closer, drag to move"></canvas>
+        <div class="zoom"><button data-m="mapin" aria-label="Look closer">+</button><button data-m="mapout" aria-label="Look from further off">−</button></div><div class="zoom me"><button data-m="mapme" aria-label="Centre on me">${icon('map')}</button></div></div>
+      ${opens}${travel}
+      <details class="mapkey"><summary>What the marks mean</summary><p>Pinch or scroll to look closer, drag to move. Names appear as you go in; tap a mark for its name. Your side is at the bottom, as your camera sees it. White: you, with a wedge for where you look. Gold diamonds: your errands. Blue diamonds: waystones. Triangles: open delves. Rings: lairs, with their level. Squares: camps. ? marks places you have not found yet.</p></details>
+      <div class="row-btns" style="margin-top:10px"><button class="btn" data-m="close" style="flex:1">Close</button></div>`, 'map');
+    const c = /** @type {HTMLCanvasElement|null} */ ($('mapc'));
     if (!c) return;
-    const hits = this.app.hud.drawMap(c, this.snap, extra, inv);
-    c.onclick = (e) => {
-      if (!atWay) return;
-      const r = c.getBoundingClientRect();
-      const x = e.clientX - r.left, y = e.clientY - r.top;
-      const h = hits.find((t) => Math.hypot(t.x - x, t.y - y) < 14 && t.id !== me.way);
-      if (h) { this.closeModal(); this.app.cmd({ c: 'travel', id: h.id }); }
+    /** @type {any} */ let extra = null;
+    /** @type {any[]} */ let hits = [];
+    let queued = false;
+    const v = (this.mapView = { zoom: 1, x: 0, y: 0, pick: '', draw: () => {} });
+    const flip = this.app.faction === 'hunter' ? -1 : 1;
+    const paint = () => { queued = false; if (c.isConnected) hits = this.app.hud.drawMap(c, this.snap, extra, this.inv, v); };
+    /** keep the valley under the frame, and repaint at most once a frame */
+    v.draw = () => {
+      v.zoom = Math.max(1, Math.min(MAP_ZOOM, v.zoom));
+      // as far as the valley's edge, and no further
+      const k = v.zoom * mapScale(c.clientWidth, c.clientHeight);
+      const mx = Math.max(0, VALLEY.mapX - (c.clientWidth / 2 - 20) / k), mz = Math.max(0, VALLEY.half - (c.clientHeight / 2 - 20) / k);
+      v.x = Math.max(-mx, Math.min(mx, v.x)); v.y = Math.max(-mz, Math.min(mz, v.y));
+      if (!queued) { queued = true; requestAnimationFrame(paint); }
     };
+    /** zoom by f, holding the ground under (px, py) still */
+    const zoomAt = (f, px, py) => {
+      const k0 = v.zoom * mapScale(c.clientWidth, c.clientHeight), z1 = Math.max(1, Math.min(MAP_ZOOM, v.zoom * f)), k1 = k0 * (z1 / v.zoom);
+      const ox = px - c.clientWidth / 2, oy = py - c.clientHeight / 2;
+      v.x -= ox * flip * (1 / k0 - 1 / k1); v.y -= oy * flip * (1 / k0 - 1 / k1);
+      v.zoom = z1; v.draw();
+    };
+    v.by = (f) => zoomAt(f, c.clientWidth / 2, c.clientHeight / 2);
+    v.draw();
+    const fingers = new Map();
+    let moved = 0;
+    const at = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    c.onpointerdown = (e) => { if (!fingers.size) moved = 0; fingers.set(e.pointerId, at(e)); try { c.setPointerCapture(e.pointerId); } catch { /* gone already */ } };
+    c.onpointermove = (e) => {
+      const was = fingers.get(e.pointerId);
+      if (!was) return;
+      const p = at(e), k = v.zoom * mapScale(c.clientWidth, c.clientHeight);
+      const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+      moved += Math.hypot(p[0] - was[0], p[1] - was[1]);
+      fingers.set(e.pointerId, p);
+      if (moved < 6) return;
+      // one finger drags; two drag by their middle and zoom by their spread
+      const n = other ? 2 : 1;
+      v.x += ((p[0] - was[0]) / n) * flip / k; v.y += ((p[1] - was[1]) / n) * flip / k;
+      if (other) zoomAt(Math.hypot(p[0] - other[0], p[1] - other[1]) / Math.max(8, Math.hypot(was[0] - other[0], was[1] - other[1])), (p[0] + other[0]) / 2, (p[1] + other[1]) / 2);
+      else v.draw();
+    };
+    c.onpointercancel = (e) => { fingers.delete(e.pointerId); moved = 99; };
+    c.onpointerup = (e) => {
+      if (!fingers.delete(e.pointerId) || fingers.size || moved >= 6) return;
+      const [x, y] = at(e);
+      // the nearest mark under the finger: a waystone travels if you stand at one, anything else gives its name
+      const h = hits.map((t) => ({ t, d: Math.hypot(t.x - x, t.y - y) })).filter((o) => o.d < 20).sort((a, b) => a.d - b.d)[0]?.t;
+      if (h && atWay && h.kind === 'way' && h.id !== me.way) { this.closeModal(); this.app.cmd({ c: 'travel', id: h.id }); return; }
+      v.pick = h ? `${h.kind}:${h.id}` : '';
+      v.draw();
+    };
+    c.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = at(e); zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0016)), x, y); }, { passive: false });
+    extra = await this.app.query('map');
+    v.draw();
+  }
+
+  /** Where (x, z) is in words: near the closest place this House has found, or the region it is in. */
+  nearPlace(x, z) {
+    const w = this.app.world, seen = new Set(this.inv?.ledger?.seen || []), known = new Set(this.inv?.ways || []);
+    const spots = [...w.landmarks.filter((l) => seen.has(l.id)), ...w.ways.filter((l) => known.has(l.id)), ...w.camps.filter((l) => l.name), ...w.lairs];
+    let best = '', bd = 60;
+    for (const s of spots) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s.name; } }
+    const r = regionAt(x, z)?.name || '';
+    return best ? `near ${best}${r && !best.includes(r) ? `, ${r}` : ''}` : `in ${r || 'the valley'}`;
   }
 
   /** Small menu after tapping a player. */

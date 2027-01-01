@@ -1,6 +1,7 @@
 // @ts-check
 // rev10: falling rock. A red ring shows where (the existing 'tele' telegraph),
 // then rocks come down on everything inside it, heirs and monsters alike.
+// Both events carry rock: 1, so the client draws stones falling, not a spell.
 // Built with the shared groundwork; the pass uses it for its gullies, the
 // caves for weak roofs.
 import { damage } from './combat.js';
@@ -12,7 +13,7 @@ import { damage } from './combat.js';
  */
 export function rockfall(sim, x, z, r, delay, frac) {
   (sim.rockfalls ||= []).push({ x, z, r, at: sim.time + delay, frac });
-  sim.emit({ e: 'tele', x, z, r, t: delay });
+  sim.emit({ e: 'tele', x, z, r, t: delay, rock: 1 });
 }
 
 export function tick(sim) {
@@ -29,7 +30,7 @@ export function tick(sim) {
       damage(sim, null, e, e.maxHp * frac, { raw: true, rock: true });
       if (!e.dead) e.rootT = Math.max(e.rootT || 0, 0.5);
     }
-    sim.emit({ e: 'fx', k: 'slam', x: R.x, z: R.z, r: R.r });
+    sim.emit({ e: 'fx', k: 'slam', x: R.x, z: R.z, r: R.r, rock: 1 });
     return false;
   });
 }

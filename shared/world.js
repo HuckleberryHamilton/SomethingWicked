@@ -207,13 +207,18 @@ export function makeTerrain(seed) {
     // the walls of the valley (and of the flanks that widen its middle)
     const out = outsideWide(x, z) + 3;
     if (out > 0) {
-      const wallK = rp.a.biome === 'crags' || rp.a.biome === 'tors' || rp.a.biome === 'ridge' || rp.a.biome === 'alpine' ? 1.25 : rp.a.biome === 'marsh' ? 0.8 : 1;
-      const wall = (o) => (Math.pow(o, 1.55) * 0.75 + vnoise(x * 0.3, z * 0.3, seed + 9) * o * 0.5) * wallK;
+      const wallK = rp.a.biome === 'crags' || rp.a.biome === 'tors' || rp.a.biome === 'ridge' || rp.a.biome === 'alpine' ? 1.1 : rp.a.biome === 'marsh' ? 0.8 : 1;
+      // rev23: the mountains lean back. The camera looks down at about 55
+      // degrees from behind the heir, so a wall on its side of them must rise
+      // gentler than that or it hides them (and shows its own back): a lip to
+      // mark the edge, then a long slope with soft spurs in it
+      const spurs = (vnoise(x * 0.11, z * 0.11, seed + 9) - 0.35) * 0.3;
+      const wall = (o) => ((o < 2.7 ? 0.35 * Math.pow(o, 1.5) : 1.55 + 0.85 * (o - 2.7)) + spurs * Math.min(o, 16)) * wallK;
       const base = h;
       h += wall(out);
       // a pass is a trail cut into the mountain: its own floor climbing to the
       // summit, with walls rising either side, wherever that is lower
-      const P = passAt(x, z);
+      const P = passAt(x, z, 80);
       if (P) {
         const po = P.d + 3;
         const hp = P.h + base * 0.25 + (fbm(x * 0.11, z * 0.11, seed + 41, 2) - 0.5) * 0.9 + (po > 0 ? wall(po) : 0) - beckAt(x, z) * 0.7;
@@ -790,6 +795,7 @@ export function buildWorld(seed) {
   /** @type {any} */ (world).cutAtMouths = cutAtMouths;
   addRev10(world, seed, props, blockers, bgrid, keepOut, caveNets);
   dressPasses(world, seed);
+  delete world.addSolid;
   return world;
 }
 
@@ -946,7 +952,7 @@ function addRev10(world, seed, props, blockers, bgrid, keepOut, caves = buildCav
         const nx = -(g.bz - g.az) / g.len, nz = (g.bx - g.ax) / g.len;
         for (const sgn of [-1, 1]) {
           if (!xr.chance(0.55)) continue;
-          const off = 4.2 + xr.range(0, 7);
+          const off = g.w0 + (g.w1 - g.w0) * t + 0.4 + xr.range(0, 12);
           const x = cx + nx * sgn * off, z = cz + nz * sgn * off;
           if (outsideWideG(x, z) < 2) continue; // not down in the valley itself
           const pa = passAt(x, z);
@@ -957,9 +963,31 @@ function addRev10(world, seed, props, blockers, bgrid, keepOut, caves = buildCav
       }
       // a spot every 12 m along the trail for whatever the climb holds
       for (let k = 6; k < g.len; k += 12) {
-        const t = k / g.len, x = g.ax + (g.bx - g.ax) * t, z = g.az + (g.bz - g.az) * t, h = g.h0 + (g.h1 - g.h0) * t;
+        const t = k / g.len, h = g.h0 + (g.h1 - g.h0) * t;
+        // rev23: spread across the wider trail, not strung along its middle
+        const off = xr.range(-0.6, 0.6) * Math.max(0, g.w0 + (g.w1 - g.w0) * t - 2.5);
+        const x = g.ax + (g.bx - g.ax) * t - ((g.bz - g.az) / g.len) * off, z = g.az + (g.bz - g.az) * t + ((g.bx - g.ax) / g.len) * off;
         if (outsideWideG(x, z) < 0) continue;
         passSpots.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, pass: P.id, ledge: g.ledge, s: Math.round(g.s0 + k), climb: Math.round(((h - 1.2) / 32.8) * 100) / 100, h: Math.round(h * 10) / 10 });
+      }
+    }
+  }
+  // rev23: the trail is wide now, so boulders and spires break it up. The middle
+  // stays open to walk, and so do the landings (fires, cairns and seats stand there).
+  for (const P of PASSES) {
+    const names = Object.values(P.named);
+    for (const g of P.segs) {
+      for (let k = 7; k < g.len - 4; k += 8.5) {
+        const t = k / g.len, w = g.w0 + (g.w1 - g.w0) * t;
+        if (w < 7 || g.s0 + k < 34 || !xr.chance(0.75)) continue;
+        const r = xr.range(1, Math.min(2.3, w * 0.22)), sgn = xr.chance(0.5) ? 1 : -1;
+        const off = sgn * xr.range(3 + r, Math.max(3.2 + r, w - r * 0.5));
+        const x = g.ax + (g.bx - g.ax) * t - ((g.bz - g.az) / g.len) * off, z = g.az + (g.bz - g.az) * t + ((g.bx - g.ax) / g.len) * off;
+        if (outsideWideG(x, z) < 3 || names.some((n) => Math.hypot(n.x - x, n.z - z) < n.r + r + 1.5)) continue;
+        // never beside another stretch's middle, where the trail bends back on itself
+        if (P.segs.some((q) => { const vx = q.bx - q.ax, vz = q.bz - q.az, u = Math.max(0, Math.min(1, ((x - q.ax) * vx + (z - q.az) * vz) / (q.len * q.len))); return Math.hypot(x - q.ax - vx * u, z - q.az - vz * u) < r + 2.6; })) continue;
+        if (beckAt(x, z) > 0 || nearRock(x, z, r + 2.6) || nearSolid(x, z, r)) continue;
+        addBlocker({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, r: Math.round(r * 10) / 10, k: xr.chance(0.35) ? 'spire' : 'rock', s: xr.range(0.85, 1.25), rot: xr.range(0, 6.28) });
       }
     }
   }
@@ -974,6 +1002,8 @@ function addRev10(world, seed, props, blockers, bgrid, keepOut, caves = buildCav
   world.caves = caves;
   world.flankSpots = flankSpots;
   world.passSpots = passSpots;
+  // for dressPasses only: its huts are solid
+  world.addSolid = addBlocker;
   addCaveNodes(world, seed);
   void keepOut;
 }

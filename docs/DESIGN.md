@@ -256,3 +256,14 @@ Four cave networks under the valley wall, one shared, lasting place each (not pe
 | A bigger valley without empty walking | Waystones the House remembers, camps that bank, lairs and errands where you already are. | Space to explore should not mean minutes of commuting. |
 | Kill-stealing in lairs | A roused lair belongs to the party that roused it; its monsters cannot be touched by anyone else. | Micro-raids should be yours. |
 | PvP in hinterlands | Warded like havens: the enemy faction cannot enter, but death still costs your bag. | Safe from players is not safe from the valley. |
+
+## rev23: the passes opened out, and a clearer screen
+
+- **The passes** are 12 to 24 m across (they were 8), uneven, with boulders to fight around. The middle and the landings stay clear. Trail widths live in `PASS_PLAN` (`shared/shape.js`, `w` is half the width).
+- **Mountains lean back.** Walls rise at under the camera's angle, so they don't hide the heir or the side chambers, and the ground is drawn 62 m past the edge (`WALL_DEPTH`), where the fog takes over. `test/rev23.test.js` holds the pass to this.
+- **Fires show their state**: coals, flame, sparks and light while lit, sinking in the last half minute; cold charcoal and a thread of smoke when out. The beacon burns for the side that lit it.
+- **A bothy is shelter**: solid, smoke at the chimney, light in the door. By it you thaw, and mend once a fight is over.
+- **Rockfall looks like rock**: signs and rubble at the two places it happens on each pass, a warning the first time you come near, then grit, falling stones and a rumble inside the red ring.
+- **Errands** fold to one line under the heir card (the one you last got on with); a tap shows the rest.
+- **The lamp** sits with the small buttons at the top, and glows when lit.
+- **The valley map** zooms and pans. Names appear as you look closer and never overlap. Open delves are listed under it with the nearest place; a tap centres the map on one.

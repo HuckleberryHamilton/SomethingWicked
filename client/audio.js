@@ -73,6 +73,9 @@ export function sfx(name) {
     case 'summon': tone(220, 0.25, 'triangle', 0.05, 220); noise(0.2, 0.03, 600); break;
     // rev10: firedamp going up in the Deeps
     case 'blast': noise(0.6, 0.14, 120); tone(70, 0.7, 'sawtooth', 0.08, -30); break;
+    // rev23: stones working loose above, then landing
+    case 'rumble': noise(1.1, 0.05, 60); tone(58, 1.2, 'sawtooth', 0.035, 14); break;
+    case 'rockfall': noise(0.45, 0.13, 90); tone(82, 0.4, 'square', 0.05, -40); noise(0.25, 0.06, 700); break;
     // rev18: a hand bell, struck once and left to ring; a slow song
     case 'bell': tone(659, 1.4, 'sine', 0.07); tone(1318, 0.9, 'sine', 0.035); tone(1772, 0.5, 'sine', 0.02); break;
     case 'lull': [523, 440, 392, 349].forEach((f, i) => tone(f, 0.6, 'sine', 0.05, 0, i * 0.24)); break;

@@ -113,7 +113,10 @@ export function passProp(g, k, x, y, z, s, r) {
       for (let i = 0; i < 7; i++) { const a = i * 0.9; g.ball(Math.cos(a) * 0.8, 0.12, Math.sin(a) * 0.8, 0.25, P.stone, { detail: 0, jitter: 0.3 }); }
       g.cyl(0, 0, 0, 0.12, 0.1, 0.7, 5, P.coal);
       g.cyl(0, 0.7, 0, 0.25, 0.5, 0.35, 7, P.coal, { top: false });
-      g.ball(0, 0.95, 0, 0.28, shade(P.ember, 0.6), { detail: 0, sy: 0.4 });
+      // cold charcoal: the scene lays the coals' glow and the flame on top while it burns
+      g.ball(0, 0.95, 0, 0.34, P.coal, { detail: 0, sy: 0.4, jitter: 0.3 });
+      g.box(0.05, 1.05, 0, 0.6, 0.09, 0.09, P.wood, 0.6);
+      g.box(-0.05, 1.1, 0.03, 0.55, 0.09, 0.09, shade(P.wood, 0.7), -0.7);
       break;
     case 'beaconpyre': // the summit beacon: a stack of logs on a cairn base
       g.at(x, y, z, r, s);
@@ -145,9 +148,36 @@ export function passProp(g, k, x, y, z, s, r) {
     case 'bothy': // a stone hut with a turf roof
       g.at(x, y, z, r, s);
       g.box(0, 0.9, 0, 3.2, 1.8, 2.4, P.stone);
-      g.roof(0, 1.8, 0, 3.4, 2.6, 1.0, P.moss);
-      g.box(0, 0.6, 1.22, 0.7, 1.2, 0.05, P.coal);
-      g.box(0, 2.5, 0, 3.0, 0.08, 2.2, P.snow);
+      for (const [bx, by, bz] of [[-1.5, 0.3, 1.1], [1.5, 0.35, 1.1], [-1.5, 0.3, -1.1], [1.5, 0.3, -1.1], [-1.55, 1.1, 1.05], [1.55, 1.15, 1.05]]) g.ball(bx, by, bz, 0.34, P.stoneDark, { detail: 0, jitter: 0.25 });
+      g.roof(0, 1.8, 0, 3.7, 3.0, 1.15, P.moss);
+      // snow lying along the ridge, not through it
+      g.box(0, 2.96, 0, 3.5, 0.14, 0.5, P.snow);
+      // the chimney (the scene sends smoke up it), the door standing open on firelight, a lit window
+      g.box(1.15, 2.7, -0.45, 0.55, 1.5, 0.55, P.stoneDark);
+      g.box(-0.45, 0.72, 1.21, 0.95, 1.44, 0.08, P.wood);
+      g.glow(1).box(-0.45, 0.66, 1.24, 0.7, 1.26, 0.06, shade(P.ember, 0.85)).glow(0);
+      g.box(-1.1, 0.68, 1.5, 0.08, 1.24, 0.62, P.plank, 0.5);
+      g.box(0.85, 1.05, 1.21, 0.7, 0.62, 0.08, P.wood);
+      g.glow(1).box(0.85, 1.05, 1.24, 0.5, 0.42, 0.06, P.rag2).glow(0);
+      // split logs by the door
+      for (let i = 0; i < 5; i++) g.cyl(1.95, 0.02 + (i % 2) * 0.24, 0.7 - i * 0.24, 0.13, 0.13, 0.26, 5, i % 2 ? P.plank : P.wood);
+      break;
+    case 'scree': // rubble from the last fall: a few broken stones
+      g.at(x, y, z, r, s);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 2.4, d = 0.25 + i * 0.16, q = 0.13 + ((i * 7) % 5) * 0.045;
+        g.ball(Math.cos(a) * d, q * 0.3, Math.sin(a) * d, q, i % 3 ? P.stone : P.stoneDark, { detail: 0, jitter: 0.3, sy: 0.7 });
+      }
+      break;
+    case 'rocksign': // a board on a stake: stones falling
+      g.at(x, y, z, r, s);
+      g.cyl(0, 0, 0, 0.08, 0.07, 1.9, 5, P.wood);
+      g.box(0, 1.75, 0.08, 1.15, 0.95, 0.08, P.rag2);
+      g.box(0, 2.25, 0.08, 1.25, 0.1, 0.12, P.wood);
+      g.box(0, 1.27, 0.08, 1.25, 0.1, 0.12, P.wood);
+      g.ball(-0.25, 1.98, 0.15, 0.13, P.coal, { detail: 0 });
+      g.ball(0.1, 1.8, 0.15, 0.16, P.coal, { detail: 0 });
+      g.ball(0.33, 1.52, 0.15, 0.12, P.coal, { detail: 0 });
       break;
     case 'climber': // a climber who never came down, frozen where they sat
       g.at(x, y, z, r, s);

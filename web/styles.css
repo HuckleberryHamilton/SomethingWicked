@@ -406,7 +406,17 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 2
 .range b { min-width: 40px; text-align: right; font-size: 13px; color: var(--dim); }
 .death h2 { color: #ffb3a8; } .death .epi { margin-top: 10px; }
 .mapfull { position: relative; height: min(64vh, 560px); border-radius: 14px; overflow: hidden; background: #0e0b12; margin-top: 8px; }
-.mapfull canvas { width: 100%; height: 100%; display: block; }
+.mapfull canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.mapfull canvas:active { cursor: grabbing; }
+.mapfull .zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 7px; }
+.mapfull .zoom.me { right: auto; top: auto; left: 8px; bottom: 8px; }
+.mapfull .zoom button { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; font: 800 22px/1 var(--ui); color: #ecdcc0; background: radial-gradient(circle at 40% 30%, #3b2e4a, #16111b 75%); box-shadow: 0 0 0 1.5px #140e18, 0 0 0 2.5px rgba(201, 164, 99, .7), 0 3px 8px rgba(0,0,0,.5); cursor: pointer; }
+.mapfull .zoom button svg { width: 20px; height: 20px; }
+.opens { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 0; padding-bottom: 4px; scrollbar-width: none; touch-action: pan-x; }
+.opens button { flex: none; text-align: left; border: 1px solid rgba(201, 166, 255, .45); border-radius: 10px; padding: 6px 10px; min-height: 44px; color: var(--ink); background: rgba(60, 42, 84, .55); font: 700 13px/1.25 var(--ui); cursor: pointer; }
+.opens button small { display: block; font-size: 12px; font-weight: 600; color: #cdbbe6; }
+.opens button.on { border-color: #ffe27a; }
+.mapkey { margin-top: 8px; font-size: 13px; color: var(--dim); } .mapkey summary { cursor: pointer; font-weight: 700; padding: 6px 0; } .mapkey p { margin: 2px 0 0; }
 #boot { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; text-align: center; background: radial-gradient(circle at 50% 40%, #2a2034, #110d16 70%); transition: opacity .5s; }
 #boot h1 { margin: 0; font: 700 clamp(44px, 12vw, 72px)/1 var(--display); letter-spacing: 1px; }
 #boot h1 span { color: #b88cff; margin: 0 4px; }
@@ -504,10 +514,10 @@ body.hunter { --ap: #ffb052; --ap2: #b85f12; } body.witch { --ap: #9c7bff; --ap2
 @keyframes railin { from { transform: translateX(calc(-100% - 20px)); opacity: 0; } }
 @keyframes railout { to { transform: translateX(calc(-100% - 20px)); opacity: 0; } }
 #banner { display: grid; }
-.area { grid-area: 1 / 1; padding: 8px 12px 9px; border-radius: 12px; border-left: 3px solid var(--bc, var(--brass)); background: linear-gradient(90deg, rgba(20, 15, 25, .9), rgba(20, 15, 25, .2)); animation: railin .5s cubic-bezier(.2, 1.1, .4, 1), fadeout 5.5s forwards; }
-.area small { display: block; font: 800 10px var(--ui); letter-spacing: 2px; text-transform: uppercase; color: var(--bc, var(--brass)); }
-.area b { display: block; font: 700 25px/1.05 var(--display); letter-spacing: .5px; color: #fff3e0; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
-.area span { display: block; font-size: 12.5px; color: var(--dim); font-style: italic; margin-top: 2px; }
+.area { grid-area: 1 / 1; width: fit-content; max-width: min(62vw, 260px); padding: 5px 11px 6px; border-radius: 12px; border-left: 3px solid var(--bc, var(--brass)); background: linear-gradient(90deg, rgba(20, 15, 25, .9), rgba(20, 15, 25, .2)); animation: railin .5s cubic-bezier(.2, 1.1, .4, 1), fadeout 5.5s forwards; }
+.area small { display: block; font: 800 12px/1.1 var(--ui); letter-spacing: 1px; text-transform: uppercase; color: var(--bc, var(--brass)); }
+.area b { display: block; font: 700 18px/1.1 var(--display); letter-spacing: .5px; color: #fff3e0; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+.area span { display: block; font-size: 12px; line-height: 1.25; color: var(--dim); font-style: italic; margin-top: 2px; }
 
 /* toasts sit on the left, out of the middle of the fight */
 #toasts { left: calc(var(--sal) + 8px); transform: none; bottom: calc(var(--tabh) + var(--sab) + 262px); width: var(--rail); align-items: flex-start; }
@@ -752,9 +762,6 @@ body.lefty #chat:not(.open) #chat-log { text-align: right; }
 .ctx-act { right: 74px; bottom: 120px; max-width: 200px; min-height: 38px; padding: 7px 15px 7px 13px; font-size: 14.5px; border: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 42%, #2c2236), color-mix(in srgb, var(--acc) 18%, #18121e)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 80%, transparent), inset 0 1px 0 1px rgba(255,255,255,.08), 0 0 0 1.5px #160f1a, 0 0 0 2.5px var(--brass2), 0 4px 12px rgba(0,0,0,.5); text-shadow: 0 1px 2px rgba(0,0,0,.6); animation: ctxin .3s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes ctxin { from { transform: translateY(8px) scale(.9); opacity: 0; } }
 /* rev10: the lantern button below in the Deeps, beside the context button */
-.lamp-btn { position: absolute; right: 282px; bottom: 120px; min-height: 38px; padding: 7px 13px; border: 0; border-radius: 20px; font-weight: 800; color: var(--ink); background: radial-gradient(circle at 50% 30%, #2f2538, #120d16 74%); box-shadow: inset 0 0 0 1.5px rgba(201, 164, 99, .4), 0 0 0 1.5px #160f1a, 0 4px 10px rgba(0,0,0,.45); }
-.lamp-btn { display: inline-flex; align-items: center; gap: 6px; } .lamp-btn svg { width: 18px; height: 18px; flex: none; }
-.lamp-btn.on { background: radial-gradient(circle at 50% 30%, #f2c46a, #7a4a18 74%); color: #1a1008; }
 .ctx-act.dim { box-shadow: inset 0 0 0 1px var(--line), 0 4px 12px rgba(0,0,0,.4); background: var(--panel); }
 .boon-ready { right: 74px; bottom: 168px; min-height: 38px; padding: 8px 15px; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(90, 60, 10, .6), 0 0 0 1.5px #160f1a, 0 0 0 2.5px var(--brass2); }
 .aff-ready, #btn-boon:not([hidden]) ~ #btn-aff { bottom: 216px !important; }
@@ -1095,6 +1102,13 @@ body.stripfold #target { top: calc(var(--sat) + 52px); }
 #btn-well[hidden] { display: none; }
 #btn-well svg { width: 18px; height: 18px; }
 #btn-well .rope { position: absolute; left: 50%; bottom: calc(100% + 3px); width: 2px; height: 6px; margin-left: -1px; background: repeating-linear-gradient(180deg, #c9a463 0 3px, #6a4a24 3px 5px); }
+/* rev23: the lantern, below in the Deeps: with the small buttons at the top, clear of both thumbs */
+#banners #mapbtns #btn-lamp { position: relative; flex: none; width: 40px; margin: 4px -4px 0 -8px; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #b9a98c; cursor: pointer; }
+#banners #mapbtns #btn-lamp[hidden] { display: none; }
+#banners #mapbtns #btn-lamp svg { width: 36px; height: 36px; padding: 8px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #3b2e4a, #16111b 75%); box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #7c6a4c, 0 3px 8px rgba(0,0,0,.55); }
+#banners #mapbtns #btn-lamp span { font: 800 12px/1 var(--ui); text-shadow: 0 1px 2px #000, 0 0 4px #000; white-space: nowrap; }
+#banners #mapbtns #btn-lamp.on { color: #ffe2a0; }
+#banners #mapbtns #btn-lamp.on svg { color: #2a1808; background: radial-gradient(circle at 50% 35%, #fff0b8, #f0b04a 55%, #a0601c); box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #f3d48a, 0 0 16px 5px rgba(255, 190, 90, .65); }
 @keyframes wellglow { 50% { box-shadow: 0 0 0 1.5px #140e18, 0 0 0 3px #f3d48a, 0 0 0 4px #5a3e1c, 0 0 14px 3px rgba(130, 220, 255, .75); transform: translateY(2px); } }
 
 /* where you are: the cloth's colour is the place's danger */
@@ -1125,6 +1139,13 @@ body.mapleft #locb { order: -1; }
 /* errands now sit under the heir card, on the left */
 #leftcol #tracker { max-width: var(--rail, 200px); display: flex; flex-direction: column; gap: 3px; }
 #leftcol #tracker:empty { display: none; }
+/* rev23: a slim line each, folded to one until tapped */
+#leftcol #tracker { pointer-events: auto; cursor: pointer; align-items: flex-start; max-width: min(56vw, 230px); outline: none; -webkit-tap-highlight-color: transparent; }
+#leftcol #tracker div { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 24px; padding: 2px 8px; font-size: 12.5px; }
+#leftcol #tracker b { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#leftcol #tracker span { flex: none; color: #e8d3a0; }
+#leftcol #tracker i { flex: none; font-style: normal; font-weight: 800; font-size: 12px; color: var(--dim); border-left: 1px solid rgba(201, 164, 99, .3); padding-left: 6px; }
+#leftcol #tracker:focus-visible { filter: drop-shadow(0 0 4px var(--acc)); }
 
 /* what hangs under the banners follows however far they are unrolled. The target
    frame hangs under the standing banner alone, in the gap between the card and the

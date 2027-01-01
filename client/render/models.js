@@ -608,8 +608,8 @@ export function prefab(k, zi, variant) {
   return pf;
 }
 
-/** Terrain beyond this far outside the outline is never drawn (it is hidden by the walls). */
-export const WALL_DEPTH = 15;
+/** Terrain is drawn this far outside the outline: the mountainsides lean back, so they show until the fog takes them. */
+export const WALL_DEPTH = 62;
 
 const jit = (px, pz) => [px + (hash2(px, pz, 3) - 0.5) * 0.5, pz + (hash2(pz, px, 4) - 0.5) * 0.5];
 
@@ -806,7 +806,8 @@ export function chunkVisible(x0, z0, x1, z1) {
   }
   // the passes climb out past the walls
   for (const P of PASSES) {
-    if (x1 < P.box.x0 || x0 > P.box.x1 || z1 < P.box.z0 || z0 > P.box.z1) continue;
+    const W = WALL_DEPTH;
+    if (x1 < P.box.x0 - W || x0 > P.box.x1 + W || z1 < P.box.z0 - W || z0 > P.box.z1 + W) continue;
     for (let z = z0; z <= z1; z += 6) for (let x = x0; x <= x1; x += 6) if (outside(x, z) < WALL_DEPTH) return true;
   }
   return false;
@@ -1058,6 +1059,9 @@ export function simple(kind) {
       g.box(0, 0.25, 0, 0.8, 0.5, 0.55, C.wood);
       g.box(0, 0.52, 0, 0.84, 0.08, 0.6, C.gold);
       g.ball(0.45, 0.15, 0.3, 0.2, C.leather, { detail: 0 });
+      break;
+    case 'boulder': // rev23: a stone on its way down
+      g.ball(0, 0, 0, 1, C.rock, { detail: 0, jitter: 0.28, sy: 0.8 });
       break;
     case 'flame':
       g.cyl(0, 0, 0, 0.5, 0, 1.2, 6, C.fire);

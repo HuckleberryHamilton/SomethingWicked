@@ -31,12 +31,17 @@ const icon = (n) => `<svg><use href="#i-${n}"/></svg>`;
 const BAND = ['#3d5a3a', '#4a5236', '#3e3843', '#5c4f33', '#56643a'];
 const HL_COL = { witch: '#2f5a4a', hunter: '#6b5232' };
 
+/** How close the map goes. */
+export const MAP_ZOOM = 7;
+/** Pixels per metre with the whole valley in view. */
+export const mapScale = (w, h, pad = 10) => Math.min((h - pad * 2) / (VALLEY.half * 2), (w - pad * 2) / (VALLEY.mapX * 2));
+
 /**
  * The whole valley painted once at 1 px per metre: bands, hinterlands,
  * walls and the road. Maps and the minimap crop and scale this.
  */
 export function valleyImage() {
-  const W = Math.ceil(VALLEY.maxX * 2), H = VALLEY.half * 2;
+  const W = Math.ceil(VALLEY.mapX * 2), H = VALLEY.half * 2;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
@@ -53,7 +58,7 @@ export function valleyImage() {
     const rx = roadX(z);
     const passRow = PASSES.some((P) => z >= P.box.z0 && z <= P.box.z1);
     for (let col = 0; col < W; col++) {
-      const x = col - VALLEY.maxX + 0.5;
+      const x = col - VALLEY.mapX + 0.5;
       const o = (row * W + col) * 4;
       // the rev10 passes: trails past the wall, snow above the snowline
       const P = passRow && (x < l + 1.5 || x > r - 1.5) ? passAt(x, z) : null;
@@ -143,6 +148,9 @@ export class Hud {
     /** @type {any[]} active errands, for map markers */
     this.quests = [];
     this.trackerHtml = '';
+    /** errand progress as last seen (id to count), and the errand that last moved */
+    this.trackHave = new Map();
+    /** @type {number|null} */ this.trackTop = null;
     /** ability keys currently shown in the arc */
     this.abKeys = '';
     /** last cooldowns, to flash a button the moment it is ready again */
@@ -174,7 +182,8 @@ export class Hud {
       });
       for (const e of [...scrolls, card]) if (e) ro.observe(e);
     }
-    window.addEventListener('resize', () => this.placeTarget());
+    window.addEventListener('resize', () => { this.placeTarget(); this.fitZone(); });
+    document.fonts?.ready.then(() => this.fitZone());
     /** what the server last said is being channelled, and the clock that draws its bar */
     /** @type {{ kind: string, t: number, dur: number }|null} */
     this.chan = null;
@@ -335,7 +344,7 @@ export class Hud {
     // the banner is narrow on a phone, so it names the place (Bramblewood), not the band (Witchwood Frontier): its colour already says how safe it is
     const place = me.camp ? (this.scene.world.camps.find((c) => c.faction === this.faction)?.name || 'Camp') : hlName || (me.dl ? 'Below ground' : regionAt(me.x, me.z)?.name || ZONES[me.zone].name);
     const short = place.replace(/^The /, '');
-    if (this.vals.get('zone:n') !== short) { this.vals.set('zone:n', short); const b = this.el('zone-name'); b.textContent = short; b.classList.toggle('sm', short.length > 10); this.el('zone').title = `${place} · ${ZONES[me.zone].name}`; }
+    if (this.vals.get('zone:n') !== short) { this.vals.set('zone:n', short); const b = this.el('zone-name'); b.textContent = short; this.fitZone(); this.el('zone').title = `${place} · ${ZONES[me.zone].name}`; }
     this.txt('zone-rule', (me.camp ? 'Camp: safe, banks your bag' : hl ? HINTER_RULE : REL_RULE[me.rel]) + (me.wnd ? ` · wounded ${me.wnd}s` : '') + (me.idle ? ' · idle' : ''));
     this.flag('locb', 'hl', !!(hl || me.camp));
 
@@ -774,7 +783,7 @@ export class Hud {
       for (const p of D.portals) { if ((p.hall && !D.info.cleared) || this.scene.hiddenByFog(p.x, p.z)) continue; g.fillStyle = '#9fd0ff'; g.beginPath(); g.arc(toX(p.x, p.z), toY(p.x, p.z), 3.5 * u, 0, 7); g.fill(); }
     } else {
       g.setTransform(k * rx, -k * fx, -k * rz, k * fz, cx, cy);
-      g.translate(-(me.x + VALLEY.maxX), -(VALLEY.half - me.z));
+      g.translate(-(me.x + VALLEY.mapX), -(VALLEY.half - me.z));
       g.imageSmoothingEnabled = true;
       g.drawImage(this.valley, 0, 0);
       g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1092,20 +1101,28 @@ export class Hud {
   /**
    * Full-valley map for the Map modal: the pill, its bands and hinterlands,
    * every named place, lairs, waystones, errands and people you can see.
-   * Returns hit targets so the modal can make waystones tappable.
+   * view = {zoom, x, y}: how close, and the point of the valley in the middle.
+   * Names are laid down in order of use and only where there is room, so more
+   * of them show the closer you look. view.pick names one thing whatever the
+   * crowding (the tapped place, a delve from the list).
+   * Returns what can be tapped: [{kind, id, name, x, y}].
+   * @param {HTMLCanvasElement} canvas @param {any} snap @param {any} extra @param {any} inv
+   * @param {{zoom:number, x:number, y:number, pick?:string}} [view]
    */
-  drawMap(canvas, snap, extra, inv) {
+  drawMap(canvas, snap, extra, inv, view = { zoom: 1, x: 0, y: 0 }) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = canvas.clientWidth, Hh = canvas.clientHeight;
-    canvas.width = W * dpr; canvas.height = Hh * dpr;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(Hh * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(Hh * dpr); }
     const g = canvas.getContext('2d');
     if (!g) return [];
-    g.scale(dpr, dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, Hh);
     this.valley ||= valleyImage();
     const flip = this.faction === 'hunter' ? -1 : 1;
     const pad = 10;
-    const k = Math.min((Hh - pad * 2) / (VALLEY.half * 2), (W - pad * 2) / (VALLEY.maxX * 2));
-    const cx = W / 2, cy = Hh / 2;
+    const zoom = Math.max(1, Math.min(MAP_ZOOM, view.zoom));
+    const k = zoom * mapScale(W, Hh, pad);
+    const cx = W / 2 + view.x * flip * k, cy = Hh / 2 + view.y * flip * k;
     // x is mirrored relative to a "north-up" map: the camera looks toward
     // +z for witches, so world -x is on the right of the screen.
     const toX = (x) => cx - x * flip * k;
@@ -1113,7 +1130,7 @@ export class Hud {
     g.save();
     g.translate(cx, cy);
     g.scale(-k * flip, k * flip);
-    g.translate(-VALLEY.maxX, -VALLEY.half);
+    g.translate(-VALLEY.mapX, -VALLEY.half);
     g.drawImage(this.valley, 0, 0);
     g.restore();
     // outline
@@ -1122,12 +1139,15 @@ export class Hud {
     outlinePoly(8).forEach(([x, z], i) => (i ? g.lineTo(toX(x), toY(z)) : g.moveTo(toX(x), toY(z))));
     g.closePath(); g.stroke();
     const w = this.scene.world;
+    // marks grow a little as you look closer
+    const mk = Math.min(1.7, 0.85 + zoom * 0.15);
     g.textAlign = 'center';
     // band names and what death means there, on whichever side of the
     // valley has more room at that height (the hinterland lobes bulge out)
-    g.font = '700 10.5px "Alegreya Sans", sans-serif';
+    g.font = '700 12px "Alegreya Sans", sans-serif';
     g.lineJoin = 'round';
-    for (let i = 0; i < 5; i++) {
+    // (close up they would only be in the way: the region names carry it there)
+    for (let i = 0; i < 5 && zoom < 1.7; i++) {
       const zc = [-350, -172, 0, 172, 350][i];
       const rel = relZone(this.faction, zc);
       const ly = toY(zc);
@@ -1145,33 +1165,46 @@ export class Hud {
       g.fillText(rule, lx, ly + 10);
     }
     g.textAlign = 'center';
-    g.font = 'italic 600 9.5px "Alegreya Sans", sans-serif';
-    for (const r of w.regions) { g.fillStyle = r.faction ? (r.faction === 'witch' ? '#cdb6ff' : '#ffc79a') : 'rgba(242,235,223,.55)'; g.fillText(r.name, toX(r.x), toY(r.z)); }
-    const dot = (x, z, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(toX(x), toY(z), r, 0, 7); g.fill(); };
+    const dot = (x, z, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(toX(x), toY(z), r * mk, 0, 7); g.fill(); };
+    /** names to lay down, most useful first: [priority, x, y, text, colour, font, kind:id] */
+    const names = [];
+    /** @type {{kind:string, id:any, name:string, x:number, y:number}[]} */
+    const hits = [];
+    const name = (pri, x, z, text, col, key, dy = 13, font = '700 12px') => {
+      const X = toX(x), Y = toY(z);
+      if (X < -40 || X > W + 40 || Y < -20 || Y > Hh + 20) return;
+      names.push([view.pick === key ? -1 : pri, X, Y + dy, text, col, font]);
+      const [kind, id] = key.split(':');
+      hits.push({ kind, id: +id, name: text, x: X, y: Y });
+    };
+    for (const r of w.regions) {
+      const col = r.faction ? (r.faction === 'witch' ? '#cdb6ff' : '#ffc79a') : 'rgba(242,235,223,.8)';
+      names.push([2, toX(r.x), toY(r.z), r.name, col, zoom > 1.6 ? 'italic 700 15px' : 'italic 600 12px']);
+    }
     const seen = new Set(inv?.ledger?.seen || []);
     for (const l of w.landmarks) {
-      if (seen.has(l.id)) dot(l.x, l.z, 1.8, 'rgba(255,255,255,.75)');
-      else { g.fillStyle = 'rgba(255,255,255,.28)'; g.font = '700 8px sans-serif'; g.fillText('?', toX(l.x), toY(l.z) + 3); }
+      if (seen.has(l.id)) { dot(l.x, l.z, 1.8, 'rgba(255,255,255,.85)'); name(5, l.x, l.z, l.name, '#f4ecdc', 'place:' + l.id); }
+      else { g.fillStyle = 'rgba(255,255,255,.28)'; g.font = `700 ${8 * mk}px sans-serif`; g.fillText('?', toX(l.x), toY(l.z) + 3 * mk); }
     }
     for (const f of ['witch', 'hunter']) { const t = w.towns[f]; dot(t.x, t.z, 5, f === 'witch' ? '#b88cff' : '#ff9a52'); }
-    for (const c of w.camps) { g.fillStyle = c.faction === 'witch' ? '#b88cff' : '#ff9a52'; g.fillRect(toX(c.x) - 3.5, toY(c.z) - 3.5, 7, 7); }
+    for (const c of w.camps) { g.fillStyle = c.faction === 'witch' ? '#b88cff' : '#ff9a52'; g.fillRect(toX(c.x) - 3.5 * mk, toY(c.z) - 3.5 * mk, 7 * mk, 7 * mk); if (c.name) name(4, c.x, c.z, c.name, '#ffe0c0', 'camp:' + w.camps.indexOf(c)); }
     w.bastions.forEach((b, i) => { const st = snap.obj.bs[i]; dot(b.x, b.z, 4.5, st[2] ? '#555' : b.faction === 'witch' ? '#8a5cd6' : '#d6742e'); });
     w.shrines.forEach((s, i) => { const st = snap.obj.sh[i]; dot(s.x, s.z, 4.5, st[1] === 'witch' ? '#b88cff' : st[1] === 'hunter' ? '#ff9a52' : '#ddd'); });
     dot(w.warren.x, w.warren.z, extra?.boss ? 6 : 4, extra?.boss ? '#ffd36a' : '#6d6a50');
     for (const L of w.lairs) {
       g.strokeStyle = '#e0b070'; g.lineWidth = 1.5;
-      g.beginPath(); g.arc(toX(L.x), toY(L.z), 3.5, 0, 7); g.stroke();
-      g.fillStyle = '#e0b070'; g.font = '700 8px sans-serif'; g.fillText(String(L.lvl), toX(L.x), toY(L.z) - 6);
+      g.beginPath(); g.arc(toX(L.x), toY(L.z), 3.5 * mk, 0, 7); g.stroke();
+      if (zoom < 1.7) { g.fillStyle = '#e0b070'; g.font = '700 9px sans-serif'; g.fillText(String(L.lvl), toX(L.x), toY(L.z) - 6); }
+      else name(4, L.x, L.z, `${L.name} · ${L.lvl}`, '#f0c890', 'lair:' + L.id);
     }
     const known = new Set(inv?.ways || []);
-    const hits = [];
     for (const ws of w.ways) {
       if (ws.faction !== this.faction || ws.hearth) continue;
       const on = known.has(ws.id);
       const X = toX(ws.x), Y = toY(ws.z);
       g.fillStyle = on ? '#9fe6ff' : 'rgba(160,170,180,.45)';
-      g.beginPath(); g.moveTo(X, Y - 5); g.lineTo(X + 3.5, Y); g.lineTo(X, Y + 5); g.lineTo(X - 3.5, Y); g.fill();
-      if (on) hits.push({ id: ws.id, x: X, y: Y, name: ws.name });
+      g.beginPath(); g.moveTo(X, Y - 5 * mk); g.lineTo(X + 3.5 * mk, Y); g.lineTo(X, Y + 5 * mk); g.lineTo(X - 3.5 * mk, Y); g.fill();
+      if (on) name(3, ws.x, ws.z, ws.name, '#bdeeff', 'way:' + ws.id);
     }
     for (const q of inv?.quests?.active || []) {
       if (q.x == null) continue;
@@ -1179,12 +1212,14 @@ export class Hud {
       const X = toX(q.x), Y = toY(q.z);
       g.beginPath(); g.moveTo(X, Y - 6); g.lineTo(X + 4.5, Y); g.lineTo(X, Y + 6); g.lineTo(X - 4.5, Y); g.fill();
       g.strokeStyle = '#3a2a10'; g.lineWidth = 1; g.stroke();
+      name(1, q.x, q.z, q.title, '#ffe27a', 'errand:' + q.id, 17);
     }
     for (const d of this.scene.delves) {
       const X = toX(d.x), Y = toY(d.z);
       g.fillStyle = d.kind === 'glade' ? '#8fffc0' : '#c9a6ff'; g.strokeStyle = '#120e16'; g.lineWidth = 1;
-      g.beginPath(); g.moveTo(X - 4.5, Y + 3.5); g.lineTo(X, Y - 5); g.lineTo(X + 4.5, Y + 3.5); g.closePath(); g.fill(); g.stroke();
-      g.fillStyle = '#e8dcff'; g.font = '700 8px sans-serif'; g.fillText(String(d.lvl), X, Y + 12);
+      g.beginPath(); g.moveTo(X - 5.5 * mk, Y + 4.2 * mk); g.lineTo(X, Y - 6 * mk); g.lineTo(X + 5.5 * mk, Y + 4.2 * mk); g.closePath(); g.fill(); g.stroke();
+      if (view.pick === 'delve:' + d.id) { g.strokeStyle = '#ffe27a'; g.lineWidth = 2; g.beginPath(); g.arc(X, Y, 12 * mk, 0, 7); g.stroke(); }
+      name(0, d.x, d.z, `${d.name} · ${d.lvl}`, d.kind === 'glade' ? '#b8ffd8' : '#e2d2ff', 'delve:' + d.id, 18);
     }
     for (const [x, z] of extra?.allies || []) dot(x, z, 1.8, '#9fd2ff');
     for (const [x, z] of extra?.foes || []) dot(x, z, 2.4, '#ff6b6b');
@@ -1207,6 +1242,22 @@ export class Hud {
       g.font = '700 9px "Alegreya Sans", sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(14,11,18,.9)';
       const lbl = `${gr.n} · grudge`;
       g.strokeText(lbl, X, Y - 11); g.fillStyle = '#ff8a8a'; g.fillText(lbl, X, Y - 11);
+    }
+    // the names, where there is room: a name that would run into one already down waits for a closer look
+    const laid = [];
+    g.textAlign = 'center';
+    g.lineWidth = 3.5; g.strokeStyle = 'rgba(14,11,18,.92)';
+    names.sort((a, b) => a[0] - b[0]);
+    for (const [pri, x0, y, text, col, font] of names) {
+      g.font = `${font} "Alegreya Sans", sans-serif`;
+      const hw = g.measureText(text).width / 2 + 3;
+      const x = Math.max(hw, Math.min(W - hw, x0));
+      // a name pushed in from the edge of the map still belongs to its mark
+      if (Math.abs(x - x0) > hw) continue;
+      const box = [x - hw, y - 11, x + hw, y + 4];
+      if (pri >= 0 && laid.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+      laid.push(box);
+      g.strokeText(text, x, y); g.fillStyle = col; g.fillText(text, x, y);
     }
     // you, with a soft wedge showing which way the camera looks (below in the
     // Deeps, right under the ground where the cave lies)
@@ -1233,8 +1284,32 @@ export class Hud {
     if (!el) return;
     const qs = inv?.quests?.active || [];
     this.quests = qs;
-    const html = qs.map((q) => `<div${q.have >= q.need ? ' class="done"' : ''}><b>${esc(q.title)}</b><span>${q.need > 1 ? `${q.have}/${q.need}` : q.have ? 'done' : ''}</span></div>`).join('');
-    if (this.trackerHtml !== html) { el.innerHTML = html; this.trackerHtml = html; }
+    // rev23: one slim line, the errand you last got on with; a tap shows the rest
+    let moved = null;
+    for (const q of qs) { const was = this.trackHave.get(q.id); if (was != null && q.have > was) moved = q.id; this.trackHave.set(q.id, q.have); }
+    if (moved != null) this.trackTop = moved;
+    const open = !!store.get('errandsOpen', false);
+    const top = qs.find((q) => q.id === this.trackTop && q.have < q.need) || qs.find((q) => q.have < q.need) || qs[0];
+    const line = (q, more) => `<div class="${q.have >= q.need ? 'done' : ''}" data-q="${q.id}"><b>${esc(q.title)}</b><span>${q.have >= q.need ? 'done' : q.need > 1 ? `${q.have}/${q.need}` : ''}</span>${more ? `<i>+${more}</i>` : ''}</div>`;
+    const html = !top ? '' : open ? qs.map((q) => line(q, 0)).join('') : line(top, qs.length - 1);
+    if (this.trackerHtml !== html) { el.innerHTML = html; this.trackerHtml = html; el.setAttribute('aria-expanded', String(open)); }
+    if (moved != null) /** @type {HTMLElement|null} */ (el.querySelector(`[data-q="${moved}"]`))?.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], { duration: 900, easing: 'ease-out' });
+  }
+
+  /** Fold or unfold the errands under the heir card; the choice is kept. */
+  toggleTracker() {
+    store.set('errandsOpen', !store.get('errandsOpen', false));
+    this.tracker({ quests: { active: this.quests || [] } });
+  }
+
+  /** The place name in its banner: shrunk until the whole of it shows. */
+  fitZone() {
+    const b = this.el('zone-name'), name = b.textContent || '';
+    b.style.fontSize = '';
+    // two words may take two lines
+    b.classList.toggle('sm', name.length > 10 && name.includes(' '));
+    let px = parseFloat(getComputedStyle(b).fontSize) || 15;
+    while (px > 10 && b.scrollWidth > b.clientWidth) { px -= 0.5; b.style.fontSize = px + 'px'; }
   }
 
   /** Lair or delve banner (wave / timer) and the contextual action button. */
@@ -1294,9 +1369,8 @@ export class Hud {
       lamp.hidden = !me.cv || me.dead;
       lamp.classList.toggle('on', on);
       lamp.dataset.on = on ? '1' : '0';
-      const t = on ? 'Lamp out' : 'Light lamp';
-      const lt = lamp.querySelector('span');
-      if (lt && lt.textContent !== t) lt.textContent = t;
+      const t = on ? 'Put your lamp out' : 'Light your lamp';
+      if (lamp.getAttribute('aria-label') !== t) lamp.setAttribute('aria-label', t);
     }
     btn.dataset.act = act;
     btn.classList.toggle('dim', act === 'none');

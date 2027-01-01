@@ -375,9 +375,9 @@
       </div>
       <i class="roll"></i>
     </div>
-    <div id="mapbtns"><button class="ico" id="btn-flip" aria-label="Swap the two banners"><svg><use href="#i-hud-swap"/></svg></button><button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-hud-menu"/></svg></button><button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-hud-full"/></svg></button><button id="btn-well" class="well" hidden aria-label="The House Well is full: draw today's bucket"><i class="rope"></i><svg><use href="#i-well"/></svg></button></div>
+    <div id="mapbtns"><button class="ico" id="btn-flip" aria-label="Swap the two banners"><svg><use href="#i-hud-swap"/></svg></button><button class="ico" id="btn-menu" aria-label="Settings"><svg><use href="#i-hud-menu"/></svg></button><button class="ico" id="btn-full" aria-label="Fullscreen"><svg><use href="#i-hud-full"/></svg></button><button id="btn-well" class="well" hidden aria-label="The House Well is full: draw today's bucket"><i class="rope"></i><svg><use href="#i-well"/></svg></button><button class="lamp-btn" id="btn-lamp" hidden aria-label="Light your lamp"><svg><use href="#i-hud-lamp"/></svg><span>Lamp</span></button></div>
   </div>
-  <div id="leftcol"><div id="tracker" aria-live="polite"></div><div id="party-frames"></div><div id="rail"><div id="coach" hidden role="status"></div><div id="banner" aria-live="polite"></div><div id="splash" aria-live="polite"></div></div></div>
+  <div id="leftcol"><div id="tracker" role="button" tabindex="0" aria-label="Your errands. Tap to show or fold them"></div><div id="party-frames"></div><div id="rail"><div id="coach" hidden role="status"></div><div id="banner" aria-live="polite"></div><div id="splash" aria-live="polite"></div></div></div>
   <div id="lairbar" hidden role="status"></div>
   <div id="feed" aria-live="polite"></div>
   <div id="toasts" aria-live="polite"></div>
@@ -404,7 +404,6 @@
     <button class="boon-ready" id="btn-boon" hidden>Boon ready</button>
     <button class="boon-ready aff-ready" id="btn-aff" hidden>Choose your calling</button>
     <button class="ctx-act" id="btn-ctx" hidden></button>
-    <button class="lamp-btn" id="btn-lamp" hidden aria-label="Lantern"><svg><use href="#i-hud-lamp"/></svg><span>Lamp</span></button>
   </div>
 
   <div id="toggles">
@@ -436,7 +435,7 @@
 <!-- Build revision, shown tiny in the bottom-left corner so Ham can tell which
      update a phone is running. Future Claude: add 1 to this number (rev2, rev3, ...)
      in every change you push to main. -->
-<div id="rev" aria-hidden="true">rev22</div>
+<div id="rev" aria-hidden="true">rev23</div>
 <script type="module" src="./client/main.js"></script>
 </body>
 </html>
