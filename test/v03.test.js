@@ -265,6 +265,9 @@ test('chat is cleaned, rate-limited, and reaches the right ears', () => {
   sim.chat(a, 'kin', 'To the shrines');
   const k = sim.takeEvents().find((e) => e.e === 'chat');
   assert.ok(sim.visibleTo(k, b) && !sim.visibleTo(k, foe), 'kin is for kin');
+  assert.ok(sim.chat(b, 'valley', 'Anyone on?').ok);
+  const v = sim.takeEvents().find((e) => e.e === 'chat');
+  assert.ok([a, foe, far].every((p) => sim.visibleTo(v, p)), 'the whole valley hears, friend or foe, near or far');
   let ok = 0;
   for (let i = 0; i < 10; i++) if (sim.chat(a, 'kin', 'spam ' + i).ok) ok++;
   assert.ok(ok <= 4, `rate-limited (${ok})`);

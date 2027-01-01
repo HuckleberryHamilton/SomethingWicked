@@ -1,12 +1,13 @@
 // @ts-check
-// Chat: Say (those near you, either side), Kin (your whole faction) and
-// Party. Text is cleaned, word-filtered and rate-limited here, in the sim, so
+// Chat: Say (those near you, either side), Kin (your whole faction), Party
+// and Valley (everyone, Witch or Hunter; bots never use it, so an answer there
+// is a real player). Text is cleaned, word-filtered and rate-limited here, in the sim, so
 // the server and the offline valley behave the same. Bot Houses chatter in
 // character.
 import { INTEREST_RADIUS } from '../constants.js';
 import { maskBadWords } from './chatfilter.js';
 
-export const CHANNELS = ['say', 'kin', 'party'];
+export const CHANNELS = ['say', 'kin', 'party', 'valley'];
 const MAX_LEN = 140;
 /** a small token bucket per heir: 4 lines at once, one more every 2.5 s */
 const BURST = 4, REFILL = 2.5;
@@ -42,6 +43,7 @@ export function say(sim, p, ch, text) {
   const ev = { e: 'chat', ch, from: p.name, fid: p.id, fac: p.faction, house: p.house.name, msg };
   if (ch === 'say') sim.emit({ ...ev, x: p.x, z: p.z, r: INTEREST_RADIUS });
   else if (ch === 'kin') sim.emit({ ...ev, all: true, only: p.faction });
+  else if (ch === 'valley') sim.emit({ ...ev, all: true });
   else {
     const party = sim.partyMembers(p);
     if (party.length < 2) return { ok: false, msg: 'You are not in a party' };

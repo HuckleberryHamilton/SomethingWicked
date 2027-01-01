@@ -1,7 +1,7 @@
 // @ts-check
 // The chat panel: a few faint lines bottom-left that fade on their own, a
 // bubble to open it, channels (Say: whoever is near, Kin: your whole side,
-// Party), and a log of the last hundred lines while it is open. Tapping a
+// Party, Valley: everyone on both sides), and a log of the last hundred lines while it is open. Tapping a
 // name in the open log offers to mute that House; muted Houses' lines never
 // show (Menu > Options lists them, to unmute).
 import { esc } from './hud.js';
@@ -10,7 +10,7 @@ import { Keyboard } from './keyboard.js';
 import { Mutes } from '../mute.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
-const CH_LABEL = { say: 'say', kin: 'kin', party: 'party' };
+const CH_LABEL = { say: 'say', kin: 'kin', party: 'party', valley: 'valley' };
 
 export class Chat {
   /** @param {any} app */
@@ -71,7 +71,7 @@ export class Chat {
   channel(ch) {
     this.ch = ch;
     this.root.querySelectorAll('.chans button').forEach((b) => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.ch === ch));
-    this.input.placeholder = ch === 'say' ? 'Say something to those near you…' : ch === 'kin' ? 'Speak to all your kin…' : 'Speak to your party…';
+    this.input.placeholder = ch === 'say' ? 'Say something to those near you…' : ch === 'kin' ? 'Speak to all your kin…' : ch === 'valley' ? 'Call to the whole valley…' : 'Speak to your party…';
     this.input.focus();
   }
 

@@ -531,7 +531,7 @@ body.hunter { --ap: #ffb052; --ap2: #b85f12; } body.witch { --ap: #9c7bff; --ap2
 #chat { position: absolute; left: calc(var(--sal) + 6px); bottom: calc(var(--tabh) + var(--sab) + 6px); width: max(150px, calc(100% - 256px)); z-index: 4; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 #chat-log { display: flex; flex-direction: column; gap: 1px; max-height: 66px; overflow: hidden; justify-content: flex-end; padding-left: 40px; }
 #chat-log div { font-size: 12px; line-height: 1.25; color: #e6dcef; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0,0,0,.8); animation: chatfade 14s forwards; overflow-wrap: anywhere; }
-#chat-log div b { font-weight: 800; } #chat-log .kin b { color: var(--acc); } #chat-log .say b { color: #cfe9ff; } #chat-log .party b { color: #9ff0a8; } #chat-log .foe b { color: #ff9a8a; } #chat-log .sys { color: #b9aec2; font-style: italic; }
+#chat-log div b { font-weight: 800; } #chat-log .kin b { color: var(--acc); } #chat-log .say b { color: #cfe9ff; } #chat-log .party b { color: #9ff0a8; } #chat-log .valley b { color: #ffe08a; } #chat-log .foe b { color: #ff9a8a; } #chat-log .sys { color: #b9aec2; font-style: italic; }
 #chat-log .ch { font: 800 9px var(--ui); letter-spacing: .8px; text-transform: uppercase; opacity: .6; margin-right: 4px; }
 @keyframes chatfade { 0%, 75% { opacity: 1; } to { opacity: 0; } }
 #chat-btn { position: absolute; left: 0; bottom: 0; width: 34px; height: 34px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; pointer-events: auto; color: var(--dim); }
@@ -552,6 +552,8 @@ body.hunter { --ap: #ffb052; --ap2: #b85f12; } body.witch { --ap: #9c7bff; --ap2
 #chat-form .chans { display: flex; gap: 2px; flex: none; }
 #chat-form .chans button { padding: 6px 8px; border-radius: 8px; font: 800 11px var(--ui); color: var(--dim); background: rgba(255,255,255,.06); min-height: 34px; }
 #chat-form .chans button.on { background: var(--acc); color: #1a1420; }
+/* four channels: on a phone they get a row of their own, so the words you type keep theirs */
+@media (max-width: 520px) { #chat.open #chat-form { flex-wrap: wrap; } #chat-form .chans { flex: 1 0 100%; } #chat-form .chans button { flex: 1; } }
 #chat-in { flex: 1; min-width: 0; min-height: 36px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.35); color: var(--ink); padding: 6px 10px; font: 15px var(--ui); user-select: text; -webkit-user-select: text; }
 #chat-form .send { width: 38px; height: 36px; border-radius: 10px; background: var(--acc); color: #1a1420; display: grid; place-items: center; flex: none; }
 

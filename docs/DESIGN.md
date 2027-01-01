@@ -78,7 +78,7 @@ The two tanks hold the front differently: the Templar is a wall (health, a shiel
 Creatures on a player's side follow them, fight what they fight, are hostile only to the other side where PvP is legal, never hurt kin, and credit their kills to their owner.
 
 ### Chat
-Say (everyone within the interest radius, either side), Kin (your whole faction) and Party. Lines are cleaned in the sim (no control or invisible formatting characters, 140 characters) and rate-limited (four at once, one more every 2.5 s, no repeats). A few lines fade in bottom-left; the bubble opens the log. Bot Houses chatter in character, now and then.
+Say (everyone within the interest radius, either side), Kin (your whole faction), Party and Valley (everyone, both factions; bots never use it, so an answer means a real player is on). Lines are cleaned in the sim (no control or invisible formatting characters, 140 characters) and rate-limited (four at once, one more every 2.5 s, no repeats). A few lines fade in bottom-left; the bubble opens the log. Bot Houses chatter in character, now and then.
 
 ### Camps
 A camp sits in the heart of each hinterland: tents, a fire, a notice board and a waystone. It banks your bag, heals you at haven speed, lets you craft and equip from the stash, and no monster follows you in.
