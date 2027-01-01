@@ -5,6 +5,7 @@
 // full (tap it, or press X, to unleash), says when it wakes and when it is
 // first full, and lights the world: a burst where it is unleashed, and
 // sparks off every heir whose fury burns, so the other side sees it coming.
+import { press } from '../press.js';
 import { sfx } from '../audio.js';
 import { store } from '../store.js';
 import { F } from '../../shared/protocol.js';
@@ -46,7 +47,7 @@ export class FuryUI {
     const b = document.createElement('button');
     b.id = 'btn-fury'; b.className = 'fury-seal witch'; b.hidden = true;
     b.innerHTML = '<svg><use href="#i-ws-wrath"/></svg><b>Wrath</b>';
-    b.addEventListener('click', (e) => { e.stopPropagation(); this.o.unleash(); });
+    press(b, () => this.o.unleash());
     document.getElementById('controls')?.appendChild(b);
     this.btn = b;
     this.faction = 'witch';

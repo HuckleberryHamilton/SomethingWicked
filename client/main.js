@@ -28,6 +28,7 @@ import { store, loadSettings } from './store.js';
 import { sfx, unlockAudio, setSound, setMusic, ambience } from './audio.js';
 import { hinterlandAt } from '../shared/shape.js';
 import { flickAction, flickChoices, DASH, OFF } from './flick.js';
+import { press } from './press.js';
 import { DashPredict } from './dashpred.js';
 import { dodgeDir } from '../shared/sim/combat.js';
 import { F } from '../shared/protocol.js';
@@ -637,6 +638,8 @@ class App {
 
   wireButtons() {
     const tap = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); fn(); });
+    // the ones you need on the run also take a second finger while a thumb holds the stick
+    const quick = (id, fn) => press($(id), () => { unlockAudio(); fn(); });
     document.querySelectorAll('.ab[data-ab]').forEach((b) => {
       const slot = +(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.ab));
       /** @type {any} */ let hold = 0;
@@ -651,14 +654,14 @@ class App {
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     });
     this.wireQuick($('btn-dodge'));
-    tap('btn-auto', () => { const on = !this.snap?.me.auto; this.cmd({ c: 'auto', on }); this.hud?.toast(on ? 'Auto attack on: you engage monsters in sight and answer attackers' : 'Auto attack off: tap foes to fight', 'info'); });
-    tap('btn-gather', () => { const on = !this.snap?.me.ag; this.cmd({ c: 'autogather', on }); this.hud?.toast(on ? 'Auto gather on: you seek out resources nearby' : 'Auto gather off', 'info'); });
-    tap('btn-draught', () => this.cmd({ c: 'use' }));
-    tap('btn-boon', () => this.sheets.boons(this.snap?.me.bo));
-    tap('btn-aff', () => this.sheets.affinity());
-    tap('btn-ctx', () => this.ctxAction());
+    quick('btn-auto', () => { const on = !this.snap?.me.auto; this.cmd({ c: 'auto', on }); this.hud?.toast(on ? 'Auto attack on: you engage monsters in sight and answer attackers' : 'Auto attack off: tap foes to fight', 'info'); });
+    quick('btn-gather', () => { const on = !this.snap?.me.ag; this.cmd({ c: 'autogather', on }); this.hud?.toast(on ? 'Auto gather on: you seek out resources nearby' : 'Auto gather off', 'info'); });
+    quick('btn-draught', () => this.cmd({ c: 'use' }));
+    quick('btn-boon', () => this.sheets.boons(this.snap?.me.bo));
+    quick('btn-aff', () => this.sheets.affinity());
+    quick('btn-ctx', () => this.ctxAction());
     // rev10: the lantern below
-    tap('btn-lamp', () => this.cmd({ c: 'area', k: 'lamp', on: $('btn-lamp').dataset.on !== '1' }));
+    quick('btn-lamp', () => this.cmd({ c: 'area', k: 'lamp', on: $('btn-lamp').dataset.on !== '1' }));
     tap('btn-menu', () => this.sheets.settings());
     tap('btn-full', () => this.fullscreen());
     tap('minimap', () => this.sheets.map());
