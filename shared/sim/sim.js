@@ -578,10 +578,10 @@ export class Sim {
   }
 
   /** A line of chat from a player. */
-  chat(p, ch, text) {
+  chat(p, ch, text, hush = false) {
     if (!p) return { ok: false };
     p.lastAct = this.time;
-    return chat.say(this, p, ch, text);
+    return chat.say(this, p, ch, text, hush);
   }
 
   startRecall(p) {

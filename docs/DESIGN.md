@@ -80,6 +80,9 @@ Creatures on a player's side follow them, fight what they fight, are hostile onl
 ### Chat
 Say (everyone within the interest radius, either side), Kin (your whole faction), Party and Valley (everyone, both factions; bots never use it, so an answer means a real player is on). Lines are cleaned in the sim (no control or invisible formatting characters, 140 characters) and rate-limited (four at once, one more every 2.5 s, no repeats). A few lines fade in bottom-left; the bubble opens the log. Bot Houses chatter in character, now and then.
 
+### Strikes
+For a player who spoils it for others, given by the keeper with `tools/strike.js` on the server, never from the game. First: a shadow mute for an hour (they play on and see their own lines, nobody else does). Second: a day. Third: off the online valley until the first season turn at least two days away, House and saves kept. Strikes clear after four clean weeks, counted from the end of the last one.
+
 ### Camps
 A camp sits in the heart of each hinterland: tents, a fire, a notice board and a waystone. It banks your bag, heals you at haven speed, lets you craft and equip from the stash, and no monster follows you in.
 

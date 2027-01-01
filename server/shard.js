@@ -8,6 +8,7 @@ import { dailyState, restoreDaily, ribbonsOf } from '../shared/sim/daily.js';
 import { DT, SNAPSHOT_EVERY, FACTIONS, WORLD_GEN } from '../shared/constants.js';
 import { cleanPlayer, playerKey, slotName, SLOTS } from '../shared/player.js';
 import { Accounts, Tries, passProblem } from './auth.js';
+import { Strikes } from './strikes.js';
 import { buildSnapshot, newSession, townData, answerQuery, slotSummary, PROTOCOL, S } from '../shared/protocol.js';
 import { SnapEncoder, openMove } from '../shared/wire.js';
 
@@ -79,6 +80,7 @@ export class Shard {
     /** recent House foundings per IP, to stop one client filling the towns */
     /** @type {Map<string, number[]>} */ this.foundings = new Map();
     this.accounts = new Accounts(this.store, { cost: o.authCost });
+    this.strikes = new Strikes(this.store);
     this.fails = { name: new Tries(FAILS_PER_NAME, FAIL_WINDOW_MS), ip: new Tries(FAILS_PER_IP, FAIL_WINDOW_MS) };
     this.backfill();
   }
@@ -120,6 +122,7 @@ export class Shard {
     const sim = this.sim;
     sim.step();
     this.stats.ticks++;
+    if (sim.tickN % 200 === 0) this.seeOut();
     const evs = sim.takeEvents();
     for (const e of evs) {
       if (e.e === 'memorial') this.store.appendMemorial(e.record);
@@ -303,7 +306,8 @@ export class Shard {
         this.answer(s, { t: S.REPLY, id: m.id, res: m.q === 'slots' ? this.slotsFor(s) : answerQuery(sim, p, String(m.q)) });
         break;
       case 'chat': {
-        const res = sim.chat(p, String(m.ch), m.msg);
+        // a shadow-muted player's lines go back to them and nobody else
+        const res = sim.chat(p, String(m.ch), m.msg, this.strikes.state(s.account).muted);
         if (!res.ok && res.msg) this.reply(s, { t: S.REPLY, id: m.id, res });
         if (res.ok) this.log('info', 'chat', { house: p.house.name, ch: m.ch, len: String(m.msg || '').length });
         break;
@@ -330,6 +334,7 @@ export class Shard {
       try { ok = await this.signIn(s, account, name, m); }
       finally { s.authing = false; }
       if (!ok || !s.conn.open || s.house) return;
+      if (this.barred(s, account)) return;
       s.account = account;
     }
     this.enter(s, m, name);
@@ -373,6 +378,21 @@ export class Shard {
     }
     this.reply(s, { t: S.AUTH, key: acc.issueKey(account), player: name });
     return true;
+  }
+
+  /** Is this player off the valley for the season? Tells them until when. */
+  barred(s, account) {
+    const { until } = this.strikes.state(account);
+    if (!until) return false;
+    s.asked = true;
+    const day = new Date(until).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    this.reply(s, { t: S.ERROR, auth: 'wrong', msg: `This name is off the online valley until ${day}. Your House is kept.` });
+    return true;
+  }
+
+  /** A season ban given while the player is in the valley: see them out. */
+  seeOut() {
+    for (const s of [...this.sessions]) if (s.house && this.strikes.state(s.account).until) { this.log('info', 'seen_out', { player: s.account }); s.conn.close(4003); }
   }
 
   /** Change the signed-in name's password. Other devices are signed out. */

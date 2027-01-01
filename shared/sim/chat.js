@@ -27,8 +27,8 @@ export function cleanText(s) {
     .slice(0, MAX_LEN);
 }
 
-/** Say something. Returns a reply for the sender. */
-export function say(sim, p, ch, text) {
+/** Say something. Returns a reply for the sender. `hush`: only the speaker hears it (a shadow mute, server/strikes.js). */
+export function say(sim, p, ch, text, hush = false) {
   if (!CHANNELS.includes(ch)) return { ok: false, msg: 'No such channel' };
   // listed words are masked before the line reaches anyone (see chatfilter.js)
   const msg = maskBadWords(cleanText(text));
@@ -41,7 +41,8 @@ export function say(sim, p, ch, text) {
   if (msg === b.last && t - b.lastAt < 10) return { ok: false, msg: 'You just said that' };
   b.tokens -= 1; b.last = msg; b.lastAt = t;
   const ev = { e: 'chat', ch, from: p.name, fid: p.id, fac: p.faction, house: p.house.name, msg };
-  if (ch === 'say') sim.emit({ ...ev, x: p.x, z: p.z, r: INTEREST_RADIUS });
+  if (hush && (ch !== 'party' || sim.partyMembers(p).length > 1)) sim.emit({ ...ev, to: p.id });
+  else if (ch === 'say') sim.emit({ ...ev, x: p.x, z: p.z, r: INTEREST_RADIUS });
   else if (ch === 'kin') sim.emit({ ...ev, all: true, only: p.faction });
   else if (ch === 'valley') sim.emit({ ...ev, all: true });
   else {
