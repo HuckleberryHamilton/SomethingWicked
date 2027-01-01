@@ -161,8 +161,9 @@ export function think(sim, m) {
 
   if (m.leash) {
     moveToward(sim, m, m.home.x, m.home.z, d.speed * 1.6);
-    // lair monsters keep their wounds: a lair cannot be reset by walking out of it
-    if (dist(m, m.home) < 1.5) { m.leash = false; if (!m.owners) m.hp = m.maxHp; m.threat = {}; }
+    // they keep their wounds: running home is not a full heal. Wild ones mend
+    // there bit by bit like any idle monster (below); lair monsters do not
+    if (dist(m, m.home) < 1.5) { m.leash = false; m.threat = {}; }
     return;
   }
 

@@ -26,6 +26,7 @@ Its outline is an **asymmetric pill** (`shared/shape.js`): rounded ends, a meand
 
 - Monster level is a continuous function of distance from the middle, so danger grows smoothly from both edges. Hinterland monsters are one level above the band they sit in.
 - Monsters you outlevel by 5+ have reduced aggro radius, and by 8+ ignore you, so low-risk farming exists but gives little XP.
+- A monster that gives up a chase runs home with the wounds it has. Once there and left alone for 6 s, it mends 8% of its health a second (lair monsters never do).
 - **Banking:** walking into your own Haven, or into your hinterland **camp**, deposits everything you carry (except draughts) into the House stash. What you carry outside is what you can lose.
 - Monsters nobody is near sleep (they skip their AI and quietly reset), so the big valley costs little.
 
