@@ -22,6 +22,7 @@ import { cleanPlayer, PLAYER_MAX, SLOTS, slotName, PASS_MIN, PASS_MAX } from '..
 import { LocalTransport } from '../net/local.js';
 import { esc, fmtTime, fmtLong, gearScore, DECOR_ICON, DAILY_ICON, ordinal, mapScale, MAP_ZOOM } from './hud.js';
 import { sfx } from '../audio.js';
+import { TAP_WALK_CHOICES } from '../tapwalk.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const icon = (name) => `<svg><use href="#i-${name}"/></svg>`;
@@ -1171,6 +1172,7 @@ export class Sheets {
         + row('Thumb flick', 'Swipe the world and let go. Any ability works, even one on your bar', '')
         + `<div class="seg wrap">${flicks.map((f) => `<button class="${f.on ? 'on' : ''}" data-m="flick" data-k="${esc(f.key)}">${esc(f.name)}${f.bar ? ' <small>bar</small>' : ''}</button>`).join('')}</div>`
         + row('Keyboard', 'Game pad stays under chat', seg('kbd', [['game', 'Game'], ['system', 'System']]))
+        + row('Tap to walk', 'A tap on the ground walks you there. Dragging always walks', seg('tapWalk', TAP_WALK_CHOICES))
         + row('Autobattle', 'Engage monsters, answer attackers', onOff('auto'))
         + row('Frame rate', '30 saves battery', seg('fps', [[30, '30'], [60, '60']]))
         + row('Sharpness', 'Auto drops it when slow', seg('res', [['auto', 'Auto'], [0.75, 'Low'], [1, 'High']]))

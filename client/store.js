@@ -45,6 +45,8 @@ export const DEFAULT_SETTINGS = {
   kbd: 'game',
   /** the frame meter in the corner (fps, frame time, slow frames), for playtests */
   meter: false,
+  /** rev25: a tap on the ground walks you there: 'always', 'fight' (not in fights) or 'never' */
+  tapWalk: 'never',
   v: 2,
 };
 

@@ -32,6 +32,7 @@ import { press } from './press.js';
 import { DashPredict, blinkFlight } from './dashpred.js';
 import { dodgeDir, blinkDir } from '../shared/sim/combat.js';
 import { F } from '../shared/protocol.js';
+import { tapWalks, FightClock } from './tapwalk.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
@@ -42,6 +43,8 @@ class App {
   constructor() {
     this.settings = loadSettings();
     this.snap = null;
+    /** the last blow on you or your target, for Tap to walk's Not in fights */
+    this.fight = new FightClock();
     this.inv = null;
     this.scene = null;
     this.hud = null;
@@ -319,6 +322,8 @@ class App {
     if (s.inv) { this.inv = s.inv; this.sheets.refresh(); sc.knownWays = new Set(s.inv.ways || []); }
     sc.applySnapshot(s, this.transport.snapInterval, this.transport.snapAge, /** @type {any} */ (this.transport).snapDue);
     if (this.transport.mode === 'server') this.reconcile(s);
+    // a living foe in your sights counts as a fight (Tap to walk: Not in fights)
+    if (s.me.tgt != null) { const tv = sc.views.get(s.me.tgt); if (tv && !(tv.flags & F.DEAD)) this.fight.mark(performance.now()); }
     for (const ev of s.ev) this.onEvent(ev);
     // level-ups are read off the snapshot, so a jump of several shows once
     if (this.lastLevel != null && s.me.l > this.lastLevel && !s.me.dead) this.onLevel(s.me.l, this.lastLevel);
@@ -412,6 +417,7 @@ class App {
       case 'hit': {
         const mine = ev.id === this.you;
         const tgt = ev.id === me.tgt;
+        if (mine || (tgt && me.tgt != null)) this.fight.mark(performance.now());
         if (mine || tgt || Math.hypot(ev.x - me.x, ev.z - me.z) < 14) {
           hud.number(ev.x, H(ev.x, ev.z) + 1.9, ev.z, String(ev.amt), (ev.crit ? 'crit ' : '') + (mine ? 'me' : ''));
           if (mine) sfx('hurt'); else if (tgt) sfx(ev.crit ? 'crit' : 'hit');
@@ -600,13 +606,13 @@ class App {
     }
     if (hit?.type === 'waystone') {
       if (this.snap.me.way === hit.id) this.sheets.map();
-      else { this.hud.toast(`${hit.w.name}: walk up to it to travel`, 'info'); this.send({ t: 'in', to: [hit.w.x, hit.w.z + (this.faction === 'witch' ? 2 : -2)], act: 1 }); }
+      else { this.hud.toast(`${hit.w.name}: walk up to it to travel`, 'info'); if (this.tapWalks()) this.send({ t: 'in', to: [hit.w.x, hit.w.z + (this.faction === 'witch' ? 2 : -2)], act: 1 }); }
       return;
     }
     if (hit?.type === 'lair') {
       const L = hit.L;
       if (this.snap.me.lair === L.id) this.ctxAction();
-      else { this.hud.toast(`${L.name} (level ${L.lvl}): walk in to rouse it`, 'info'); this.send({ t: 'in', to: [L.x, L.z], act: 1 }); }
+      else { this.hud.toast(`${L.name} (level ${L.lvl}): walk in to rouse it`, 'info'); if (this.tapWalks()) this.send({ t: 'in', to: [L.x, L.z], act: 1 }); }
       return;
     }
     if (hit?.type === 'board') { this.cmd({ c: 'qboard' }); this.sheets.sub.quests = 'board'; this.sheets.open('quests'); return; }
@@ -616,11 +622,18 @@ class App {
       else this.hud.toast(`${b.name}: it guards your frontier`, 'info');
       return;
     }
+    // open ground: walks only if Options › Tap to walk allows it (drag always walks)
+    if (!this.tapWalks()) return;
     const g = this.scene.ground(sx, sy);
     if (g) {
       this.send({ t: 'in', to: [Math.round(g[0] * 10) / 10, Math.round(g[1] * 10) / 10], act: 1 });
       this.scene.moveMarker = { x: g[0], z: g[1], t: performance.now() };
     }
+  }
+
+  /** Options › Tap to walk: whether a tap on the ground (or a waystone or lair) walks you there now. */
+  tapWalks() {
+    return tapWalks(this.settings?.tapWalk, this.fight.fighting(performance.now()));
   }
 
   onKey(k) {
