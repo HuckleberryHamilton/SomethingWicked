@@ -9,6 +9,8 @@ import { recalc, damage, addBleed, castKey } from '../shared/sim/combat.js';
 import { ABILITIES, AFFINITIES, RELICS, ABILITY_BY_KEY, effectiveLoadout } from '../shared/data/progression.js';
 import { buildSnapshot, newSession, F } from '../shared/protocol.js';
 import { MONSTERS } from '../shared/data/monsters.js';
+import { artFx, crowStep, drawArtFx } from '../client/render/arts.js';
+import { mat4 } from '../client/render/mat.js';
 
 const quiet = () => new Sim({ seed: 7, bots: 0, rngSeed: 1 });
 function heir(sim, faction, level = 20, aff = null, x = 0, z = -200) {
@@ -339,4 +341,16 @@ test('no special counts for anything after its heir falls, and a missing target 
   sim.kill(p, null);
   assert.ok(!p.ironUntil && !p.quickUntil);
   for (const a of [...Object.values(ABILITIES).flat(), ...Object.values(AFFINITIES).flatMap((x) => x.abilities)]) assert.equal(ABILITY_BY_KEY[a.key], a);
+});
+
+test('the crows are birds you can see: each leg of a Murder of Crows and a Crow Step draws them', () => {
+  // particles only add light, so the near-black ones they used to be were invisible
+  const crow = {};
+  let drawn = 0;
+  const s = { time: 1, fx: [], particles: [], views: new Map([[5, { x: 0, z: 8, rot: 0 }]]), world: { heightAt: () => 0 }, meshes: { carrion_crow: crow }, burst() {}, r: { draw: (mesh) => { assert.equal(mesh, crow); drawn++; } } };
+  for (let n = 0; n < 4; n++) assert.ok(artFx(s, { k: 'crows', x: 0, z: n * 3, x2: 0, z2: n * 3 + 3, n }, 0));
+  crowStep(s, { id: 5, x: 0, z: 0 });
+  assert.equal(s.fx.length, 5);
+  for (let n = 1; n < 4; n++) assert.ok(s.fx[n].t0 > s.fx[n - 1].t0, 'one leg after another');
+  for (const f of s.fx) { drawn = 0; assert.ok(drawArtFx(s, mat4(), f, 0.4)); assert.ok(drawn >= 5, `${f.k}: ${drawn} crows`); }
 });

@@ -29,8 +29,8 @@ import { sfx, unlockAudio, setSound, setMusic, ambience } from './audio.js';
 import { hinterlandAt } from '../shared/shape.js';
 import { flickAction, flickChoices, DASH, OFF } from './flick.js';
 import { press } from './press.js';
-import { DashPredict } from './dashpred.js';
-import { dodgeDir } from '../shared/sim/combat.js';
+import { DashPredict, blinkFlight } from './dashpred.js';
+import { dodgeDir, blinkDir } from '../shared/sim/combat.js';
 import { F } from '../shared/protocol.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -362,6 +362,8 @@ class App {
       const [mx, mz] = this.steer.vec;
       const sp = this.inv?.stats.speed ?? 6;
       const holding = this.dashP.active, dashing = this.dashP.running;
+      const at = this.snap?.me;
+      const trailing = this.dashP.trailing(at ? Math.hypot(at.x - vv.x, at.z - vv.z) : 0, dt);
       // the pull toward the server is spread over a few frames, so several
       // snapshots landing at once never tug the heir in one
       const p = 1 - Math.exp(-14 * dt);
@@ -374,8 +376,8 @@ class App {
       if (Math.hypot(mx, mz) > 0.15 && !dashing) {
         this.pred.x += mx * sp * dt; this.pred.z += mz * sp * dt;
         this.lead = { x: this.pred.x - vv.x, z: this.pred.z - vv.z };
-      } else if (holding) {
-        // dashed ahead of the server: stay put until it catches up
+      } else if (holding || trailing) {
+        // dashed ahead of the server: stay put until it, and then the path on screen, catches up
         this.lead = { x: this.pred.x - vv.x, z: this.pred.z - vv.z };
       } else {
         const keep = Math.exp(-8 * dt);
@@ -623,7 +625,7 @@ class App {
 
   onKey(k) {
     unlockAudio();
-    if (k === '1' || k === '2' || k === '3') this.send({ t: 'in', cast: +k - 1, act: 1 });
+    if (k === '1' || k === '2' || k === '3') this.castSlot(+k - 1);
     else if (k === ' ') this.dash();
     else if (k === 'x') this.unleash();
     else if (k === 'f') this.cmd({ c: 'auto', on: !this.snap?.me.auto });
@@ -655,7 +657,7 @@ class App {
       /** @type {any} */ let hold = 0;
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault(); unlockAudio();
-        this.send({ t: 'in', cast: slot, act: 1 });
+        this.castSlot(slot);
         // hold an ability to swap it for another
         clearTimeout(hold);
         hold = setTimeout(() => { this.sheets.skillSlot = slot; this.sheets.sub.bag = 'skills'; this.sheets.open('bag'); }, 550);
@@ -742,7 +744,7 @@ class App {
   useQuick(k) {
     if (k === 'dodge') this.dash();
     else if (k === 'home') this.cmd({ c: 'recall' });
-    else this.send({ t: 'in', key: k, act: 1 });
+    else this.castKey(k);
   }
 
   /** The dash and every unslotted ability, with timers and costs. */
@@ -788,7 +790,42 @@ class App {
     const k = flickAction(this.flickBind, me);
     if (k === OFF) return;
     if (k === DASH) this.dash(this.scene.stickToWorld(dir[0], dir[1]));
-    else this.send({ t: 'in', key: k, act: 1 });
+    else this.castKey(k);
+  }
+
+  /** Use the ability in a bar slot. @param {number} slot */
+  castSlot(slot) {
+    const me = this.snap?.me;
+    this.send({ t: 'in', cast: slot, act: 1 });
+    if (me?.ab?.[slot]) this.predictBlink(me.ab[slot], me.cds[slot], me.apc[slot]);
+  }
+
+  /** Use an ability by name, on the bar or not. @param {string} key */
+  castKey(key) {
+    const me = this.snap?.me, slot = me?.ab ? me.ab.indexOf(key) : -1;
+    if (slot >= 0) { this.castSlot(slot); return; }
+    this.send({ t: 'in', key, act: 1 });
+    const sp = me?.sp?.find((x) => x[0] === key);
+    if (sp) this.predictBlink(key, sp[1], sp[3]);
+  }
+
+  /**
+   * Crow Step and Smoke Step carry you further than the dash, so like the dash
+   * they start on your own screen now. Waiting for the server left the heir
+   * standing there after the press (Ham, Jan 1). Only when the server is sure
+   * to allow it: being pulled back eight metres is worse than a short wait.
+   * @param {string} key @param {number} cd @param {number} cost
+   */
+  predictBlink(key, cd, cost) {
+    const ab = ABILITY_BY_KEY[key];
+    if (ab?.kind !== 'blink' || this.transport.mode !== 'server' || !this.pred || this.dashP.active) return;
+    const me = this.snap.me, v = this.scene.views.get(this.you);
+    if (!v || me.dead || cd > 0 || me.ap < cost || me.bg > 0 || me.aim > 0 || me.rec > 0 || (v.flags & (F.ROOTED | F.BROOM))) return;
+    const foe = me.tgt != null ? this.scene.views.get(me.tgt) : null;
+    const [mx, mz] = this.steer.vec;
+    const [dx, dz] = blinkDir(ab, mx, mz, v.trot, this.pred, foe || null);
+    this.pull = { x: 0, z: 0 };
+    this.dashP.start(dx, dz, blinkFlight(ab));
   }
 
   /**

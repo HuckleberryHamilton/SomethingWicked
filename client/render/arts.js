@@ -48,14 +48,9 @@ export function artFx(s, ev, y) {
     case 'widdershins': ring(ev.r, 0.45, VIOLET); wheel(40, 0.7, [0.7, 0.55, 1], -9, 7, 0.6); wheel(20, 1.4, [0.85, 0.95, 0.6], -7, 5, 0.7, true); break;
     case 'crows': {
       // a flight of them from one to the next, and feathers where they strike
-      const dx = ev.x2 - x, dz = ev.z2 - z, d = Math.hypot(dx, dz) || 1;
-      for (let i = 0; i < 12 && s.particles.length < 1800; i++) {
-        const t = i / 12, o = (Math.random() - 0.5) * 0.9, life = 0.3 + t * 0.35;
-        s.particles.push({ x: x + dx * t - (dz / d) * o, y: y + 1.5 + Math.sin(t * Math.PI) * 0.7, z: z + dz * t + (dx / d) * o, vx: (dx / d) * 4, vy: 0, vz: (dz / d) * 4, life, t: life, col: i % 3 ? INK : [0.5, 0.35, 0.8], size: 0.5, g: 0 });
-      }
-      const y2 = s.world.heightAt(ev.x2, ev.z2);
-      s.burst(ev.x2, y2 + 1.2, ev.z2, 12, INK, 5, 0.6, 0.4, 2);
-      s.burst(ev.x2, y2 + 1.2, ev.z2, 5, [0.7, 0.5, 1], 4, 0.4, 0.3, 0, true);
+      // (real birds: particles only ever add light, so crows made of dark ones
+      // could not be seen). Each leg sets off as the one before it lands.
+      s.fx.push({ k: 'flock', x, z, x2: ev.x2, z2: ev.z2, t0: T + (ev.n || 0) * FLOCK_LEG, life: 0.42, struck: false });
       break;
     }
     case 'evileye': ring(ev.r, 0.7, GREEN); s.fx.push({ k: 'eye', x, z, id: ev.id, t0: T, life: 0.9, col: GREEN }); wheel(24, 1, [0.65, 0.84, 0.29], 0, 8, 0.6, true, 1.4); break;
@@ -103,6 +98,23 @@ export function artFx(s, ev, y) {
   return true;
 }
 
+/** How long after one leg of a Murder of Crows the next sets off (s). */
+const FLOCK_LEG = 0.2;
+
+/** Crow Step: the heir goes up in crows that gather again wherever it lands. @param {any} s @param {any} ev */
+export function crowStep(s, ev) {
+  s.fx.push({ k: 'crowstep', x: ev.x, z: ev.z, id: ev.id, t0: s.time, life: 0.6 });
+}
+
+/** One crow on the wing; `beat` is where its wings are. */
+function crow(s, m, x, y, z, ry, size, beat, alpha) {
+  const up = Math.sin(beat);
+  trs(m, x, y, z, ry, size * (1 - 0.18 * Math.abs(up)), size * (1 + 0.5 * up), size, 0.1, up * 0.25);
+  s.r.draw(s.meshes.carrion_crow, m, CROW_TINT, alpha);
+}
+/** a little violet in the black, so they read against dark ground */
+const CROW_TINT = [0.36, 0.24, 0.6, 0.3];
+
 const WM = mat4();
 /** The solid things an ability leaves standing. @param {any} s @param {Float32Array} m */
 export function artGround(s, m, v) {
@@ -144,6 +156,38 @@ export function artGroundGlow(s, m, v) {
 
 /** Timed shapes of ours in the scene's fx list. Returns false when the kind is not ours. */
 export function drawArtFx(s, m, f, a) {
+  if (f.k === 'flock') {
+    const dx = f.x2 - f.x, dz = f.z2 - f.z, d = Math.hypot(dx, dz) || 1, ry = Math.atan2(dx, dz);
+    const y0 = s.world.heightAt(f.x, f.z), y2 = s.world.heightAt(f.x2, f.z2);
+    for (let i = 0; i < 6; i++) {
+      // strung out in a loose flock, closing in on the foe, then up and away past it
+      const t = a * 1.55 - i * 0.07;
+      if (t < 0) continue;
+      const o = ((i * 0.618) % 1 - 0.5) * 2.2 * (1 - 0.6 * Math.min(1, t)), past = Math.max(0, t - 1);
+      const x = f.x + dx * t - (dz / d) * o, z = f.z + dz * t + (dx / d) * o;
+      const y = y0 + (y2 - y0) * Math.min(1, t) + 0.5 + Math.sin(Math.min(1, t) * Math.PI) * 0.8 + past * 3 + (i % 3) * 0.2;
+      crow(s, m, x, y, z, ry, 0.5, s.time * 30 + i * 2, 1 - past * 1.6);
+      if (Math.random() < 0.3) s.burst(x, y + 0.7, z, 1, [0.5, 0.3, 0.85], 0.6, 0.35, 0.1, 1);
+    }
+    if (!f.struck && a > 0.6) {
+      f.struck = true;
+      s.burst(f.x2, y2 + 1.2, f.z2, 14, [0.5, 0.3, 0.85], 5, 0.6, 0.4, 2);
+      s.burst(f.x2, y2 + 1.2, f.z2, 6, [0.7, 0.5, 1], 4, 0.4, 0.3, 0, true);
+    }
+    return true;
+  }
+  if (f.k === 'crowstep') {
+    // out from where the heir stood, and back together where it is now
+    const v = s.views.get(f.id), x2 = v ? v.x : f.x, z2 = v ? v.z : f.z;
+    const t = Math.min(1, a * 1.25), e = t * t * (3 - 2 * t), ry = Math.hypot(x2 - f.x, z2 - f.z) > 0.1 ? Math.atan2(x2 - f.x, z2 - f.z) : v ? v.rot : 0;
+    const x = f.x + (x2 - f.x) * e, z = f.z + (z2 - f.z) * e, y = s.world.heightAt(x, z), open = 0.3 + Math.sin(t * Math.PI) * 1.5;
+    for (let i = 0; i < 9; i++) {
+      const q = (i / 9) * TAU + a * 3, r = open * (0.6 + (i % 3) * 0.3);
+      crow(s, m, x + Math.cos(q) * r, y + 0.3 + (i % 4) * 0.35, z + Math.sin(q) * r, ry + Math.sin(q) * 0.5, 0.48, s.time * 32 + i * 1.7, Math.min(1, (1 - a) * 3));
+      if (Math.random() < 0.25) s.burst(x + Math.cos(q) * r, y + 1.1, z + Math.sin(q) * r, 1, [0.5, 0.3, 0.85], 0.6, 0.4, 0.1, 1);
+    }
+    return true;
+  }
   if (f.k === 'eye') {
     // it opens over the caster, looks, and shuts
     const v = s.views.get(f.id), x = v ? v.x : f.x, z = v ? v.z : f.z, y = s.world.heightAt(x, z) + 2.9, o = Math.sin(Math.min(1, a * 1.15) * Math.PI);

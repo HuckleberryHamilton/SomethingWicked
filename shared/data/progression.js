@@ -255,6 +255,8 @@ export function effectiveLoadout(faction, loadout, level, affinity = null, relic
 }
 
 export const DODGE = { cd: 4.5, dist: 4.6, dur: 0.22, iframes: 0.32 };
+/** How long Crow Step and Smoke Step are in the air (s). */
+export const BLINK_DUR = 0.16;
 
 /**
  * Boons: pick one of three on each level-up. Stacks unless unique.

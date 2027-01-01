@@ -2,7 +2,7 @@
 // Stats, targeting, autobattle, damage, abilities, projectiles and traps.
 import { DT, SIGHT_RANGE } from '../constants.js';
 import { gearStats, ITEMS } from '../data/items.js';
-import { ABILITY_BY_KEY, AFFINITIES, DODGE, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout, abilityPool, apCost, AP_MAX, knows, xpToNext } from '../data/progression.js';
+import { ABILITY_BY_KEY, AFFINITIES, DODGE, BLINK_DUR, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout, abilityPool, apCost, AP_MAX, knows, xpToNext } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import { isWarded } from '../zones.js';
 import { own } from './guard.js';
@@ -689,22 +689,14 @@ export function cast(sim, p, idx, spare) {
     }
     case 'blink': {
       if (p.rootT > 0) { sim.toast(p, 'You are rooted', 'warn'); return; }
-      let dx = p.input.mx, dz = p.input.mz;
-      let m = Math.hypot(dx, dz);
-      const tgt = p.target != null ? sim.getEnt(p.target) : null;
-      if (ab.back) {
-        // away from the fight, unless the thumb says otherwise
-        if (m < 0.15) { if (tgt) { dx = p.x - tgt.x; dz = p.z - tgt.z; } else { dx = -Math.sin(p.rot); dz = -Math.cos(p.rot); } }
-      } else if (m < 0.15) { dx = Math.sin(p.rot); dz = Math.cos(p.rot); }
-      m = Math.hypot(dx, dz) || 1;
+      const [dx, dz] = blinkDir(ab, p.input.mx, p.input.mz, p.rot, p, p.target != null ? sim.getEnt(p.target) : null);
       if (ab.root) {
         for (const e of foesIn(sim, p, p.x, p.z, ab.r)) if (e.t !== 'b') e.rootT = Math.max(e.rootT || 0, ab.root);
       }
       sim.emit({ e: 'fx', k: 'blink', id: p.id, x: p.x, z: p.z, r: ab.root ? ab.r : 0, col: ab.back ? 'smoke' : 'crow' });
-      const dur = 0.16;
-      p.dashVx = (dx / m) * (ab.dist / dur);
-      p.dashVz = (dz / m) * (ab.dist / dur);
-      p.dashT = dur;
+      p.dashVx = dx * (ab.dist / BLINK_DUR);
+      p.dashVz = dz * (ab.dist / BLINK_DUR);
+      p.dashT = BLINK_DUR;
       p.iframes = Math.max(p.iframes, ab.iframes);
       p.recallT = 0; p.travelTo = null;
       p.moveTo = null;
@@ -1168,6 +1160,18 @@ export function dodgeDir(mx, mz, rot, self, foe = null) {
     m = Math.hypot(dx, dz) || 1;
   }
   return [dx / m, dz / m];
+}
+
+/**
+ * Which way Crow Step or Smoke Step goes: the thumb's way; with no thumb,
+ * ahead, or for one that leaps `back`, away from the foe (else straight
+ * back). Shared with the client, as dodgeDir is.
+ * @param {{back?:boolean}} ab @param {number} mx @param {number} mz @param {number} rot
+ * @param {{x:number,z:number}} self @param {{x:number,z:number}|null} [foe]
+ * @returns {[number, number]}
+ */
+export function blinkDir(ab, mx, mz, rot, self, foe = null) {
+  return dodgeDir(mx, mz, ab.back ? rot + Math.PI : rot, self, ab.back ? foe : null);
 }
 
 /** @param {any} sim @param {any} p @param {number[]|null} [dir] world direction (a flick); else the stick's */

@@ -11,7 +11,7 @@ import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout, reveal, DTILE } from '../../shared/delves.js';
 import { caveView, drawCave, drawMouths, caveLights } from './caves.js';
-import { artFx, artGround, artGroundGlow, drawArtFx, artSigns, ART_ZONES } from './arts.js';
+import { artFx, crowStep, artGround, artGroundGlow, drawArtFx, artSigns, ART_ZONES } from './arts.js';
 import { inCaveSpace } from '../../shared/caves.js';
 import { F } from '../../shared/protocol.js';
 import { easeAngle, TURN_RATE } from './turn.js';
@@ -474,7 +474,7 @@ export class Scene {
       case 'loot': this.burst(ev.x, y + 0.5, ev.z, 20, [1, 0.85, 0.3], 5, 0.8, 0.4, -3); this.burst(ev.x, y + 0.6, ev.z, 8, [1, 0.95, 0.6], 3, 0.9, 0.4, -2, true); break;
       case 'gathered': { const c = NODE_GLINT[ev.r] || [1, 1, 1]; this.burst(ev.x, y + 0.5, ev.z, 14, c, 3.5, 0.9, 0.5, -3, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 1.6, t0: T, life: 0.5, col: c }); break; }
       case 'craft': this.burst(ev.x, y + 1.2, ev.z, 30, [1, 0.85, 0.45], 4, 1.1, 0.6, -3, true); this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: 2.2, t0: T, life: 0.8, col: hex('#ffd36a') }); break;
-      case 'blink': this.burst(ev.x, y + 0.8, ev.z, 22, ev.col === 'smoke' ? [0.75, 0.72, 0.7] : [0.55, 0.35, 0.9], 3, 0.7, 0.5, -1); if (ev.r) this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.5, col: hex('#c8c0b4') }); break;
+      case 'blink': if (ev.col === 'crow') crowStep(this, ev); this.burst(ev.x, y + 0.8, ev.z, 22, ev.col === 'smoke' ? [0.75, 0.72, 0.7] : [0.55, 0.35, 0.9], 3, 0.7, 0.5, -1); if (ev.r) this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.5, col: hex('#c8c0b4') }); break;
       case 'mark': {
         const c = ev.col === 'curse' ? [0.6, 0.3, 1] : ev.col === 'brand' ? [1, 0.82, 0.3] : [1, 0.3, 0.2];
         this.fx.push({ k: 'ring', x: ev.x, z: ev.z, r: ev.r, t0: T, life: 0.6, col: ev.col === 'curse' ? hex('#9a5cff') : ev.col === 'brand' ? hex('#ffd36a') : hex('#ff4d3c') });

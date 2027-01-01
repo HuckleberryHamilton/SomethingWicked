@@ -450,8 +450,9 @@ export class Renderer {
     this.focus = new Float32Array(4);
     // the see-through circle (m at your depth), lifted CUT_LIFT up the
     // screen: wide enough that one giant never hides you, and a clear patch
-    // of ground around you (Ham asked for twice the old 5.5 m, Dec 13)
-    this.cutR = 11;
+    // of ground around you (Ham asked for twice the old 5.5 m, Dec 13,
+    // and a fifth more again, Jan 1)
+    this.cutR = 13.2;
     this.cutCol = new Float32Array([1, 0.7, 0.35]);
     /** the cutaway's shape: 0 crescent moons (witches), 1 ankhs (hunters) */
     this.cutShape = 0;

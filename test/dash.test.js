@@ -6,9 +6,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Sim } from '../shared/sim/sim.js';
-import { dodgeDir } from '../shared/sim/combat.js';
-import { DODGE } from '../shared/data/progression.js';
-import { DashPredict, DASH_HOLD, DASH_GIVE_UP } from '../client/dashpred.js';
+import { dodgeDir, blinkDir, castKey } from '../shared/sim/combat.js';
+import { DODGE, ABILITY_BY_KEY } from '../shared/data/progression.js';
+import { DashPredict, blinkFlight, DASH_HOLD, DASH_GIVE_UP, DASH_TRAIL } from '../client/dashpred.js';
 
 function heir() {
   const sim = new Sim({ rngSeed: 3, bots: 0 });
@@ -97,4 +97,48 @@ test('the client gives up on a dash the server refused, and stops holding in tim
   d.start(0, 1);
   for (let t = 0; t < DODGE.dur + DASH_HOLD + 0.05; t += 1 / 60) d.step(1 / 60);
   assert.ok(!d.active, 'never holds forever');
+});
+
+// rev24: Crow Step waited for the server while the dash did not, so on a phone
+// the press seemed to do nothing. It now plays at once, like the dash.
+test('Crow Step played on screen lands where the server puts the heir', () => {
+  const { sim, p } = heir();
+  p.level = 20; p.ap = p.maxAp = 500; p.x = 0; p.z = -250; p.rot = 0;
+  for (const m of [...sim.monsters]) if (Math.hypot(m.x, m.z + 250) < 40) sim.despawnMonster(m);
+  const ab = ABILITY_BY_KEY.crow_step, d = new DashPredict();
+  const [dx, dz] = blinkDir(ab, 0, 0, p.rot, p);
+  d.start(dx, dz, blinkFlight(ab));
+  // the server has not heard yet: even the whole way ahead is not a refusal
+  let z = 0;
+  for (let i = 0; i < 20; i++) z += d.step(1 / 60)[1];
+  assert.equal(d.settle(z), false);
+  assert.ok(d.active, 'holding for the server');
+  castKey(sim, p, 'crow_step');
+  const [gx, gz] = runDash(sim, p);
+  assert.ok(Math.abs(gx) < 1e-6 && Math.abs(gz - z) < 0.05, `screen ${z}, server ${gz}`);
+  d.settle(Math.abs(gz - z));
+  assert.ok(!d.active, 'and it lets go once they agree');
+});
+
+test('blinkDir: the thumb first; Crow Step ahead, Smoke Step away from the foe or straight back', () => {
+  const me = { x: 0, z: 0 }, foe = { x: 3, z: 0 }, crow = ABILITY_BY_KEY.crow_step, smoke = ABILITY_BY_KEY.smoke_step;
+  const near = (a, b) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9, `${a} is not ${b}`);
+  for (const ab of [crow, smoke]) near(blinkDir(ab, 0, 2, 1, me, foe), [0, 1]);
+  near(blinkDir(crow, 0, 0, 0, me, foe), [0, 1]);
+  near(blinkDir(smoke, 0, 0, 0, me, foe), [-1, 0]);
+  near(blinkDir(smoke, 0, 0, 0, me), [0, -1]);
+});
+
+test('a dash stays where it landed until the late path on screen has come up behind it', () => {
+  const d = new DashPredict();
+  d.start(0, 1);
+  for (let i = 0; i < 20; i++) { d.step(1 / 60); d.trailing(0, 1 / 60); }
+  d.settle(0.1);
+  assert.ok(!d.active, 'the server agrees');
+  assert.ok(d.trailing(4.6, 1 / 60), 'but the path on screen is still where the dash began');
+  assert.ok(!d.trailing(0.1, 1 / 60), 'there now: back to normal');
+  d.start(0, 1);
+  let t = 0;
+  while (t < 9 && (d.step(1 / 60), d.trailing(5, 1 / 60))) t += 1 / 60;
+  assert.ok(t < DODGE.dur + DASH_TRAIL + 0.1, 'never for ever');
 });
