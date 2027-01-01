@@ -12,7 +12,7 @@ const world = buildWorld(SEED);
 
 /** A wounded gorb some way from home, already running back. */
 function runaway(opts = {}) {
-  const sim = new Sim({ seed: SEED, bots: 0, world });
+  const sim = new Sim({ seed: SEED, bots: 0 });
   const at = world.spawns.find((s) => s.type === 'gorb');
   const m = sim.spawnMonster({ type: 'gorb', x: at.x, z: at.z, lvl: 5, n: 1 }, 5, { spread: 0, ...opts });
   m.home = { x: m.x, z: m.z };
