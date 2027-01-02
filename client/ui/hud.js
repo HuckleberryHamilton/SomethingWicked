@@ -165,6 +165,9 @@ export class Hud {
     this.speech = new Map();
     /** @type {HTMLCanvasElement|null} the whole valley, painted once */
     this.valley = null;
+    /** rev26: each cave network's pictures for the valley map, by network id */
+    /** @type {Map<string, {all:HTMLCanvasElement, seen:HTMLCanvasElement|null, n:number}>} */
+    this.deepImg = new Map();
     /** @type {any[]} active errands, for map markers */
     this.quests = [];
     this.trackerHtml = '';
@@ -1316,7 +1319,6 @@ export class Hud {
   drawDeeps(g, cx, cy, k, flip) {
     const out = [];
     const D = this.scene.delve;
-    this.deepImg ||= new Map();
     for (const net of this.scene.world.caves || []) {
       let img = this.deepImg.get(net.id);
       if (!img) {
