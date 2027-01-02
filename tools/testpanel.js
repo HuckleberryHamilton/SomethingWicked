@@ -76,7 +76,7 @@ function draw() {
     <h4>Level (now ${p.level})</h4><div class="r">${[3, 6, 11, 16, 20, 23, 25].map((n) => b('l' + n, String(n), p.level === n)).join('')}</div>
     <h4>Calling (its special comes at 16)</h4><div class="r">${Object.entries(AFFINITIES).filter(([, A]) => A.faction === p.faction).map(([k, A]) => b('c' + k, A.name, p.affinity === k)).join('')}</div>
     <h4>Foes, just ahead of you</h4><div class="r">${b('fgorb,gorblet', 'Gorbs')}${b('fashwolf', 'Wolves')}${b('fskeleton,barrow_wight,ghoul', 'The dead')}${b('gorb_brute', 'A brute')}${b('away', 'Send them off')}</div>
-    <h4>You</h4><div class="r">${b('dress', 'Other clothes')}${b('fill', 'Full health and AP')}${b('safe', 'Cannot die', safe)}${b('near', 'Look closer', app.scene?.zoom < 0.7)}</div>
+    <h4>You</h4><div class="r">${b('dress', 'Other clothes')}${b('fill', 'Full health and AP')}${b('safe', 'Cannot die', safe)}${b('near', 'Look closer', app.scene?.zoom < 0.7)}${b('gear', '3 gear to drop')}</div>
     <h4>House</h4><div class="r">${b('side', `Play a ${other()}`)}${liveSaves().length ? b('copy', 'Copy my live offline House here') : ''}</div>`;
 }
 el.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -91,6 +91,13 @@ el.addEventListener('click', (e) => {
   else if (k === 'dress') dress();
   else if (k === 'fill') { p.hp = p.maxHp; p.ap = 100; p.cds = p.cds.map(() => 0); p.spare = {}; }
   else if (k === 'safe') safe = !safe;
+  else if (k === 'gear') {
+    // three pieces of your side's gear in the bag, to try Drop on the ground with
+    const pool = Object.keys(ITEMS).filter((x) => ITEMS[x].slot && (!ITEMS[x].fac || ITEMS[x].fac === p.faction));
+    for (let i = 0; i < 3 && p.bag.items.length < 24; i++) p.bag.items.push(makeItem(s, pool[Math.floor(Math.random() * pool.length)], p.level, i));
+    p.invDirty = true;
+    say('Three pieces are in your bag');
+  }
   else if (k === 'near') app.scene.zoom = app.scene.zoom < 0.7 ? app.settings.zoom : 0.4;
   else if (k === 'away') { for (const m of [...s.monsters]) if (Math.hypot(m.x - p.x, m.z - p.z) < 25) s.despawnMonster(m); }
   else if (k === 'side') {
