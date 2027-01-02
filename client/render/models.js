@@ -467,31 +467,37 @@ export function home(g, f, tier, x, y, z, ry) {
   const roofC = f === 'witch' ? C.slate : C.thatch;
   const trim = f === 'witch' ? C.witchBand : C.hunterCape;
   g.at(x, y, z, ry, 1);
-  // local frame: +z is the front (toward the road); house sits at the back
+  // local frame: +z is the front (toward the road); house sits at the back.
+  // rev26: each house stays inside the squares the Home grid marks as the
+  // house (houseFootprint: x -1..1 or -2..2, z -3..-1, or -3..0 for the
+  // manor). It used to reach a square further toward the road and swallow
+  // whatever was placed in the row in front of it.
   if (tier === 1) {
-    g.box(0, 0.75, -1.4, 2.0, 1.5, 1.8, wall);
-    g.roof(0, 1.5, -1.4, 2.0, 1.8, 1.3, roofC, 0);
-    g.box(0, 0.5, -0.48, 0.5, 1.0, 0.06, C.wood);
-    g.box(0.6, 0.95, -0.48, 0.35, 0.3, 0.05, trim);
-    g.box(0.75, 2.2, -1.6, 0.25, 0.8, 0.25, C.stone);
+    g.box(0, 0.75, -1.95, 1.9, 1.5, 1.7, wall);
+    g.roof(0, 1.5, -1.95, 1.9, 1.7, 1.3, roofC, 0, 0.12);
+    g.box(0, 0.5, -1.08, 0.5, 1.0, 0.06, C.wood);
+    g.box(0.6, 0.95, -1.08, 0.35, 0.3, 0.05, trim);
+    g.box(0.6, 2.2, -2.2, 0.25, 0.8, 0.25, C.stone);
   } else if (tier === 2) {
-    g.box(0, 0.95, -1.3, 3.6, 1.9, 2.1, wall);
-    g.roof(0, 1.9, -1.3, 3.6, 2.1, 1.5, roofC, 0);
-    g.box(0, 0.6, -0.23, 0.6, 1.2, 0.06, C.wood);
-    g.box(-1.0, 1.15, -0.23, 0.5, 0.45, 0.05, trim);
-    g.box(1.0, 1.15, -0.23, 0.5, 0.45, 0.05, trim);
-    g.box(1.3, 2.7, -1.6, 0.35, 1.2, 0.35, C.stone);
-    g.box(0, 0.08, 0.1, 1.2, 0.16, 0.6, C.stone);
+    g.box(0, 0.95, -2.0, 3.6, 1.9, 1.9, wall);
+    g.roof(0, 1.9, -2.0, 3.6, 1.9, 1.5, roofC, 0, 0.15);
+    g.box(0, 0.6, -1.03, 0.6, 1.2, 0.06, C.wood);
+    g.box(-1.0, 1.15, -1.03, 0.5, 0.45, 0.05, trim);
+    g.box(1.0, 1.15, -1.03, 0.5, 0.45, 0.05, trim);
+    g.box(1.3, 2.7, -2.3, 0.35, 1.2, 0.35, C.stone);
+    g.box(0, 0.08, -0.85, 1.2, 0.16, 0.3, C.stone);
   } else {
-    g.box(0, 1.5, -1.0, 3.8, 3.0, 2.8, wall);
-    g.roof(0, 3.0, -1.0, 3.8, 2.8, 1.9, roofC, 0);
-    g.box(-1.6, 1.0, 0.5, 1.4, 2.0, 1.6, wall);
-    g.roof(-1.6, 2.0, 0.5, 1.4, 1.6, 1.0, roofC, Math.PI / 2);
-    g.box(0.4, 0.7, 0.42, 0.7, 1.4, 0.06, C.wood);
-    for (const wx of [-0.9, 1.3]) for (const wy of [1.1, 2.3]) g.box(wx, wy, 0.42, 0.5, 0.5, 0.05, trim);
-    g.box(1.5, 3.6, -1.4, 0.4, 1.6, 0.4, C.stone);
-    if (f === 'witch') g.cyl(-1.6, 3.0, 0.5, 0.35, 0, 1.4, 6, C.witchHat, { tipX: 0.2 });
-    else g.box(-1.6, 3.4, 0.5, 0.06, 1.4, 0.06, C.wood), g.box(-1.35, 3.85, 0.5, 0.5, 0.35, 0.03, C.hunterCape);
+    g.box(0, 1.5, -2.05, 3.8, 3.0, 1.9, wall);
+    g.roof(0, 3.0, -2.05, 3.8, 1.9, 1.9, roofC, 0, 0.15);
+    // the wing comes forward on the left, into the manor's third row
+    g.box(-1.25, 1.0, -0.6, 1.4, 2.0, 1.0, wall);
+    g.roof(-1.25, 2.0, -0.6, 1.0, 1.4, 0.9, roofC, Math.PI / 2, 0.1);
+    g.box(0.6, 0.7, -1.08, 0.7, 1.4, 0.06, C.wood);
+    for (const [wx, wy] of [[1.4, 1.1], [1.4, 2.3], [-0.2, 2.3], [-1.3, 2.3]]) g.box(wx, wy, -1.08, 0.45, 0.45, 0.05, trim);
+    g.box(-1.25, 1.1, -0.08, 0.5, 0.5, 0.05, trim);
+    g.box(1.5, 3.6, -2.4, 0.4, 1.6, 0.4, C.stone);
+    if (f === 'witch') g.cyl(-1.25, 2.9, -0.6, 0.32, 0, 1.3, 6, C.witchHat, { tipX: 0.2 });
+    else g.box(-1.25, 3.3, -0.6, 0.06, 1.4, 0.06, C.wood), g.box(-1.0, 3.75, -0.6, 0.5, 0.35, 0.03, C.hunterCape);
   }
   g.at();
 }
@@ -523,6 +529,10 @@ export function decor(g, k, x, y, z, ry, links = 0) {
     case 'pit_lamp': g.box(0, 0.6, 0, 0.06, 1.2, 0.06, C.wood); g.box(0.12, 1.15, 0, 0.2, 0.04, 0.04, C.rust); g.box(0.22, 1.0, 0, 0.16, 0.22, 0.16, C.rust); g.ball(0.22, 1.0, 0, 0.07, C.fire, { detail: 0 }); break;
     case 'glowcap_jar': g.cyl(0, 0, 0, 0.18, 0.18, 0.42, 7, C.crystal); g.cyl(0, 0.42, 0, 0.12, 0.12, 0.06, 7, C.wood); g.ball(0, 0.2, 0, 0.12, GLOWCAP, { detail: 0 }); break;
     case 'mother_eye': g.cyl(0, 0, 0, 0.35, 0.25, 0.4, 6, C.stone); g.ball(0, 0.75, 0, 0.36, C.eye, { detail: 1 }); g.ball(0, 0.75, 0.25, 0.16, C.pupil, { detail: 0 }); break;
+    // rev26: the passes' decor (rev10 content) had no model, so it never showed in the yard
+    case 'fell_cairn': g.ball(0, 0.16, 0, 0.36, C.rock, { detail: 0, jitter: 0.2, sy: 0.55 }); g.ball(0.04, 0.44, -0.02, 0.27, C.stone, { detail: 0, jitter: 0.2, sy: 0.6 }); g.ball(-0.03, 0.66, 0.03, 0.19, C.rock, { detail: 0, jitter: 0.2, sy: 0.65 }); g.ball(0.02, 0.83, 0, 0.12, C.stone, { detail: 0, jitter: 0.15 }); break;
+    case 'rams_skull': g.box(0, 0.55, -0.05, 0.08, 1.1, 0.08, C.wood); g.ball(0, 1.05, 0.06, 0.16, C.bone, { detail: 0, sy: 0.85 }); g.box(0, 0.93, 0.15, 0.12, 0.12, 0.12, C.bone); for (const sx of [-1, 1]) { g.cyl(sx * 0.13, 1.1, 0.02, 0.07, 0.03, 0.26, 5, C.bone, { tipX: sx * 0.18 }); g.ball(sx * 0.27, 1.0, 0.05, 0.06, C.bone, { detail: 0 }); } break;
+    case 'frost_wreath': { g.box(0, 0.5, -0.05, 0.06, 1.0, 0.06, C.wood); g.box(0, 0.98, 0.02, 0.5, 0.05, 0.05, C.wood); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; g.ball(Math.cos(a) * 0.22, 0.62 + Math.sin(a) * 0.22, 0.08, 0.08, i % 3 ? FROST : C.herb, { detail: 0 }); } break; }
   }
   g.at();
 }
@@ -551,6 +561,8 @@ function fenceJoin(g, m) {
 }
 
 // ── terrain ──────────────────────────────────────────────────────────
+/** rev26: the frost wreath's pale rime */
+const FROST = hex('#d8eef6');
 const ZC = [hex('#5c9a4f'), hex('#6e8043'), hex('#6c6673'), hex('#9a8449'), hex('#8aa24f')];
 /** Hinterland ground: mossy hollows for witches, heather reach for hunters. */
 const HL = { witch: hex('#4d7c5a'), hunter: hex('#9a7a52') };

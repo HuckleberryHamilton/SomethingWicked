@@ -212,6 +212,7 @@ Every level-up offers three random boons; pick one. They stack and die with the 
 ## Home, crafting and decor
 
 - Homes sit on a 6x6 plot in town. Hovel (6 decor slots), Cottage (12), Manor (20). Everyone's home is visible to everyone.
+- **The yard matches the grid (rev26).** Each house stands inside the squares the Home grid marks as the house; before, the 3D house reached a square further toward the road and hid what stood in the row in front of it. The passes' decor (Fell cairn, Ram's skull, Frost wreath) got the 3D shapes and grid icons it was missing. Saved layouts keep their squares.
 - Decor is crafted and placed in the House sheet. Each piece has **comfort**; total comfort gives **hearth warmth**, a bonus to XP for every heir of the House (1.5% per comfort, max 45%).
 - Crafting only happens in your Haven, from stash + bag. Gear comes in three tiers (item level capped at 9 / 17 / 25) with quality rolls (Common, Fine, Rare, Mythic). Tier 3 needs Moonshard and Grave dust from the contested middle.
 - Five worn slots: weapon, armor, trinket, **hat** and **boots**. Each piece has a job. Hats give crit and *wit* (AP comes back faster, capped at +35%); boots give fleetness (move speed, the shared cap is 20%) and *nimble* (the dodge comes back sooner, capped at 35%). Each side has four hats and four boots across the tiers, found as drops and crafted at home. Trinket, hat and boots always fall with the heir; armor and weapon are kept by the heirloom perk.

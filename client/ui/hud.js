@@ -107,7 +107,7 @@ function tileCanvas(net, seen, rgba) {
   return c;
 }
 
-export const DECOR_ICON = { bench: 'bench', lantern: 'lantern', flowerbed: 'flower', fence: 'fence', well: 'well', cauldron: 'cauldron', herb_rack: 'herb', crystal_ball: 'orb', candles: 'candle', trophy_rack: 'fang', weapon_stand: 'sword', map_table: 'table', banner: 'banner', mother_eye: 'eye' };
+export const DECOR_ICON = { bench: 'bench', lantern: 'lantern', flowerbed: 'flower', fence: 'fence', well: 'well', cauldron: 'cauldron', herb_rack: 'herb', crystal_ball: 'orb', candles: 'candle', trophy_rack: 'fang', weapon_stand: 'sword', map_table: 'table', banner: 'banner', mother_eye: 'eye', jet_candlestand: 'candle', pit_lamp: 'lantern', glowcap_jar: 'mat-glowcap', fell_cairn: 'stone', rams_skull: 'skull', frost_wreath: 'mat-frostwort' };
 
 /** Default toast icons by kind. */
 const TOAST_ICON = { good: 'star', warn: 'skull', info: '' };
