@@ -104,10 +104,22 @@ export const ITEMS = {
 export const itemName = (it) => it.hn || ITEMS[it.k]?.name || it.k;
 
 /** @param {{k:string,q:number,il:number}} it */
-export function gearStats(it) {
+/**
+ * rev27, gear above your level (Ham, Jan 2: "option 1 should be fine"): a
+ * piece works at most GEAR_BUFFER item levels above the heir who wears it,
+ * and grows into its full strength as they level. Only power, armor and
+ * health scale with item level, so only they are held back.
+ */
+export const GEAR_BUFFER = 5;
+
+/** The item level a piece works at for a wearer of this level (its own, with no wearer given). */
+export const worksAt = (it, lvl) => (lvl == null ? it.il : Math.max(1, Math.min(it.il, lvl + GEAR_BUFFER)));
+
+/** What a piece gives. With the wearer's level, held to what they can use (worksAt). */
+export function gearStats(it, lvl = null) {
   const d = ITEMS[it.k];
   const m = QUALITY[it.q]?.mult ?? 1;
-  const lv = 1 + 0.14 * (it.il - 1);
+  const lv = 1 + 0.14 * (worksAt(it, lvl) - 1);
   return {
     pow: (d.pow || 0) * lv * m,
     arm: (d.arm || 0) * lv * m,

@@ -112,9 +112,9 @@ export const DECOR_ICON = { bench: 'bench', lantern: 'lantern', flowerbed: 'flow
 /** Default toast icons by kind. */
 const TOAST_ICON = { good: 'star', warn: 'skull', info: '' };
 
-/** Rough worth of a piece of gear, for "is this better?" hints. */
-export function gearScore(it) {
-  const s = gearStats(it);
+/** Rough worth of a piece of gear, for "is this better?" hints: as it works for an heir of lvl, if given. */
+export function gearScore(it, lvl = null) {
+  const s = gearStats(it, lvl);
   return s.pow * 3 + s.arm * 2.2 + s.hp * 0.25 + s.crit * 160 + s.leech * 260 + s.thorns * 70 + s.swift * 120 + s.wit * 70 + s.nimble * 70;
 }
 
@@ -623,7 +623,7 @@ export class Hud {
       const d = ITEMS[it.k];
       if (!d || (d.fac && d.fac !== this.faction)) return false;
       const cur = inv.equip[d.slot];
-      return !cur || gearScore(it) > gearScore(cur) * 1.02;
+      return !cur || gearScore(it, me.l) > gearScore(cur, me.l) * 1.02;
     };
     const home = me.rel === 0 || me.camp;
     dot('bag', inv.bag.items.some(better) || (home && inv.stash.items.some(better)) || !!me.bo);

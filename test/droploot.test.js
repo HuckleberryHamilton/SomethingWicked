@@ -215,3 +215,64 @@ test('bots go and pick up their own kill loot', () => {
   assert.ok(took, 'the bot took it');
   assert.ok(b.bag.gold >= g0);
 });
+
+test('rev27: with Gather on, the heir walks to gear someone dropped and takes it, but never their own', () => {
+  const sim = quiet(); clear(sim);
+  const p = heir(sim, 'witch', 'Ada'), o = heir(sim, 'witch', 'Bea');
+  p.autoOn = false; o.autoOn = false;
+  // nothing to gather nearby gets in the way of the test
+  for (const n of sim.nodes) n.ready = false;
+  at(o, p.x - 8, p.z);
+  const theirs = eco.makeItem(sim, 'hawthorn_wand', 4, 1);
+  o.bag.items.push(theirs);
+  sim.command(o, { c: 'drop', u: theirs.u });
+  at(o, p.x + 60, p.z);
+  const mine = eco.makeItem(sim, 'hawthorn_wand', 3, 0);
+  p.bag.items.push(mine);
+  at(p, p.x + 0.5, p.z);
+  sim.command(p, { c: 'drop', u: mine.u });
+  // Gather off: nothing happens
+  for (let i = 0; i < 20 * 4; i++) { p.lastAct = sim.time; step(sim); }
+  assert.deepEqual(wheres(sim, theirs.u), ['ground']);
+  // Gather on: off to the dropped gear, idle or not, and home with it
+  sim.command(p, { c: 'autogather', on: true });
+  for (let i = 0; i < 20 * 8; i++) step(sim);
+  const w = wheres(sim, theirs.u);
+  // (at home it goes on to the stash)
+  assert.ok(w.length === 1 && /Ada/.test(w[0]), 'picked up what Bea dropped: ' + w.join(', '));
+  assert.deepEqual(wheres(sim, mine.u), ['ground'], 'what you dropped yourself stays dropped');
+});
+
+test('rev27: Gather also picks up kill loot that is open to all, and leaves what is still someone else\'s', () => {
+  const sim = quiet(); clear(sim);
+  const p = heir(sim, 'witch', 'Ada'), o = heir(sim, 'witch', 'Bea');
+  p.autoOn = false; o.autoOn = false;
+  for (const n of sim.nodes) n.ready = false;
+  at(o, p.x + 60, p.z);
+  kill(sim, o, { x: p.x + 9, z: p.z });
+  const [c] = piles(sim);
+  sim.command(p, { c: 'autogather', on: true });
+  for (let i = 0; i < 20 * 5; i++) step(sim);
+  assert.ok(sim.ents.has(c.id), "Bea's for a minute yet");
+  step(sim, 20 * eco.LOOT_KEEP);
+  for (let i = 0; i < 20 * 6 && sim.ents.has(c.id); i++) step(sim);
+  assert.ok(!sim.ents.has(c.id), 'then anyone may take it, and Gather does');
+});
+
+test('rev27: with a full bag, Gather does not walk to gear it cannot carry', () => {
+  const sim = quiet(); clear(sim);
+  const p = heir(sim, 'witch', 'Ada'), o = heir(sim, 'witch', 'Bea');
+  p.autoOn = false; o.autoOn = false;
+  for (const n of sim.nodes) n.ready = false;
+  while (p.bag.items.length < eco.bagCap(p)) p.bag.items.push(eco.makeItem(sim, 'hawthorn_wand', 3, 0));
+  const it = eco.makeItem(sim, 'hawthorn_wand', 4, 1);
+  o.bag.items.push(it);
+  at(o, p.x + 8, p.z);
+  sim.command(o, { c: 'drop', u: it.u });
+  at(o, p.x + 60, p.z);
+  const x0 = p.x;
+  sim.command(p, { c: 'autogather', on: true });
+  for (let i = 0; i < 20 * 4; i++) step(sim);
+  assert.ok(Math.abs(p.x - x0) < 0.5, 'stayed put');
+  assert.deepEqual(wheres(sim, it.u), ['ground']);
+});

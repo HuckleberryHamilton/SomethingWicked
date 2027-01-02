@@ -79,7 +79,7 @@ export function recalc(sim, p) {
   let leech = 0, thorns = 0, swift = 0, wit = 0, nimble = 0, warm = 0, grip = 0, dark = 0;
   const w = p.equip.weapon;
   if (w) {
-    const s = gearStats(w);
+    const s = gearStats(w, p.level);
     power += s.pow;
     crit += s.crit; leech += s.leech; thorns += s.thorns; swift += s.swift;
     kind = ITEMS[w.k].kind;
@@ -89,7 +89,7 @@ export function recalc(sim, p) {
   for (const slot of ['armor', 'trinket', 'hat', 'boots']) {
     const it = p.equip[slot];
     if (!it) continue;
-    const s = gearStats(it);
+    const s = gearStats(it, p.level);
     armor += s.arm; hp += s.hp; crit += s.crit;
     leech += s.leech; thorns += s.thorns; swift += s.swift;
     wit += s.wit; nimble += s.nimble;
@@ -244,8 +244,9 @@ export function autobattle(sim, p) {
     p.target = tgt ? tgt.id : null;
   }
   p.approach = null;
-  // nothing to fight: autobattle walks over to pick up your own kill loot
-  if (!tgt) { if (auto && !p.bot) autoLoot(sim, p); return; }
+  // nothing to fight: autobattle walks over to pick up your own kill loot,
+  // and Gather to any loot you may take (rev27), idle or not
+  if (!tgt) { if ((auto || (p.gatherOn && !hush)) && !p.bot) autoLoot(sim, p); else p.lootAim = null; return; }
   const reach = p.range + (tgt.r || 0.5);
   const d = dist(p, tgt);
   const thumbRecent = sim.time - p.manualT < 0.35;

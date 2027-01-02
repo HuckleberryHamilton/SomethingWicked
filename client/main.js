@@ -515,7 +515,8 @@ class App {
     if (!d || !this.inv || (d.fac && d.fac !== this.faction)) return '';
     const cur = this.inv.equip[d.slot];
     if (!cur) return `fills your empty ${d.slot} slot`;
-    const a = gearScore(it), b = gearScore(cur);
+    const lv = this.snap?.me.l ?? null;
+    const a = gearScore(it, lv), b = gearScore(cur, lv);
     return a > b * 1.02 ? `▲ better than your ${itemName(cur)}` : '';
   }
 
@@ -685,7 +686,7 @@ class App {
     });
     this.wireQuick($('btn-dodge'));
     quick('btn-auto', () => { const on = !this.snap?.me.auto; this.cmd({ c: 'auto', on }); this.hud?.toast(on ? 'Auto attack on: you engage monsters in sight and answer attackers' : 'Auto attack off: tap foes to fight', 'info'); });
-    quick('btn-gather', () => { const on = !this.snap?.me.ag; this.cmd({ c: 'autogather', on }); this.hud?.toast(on ? 'Auto gather on: you seek out resources nearby' : 'Auto gather off', 'info'); });
+    quick('btn-gather', () => { const on = !this.snap?.me.ag; this.cmd({ c: 'autogather', on }); this.hud?.toast(on ? 'Auto gather on: you gather resources and pick up loot nearby' : 'Auto gather off', 'info'); });
     quick('btn-draught', () => this.cmd({ c: 'use' }));
     quick('btn-boon', () => this.sheets.boons(this.snap?.me.bo));
     quick('btn-aff', () => this.sheets.affinity());

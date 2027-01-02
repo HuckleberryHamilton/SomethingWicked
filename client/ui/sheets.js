@@ -2,7 +2,7 @@
 // Bottom tabs open half-height sheets with sub-tabs, so the world stays
 // visible behind them and every control stays in thumb reach.
 import { pic } from './pics.js';
-import { ITEMS, QUALITY, RESOURCES, RECIPES, recipeAllowed, DECOR, HOME_TIERS, decorLinks, TIER_CAP, gearStats, salvageValue, warmthBonus, itemName } from '../../shared/data/items.js';
+import { ITEMS, QUALITY, RESOURCES, RECIPES, recipeAllowed, DECOR, HOME_TIERS, decorLinks, TIER_CAP, gearStats, worksAt, GEAR_BUFFER, salvageValue, warmthBonus, itemName } from '../../shared/data/items.js';
 import { LAIR_KINDS } from '../../shared/data/lairs.js';
 import { MONSTERS } from '../../shared/data/monsters.js';
 import { shareCard } from './card.js';
@@ -52,8 +52,8 @@ function matsHtml(cost, have) {
 }
 
 /** Stat rows for the compare panel: [label, this, equipped, higher is better]. */
-function statRows(it, cur) {
-  const a = gearStats(it), b = cur ? gearStats(cur) : { pow: 0, arm: 0, hp: 0, crit: 0, leech: 0, thorns: 0, swift: 0, wit: 0, nimble: 0, warm: 0, grip: 0, dark: 0 };
+function statRows(it, cur, lvl = null) {
+  const a = gearStats(it, lvl), b = cur ? gearStats(cur, lvl) : { pow: 0, arm: 0, hp: 0, crit: 0, leech: 0, thorns: 0, swift: 0, wit: 0, nimble: 0, warm: 0, grip: 0, dark: 0 };
   const rows = [];
   if (a.pow || b.pow) rows.push(['Power', a.pow, b.pow, 1]);
   if (a.arm || b.arm) rows.push(['Armor', a.arm, b.arm, 1]);
@@ -68,13 +68,15 @@ function statRows(it, cur) {
   if (a.grip || b.grip) rows.push(['Grip (ice)', a.grip, b.grip, 0]);
   if (a.dark || b.dark) rows.push(['Sight below', a.dark, b.dark, 1, ' m']);
   rows.push(['Item level', it.il, cur ? cur.il : 0, 0]);
+  // rev27: a piece above your level plus GEAR_BUFFER works as if it were that level
+  if (lvl != null && (worksAt(it, lvl) < it.il || (cur && worksAt(cur, lvl) < cur.il))) rows.push(['Works as level', worksAt(it, lvl), cur ? worksAt(cur, lvl) : 0, 0]);
   return rows;
 }
 
 /** A short "+1.2 power" summary of gear. */
-function itemLine(it) {
+function itemLine(it, lvl = null) {
   const d = ITEMS[it.k];
-  const s = gearStats(it);
+  const s = gearStats(it, lvl);
   const parts = [];
   if (s.pow) parts.push(`+${s.pow.toFixed(1)} power`);
   if (s.arm) parts.push(`+${s.arm.toFixed(1)} armor`);
@@ -277,7 +279,8 @@ export class Sheets {
     const cur = this.inv.equip[d.slot];
     if (!cur) return 1;
     if (cur.u === it.u) return 0;
-    const a = gearScore(it), b = gearScore(cur);
+    const lv = this.snap?.me.l ?? null;
+    const a = gearScore(it, lv), b = gearScore(cur, lv);
     return a > b * 1.02 ? 1 : a < b * 0.98 ? -1 : 0;
   }
 
@@ -315,12 +318,14 @@ export class Sheets {
       deeds.length ? `Remembered: ${deeds.join('; ')}.` : '',
     ].filter(Boolean).join(' ');
     const fmt = (v, pct) => (pct ? Math.round(v) + '%' : Number.isInteger(v) ? String(v) : v.toFixed(1));
-    const rows = statRows(it, cur).map(([n, a, b, , pct]) => {
+    const rows = statRows(it, cur, me.l).map(([n, a, b, , pct]) => {
       const dlt = a - b;
       const cls = !cur ? '' : Math.abs(dlt) < 0.05 ? 'eq' : dlt > 0 ? 'up' : 'dn';
       const dtx = !cur ? '' : Math.abs(dlt) < 0.05 ? '=' : `${dlt > 0 ? '▲ +' : '▼ '}${fmt(dlt, pct)}`;
       return `<tr><th>${n}</th><td>${fmt(a, pct)}</td>${where === 'equip' ? '' : `<td class="was">${cur ? fmt(b, pct) : '—'}</td><td class="${cls}">${dtx}</td>`}</tr>`;
     }).join('');
+    // rev27: too strong for this heir yet: what it does now is in the table, its full strength here
+    const held = worksAt(it, me.l) < it.il ? `<p class="note held">Too strong for you yet: it works as item level ${worksAt(it, me.l)} for now and grows with you, to ${esc(itemLine(it))} at level ${it.il - GEAR_BUFFER}.</p>` : '';
     const curKind = cur ? ITEMS[cur.k].kind : null;
     const kindNote = d.kind && curKind && d.kind !== curKind ? `<p class="note warn">Switches you to ${d.kind}: ${d.kind === 'melee' ? 'you will fight up close and swing faster' : 'you will shoot from range'}.</p>` : '';
     const why = wrongFac ? `Only ${FACTION_INFO[d.fac].plural.toLowerCase()} can wield this` : where === 'stash' && !atHome ? 'Equip it at home or camp' : '';
@@ -334,7 +339,7 @@ export class Sheets {
         <button class="ip-x" data-act="unsel" aria-label="Close">${icon('hud-close')}</button></div>
       <div class="ip-verdict">${verdict}${cur ? `<small>vs your ${esc(itemName(cur))}</small>` : ''}</div>
       <table class="cmp">${where === 'equip' || !cur ? '' : '<tr class="hd"><th></th><td>This</td><td class="was">Yours</td><td></td></tr>'}${rows}</table>
-      ${kindNote}${carriers.length ? `<p class="note">Carried before you by ${carriers.join(', ')}.</p>` : ''}${story ? `<p class="note lore">${story}</p>` : ''}
+      ${held}${kindNote}${carriers.length ? `<p class="note">Carried before you by ${carriers.join(', ')}.</p>` : ''}${story ? `<p class="note lore">${story}</p>` : ''}
       <div class="row-btns">
         ${where === 'equip' ? (d.slot !== 'weapon' ? `<button class="btn ghost" data-act="unequip" data-slot="${d.slot}">Take off</button>` : '<span class="note">Your weapon stays in hand.</span>') : `<button class="btn" data-act="equip" data-u="${it.u}" ${can ? '' : 'disabled'}>${why ? esc(why) : 'Equip'}</button>`}
         ${where !== 'equip' ? `<button class="btn ${arm ? 'warn' : 'ghost'}" data-act="salvage" data-u="${it.u}" ${where === 'stash' && !atHome ? 'disabled' : ''}>${arm ? `Tap again: salvage for ${salvageValue(it)}g` : `Salvage · ${salvageValue(it)}g`}</button>` : ''}
@@ -417,7 +422,7 @@ export class Sheets {
         const il = Math.min(lvl, TIER_CAP[d.tier]);
         const preview = { k: r.out.item, q: 0, il };
         const cur = this.inv.equip[d.slot];
-        const a = gearScore(preview), b = cur ? gearScore(cur) : 0;
+        const a = gearScore(preview, lvl), b = cur ? gearScore(cur, lvl) : 0;
         const cmp = !cur ? '<em class="up">fills an empty slot</em>' : a > b * 1.02 ? '<em class="up">▲ beats yours</em>' : a < b * 0.98 ? '<em class="dn">▼ below yours</em>' : '<em>≈ yours</em>';
         desc = `${d.slot} · item level ${il} · ${itemLine(preview)}`;
         extra = `<div class="rc-cmp">${cmp}</div>`;

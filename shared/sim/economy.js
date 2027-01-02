@@ -290,24 +290,46 @@ export function tickTake(sim, p) {
   if (dist(p, c) <= TAKE_R) { p.takeId = null; p.moveTo = null; takePile(sim, p, c); }
 }
 
+/** How far Gather reaches for a pile of loot (metres); autobattle alone looks this far for its own kill loot. */
+export const LOOT_SEEK = 20;
+const LOOT_NEAR = 10;
+
 /**
- * Autobattle does the busywork: with nothing to fight, it walks to the
- * heir's own kill loot close by. Never to gear someone dropped.
+ * Can this heir's busywork walk to this pile? Autobattle goes for the heir's
+ * own kill loot (and their party's). With Gather on (rev27, Ham: "make gear
+ * gatherable with the autogather") it goes for anything the heir may take:
+ * gear someone dropped, a fallen heir's cache, and kill loot that is open to
+ * all, though never a pile the heir dropped themselves.
  */
-export function autoLoot(sim, p) {
-  if (p.moveTo || p.gatherId != null || p.recallT > 0 || sim.time - p.manualT < 1.2) return null;
+export function lootFor(sim, p, c, wide) {
+  if ((c.inst ?? null) !== (p.inst ?? null) || !sim.ents.has(c.id)) return false;
+  if (c.kind === PILE.KILL) {
+    const mine = c.owner === p.id || (c.party != null && p.partyId === c.party);
+    if (!mine && !(wide && mayTake(sim, p, c))) return false;
+  } else if (!wide) return false;
+  else if (c.kind === PILE.DROP && c.by === p.id) return false;
+  // level limits on gear would fit here, if they come (Ham asked about them Jan 2)
+  return worthTaking(p, c);
+}
+
+/**
+ * Autobattle (and Gather) do the busywork: with nothing to fight, walk to
+ * loot close by and take it. Autobattle alone only goes for the heir's own
+ * kill loot; with Gather on, dropped gear and caches too (lootFor).
+ */
+export function autoLoot(sim, p, wide = !!p.gatherOn) {
+  if (p.moveTo || p.gatherId != null || p.recallT > 0 || sim.time - p.manualT < 1.2) { p.lootAim = null; return null; }
   // look around every fifth tick; in between, keep walking to the last one found
   if ((sim.tickN + p.id) % 5) {
     const c = p.lootAim != null ? sim.ents.get(p.lootAim) : null;
-    if (c && c.t === 'cache' && worthTaking(p, c)) p.approach = { x: c.x, z: c.z, stop: 0.5 };
+    if (c && c.t === 'cache' && lootFor(sim, p, c, wide)) { p.approach = { x: c.x, z: c.z, stop: 0.5 }; arrive(sim, p, c); }
+    else p.lootAim = null;
     return null;
   }
   p.lootAim = null;
-  let best = null, bd = 10;
+  let best = null, bd = wide ? LOOT_SEEK : LOOT_NEAR;
   for (const c of sim.caches) {
-    if (c.kind !== PILE.KILL || (c.inst ?? null) !== (p.inst ?? null) || !sim.ents.has(c.id)) continue;
-    if (c.owner !== p.id && !(c.party != null && p.partyId === c.party)) continue;
-    if (p.lootSkip?.get(c.id) > sim.time || !worthTaking(p, c)) continue;
+    if (p.lootSkip?.get(c.id) > sim.time || !lootFor(sim, p, c, wide)) continue;
     const d = dist(p, c);
     if (d < bd) { bd = d; best = c; }
   }
@@ -318,7 +340,15 @@ export function autoLoot(sim, p) {
   else if (sim.time - S.since > 3) { (p.lootSkip ||= new Map()).set(best.id, sim.time + 60); p.lootSeek = null; return null; }
   p.approach = { x: best.x, z: best.z, stop: 0.5 };
   p.lootAim = best.id;
+  arrive(sim, p, best);
   return best;
+}
+
+/** Close enough: take it (walking over a pile of dropped gear does not, so Gather takes it here). */
+function arrive(sim, p, c) {
+  if (dist(p, c) > PILE_R) return;
+  takePile(sim, p, c);
+  p.lootAim = null; p.approach = null; p.lootSeek = null;
 }
 
 // ── gathering ────────────────────────────────────────────────────────
@@ -353,7 +383,7 @@ export function tickGather(sim, p) {
   let n = p.gatherId != null ? sim.nodes[p.gatherId] : null;
   // Gather turned on: go and find the next node once your hands are off. It
   // runs on through idleness, so an heir can be left to work.
-  if (!n && p.gatherOn && p.target == null && !p.moveTo && !p.inst && p.recallT <= 0 && sim.time - p.manualT > 1.2 && sim.tickN % 10 === p.id % 10) {
+  if (!n && p.gatherOn && p.target == null && !p.moveTo && p.lootAim == null && !p.inst && p.recallT <= 0 && sim.time - p.manualT > 1.2 && sim.tickN % 10 === p.id % 10) {
     n = nearestNode(sim, p);
     if (n) p.gatherId = n.id;
   }
