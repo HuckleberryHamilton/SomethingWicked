@@ -245,6 +245,8 @@ Four cave networks under the valley wall, one shared, lasting place each (not pe
 - **The flanks** above are filled from the contested table (about 8 spawns a flank), with moonshard and stone, and glowcaps leak out of every mouth.
 - `npm run caves` prints each network's make-up and times a party against each keeper.
 
+- **On the valley map (rev26)** each Deep is drawn where it lies under the mountains: every tunnel faintly, what you have walked this visit brighter, its mouths as on the little map and its name by the great hall. (Before, the map was black there, with only your own mark.)
+
 ## Decisions made on the open questions
 
 | Question | Call | Why |

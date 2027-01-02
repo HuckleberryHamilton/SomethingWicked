@@ -24,6 +24,8 @@ import { targetSpot } from './hang.js';
 import { store } from '../store.js';
 import { portraitSVG } from './portrait.js';
 import { caveAction, surfaceX } from './lamp.js';
+import { seenOf } from '../render/caves.js';
+import { CTILE } from '../../shared/caves.js';
 import { OMENS } from '../../shared/sim/omens.js';
 const icon = (n) => `<svg><use href="#i-${n}"/></svg>`;
 
@@ -87,6 +89,24 @@ const REL_RULE = ['Haven: safe', 'Your frontier: fallen, not slain', 'Contested:
 const HINTER_RULE = 'Hinterland: warded, fallen not slain';
 
 /** Icons for decor pieces (index.html symbols). */
+/**
+ * A network's floor tiles as a picture, one pixel a tile: all of them, or only
+ * those in `seen`. @param {any} net @param {Uint8Array|null} seen @param {number[]} rgba
+ */
+function tileCanvas(net, seen, rgba) {
+  const c = document.createElement('canvas');
+  c.width = net.N; c.height = net.Nz;
+  const g = c.getContext('2d');
+  if (!g) return c;
+  const im = g.createImageData(net.N, net.Nz);
+  for (let i = 0; i < net.tiles.length; i++) {
+    if (net.tiles[i] !== 1 || (seen && !seen[i])) continue;
+    im.data.set(rgba, i * 4);
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
 export const DECOR_ICON = { bench: 'bench', lantern: 'lantern', flowerbed: 'flower', fence: 'fence', well: 'well', cauldron: 'cauldron', herb_rack: 'herb', crystal_ball: 'orb', candles: 'candle', trophy_rack: 'fang', weapon_stand: 'sword', map_table: 'table', banner: 'banner', mother_eye: 'eye' };
 
 /** Default toast icons by kind. */
@@ -1133,6 +1153,9 @@ export class Hud {
     g.translate(-VALLEY.mapX, -VALLEY.half);
     g.drawImage(this.valley, 0, 0);
     g.restore();
+    // rev26: the Deeps under the mountains, where the valley picture ends:
+    // every tunnel faintly, what you have walked brighter, and each one's name
+    const caveNames = this.drawDeeps(g, cx, cy, k, flip);
     // outline
     g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.2;
     g.beginPath();
@@ -1177,6 +1200,13 @@ export class Hud {
       const [kind, id] = key.split(':');
       hits.push({ kind, id: +id, name: text, x: X, y: Y });
     };
+    for (const [x, z, text] of caveNames) names.push([2, toX(x), toY(z), text, '#d8c8b0', zoom > 1.6 ? 'italic 700 14px' : 'italic 600 11px']);
+    // the caves' mouths, as on the little map
+    for (const net of w.caves || []) for (const mo of net.mouths) {
+      const X = toX(mo.x), Y = toY(mo.z);
+      g.fillStyle = mo.kind === 'contested' ? '#b8d4ff' : net.owner === 'witch' ? '#b88cff' : '#ff9a52'; g.strokeStyle = '#120e16'; g.lineWidth = 1;
+      g.beginPath(); g.arc(X, Y, 3.6 * mk, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+    }
     for (const r of w.regions) {
       const col = r.faction ? (r.faction === 'witch' ? '#cdb6ff' : '#ffc79a') : 'rgba(242,235,223,.8)';
       names.push([2, toX(r.x), toY(r.z), r.name, col, zoom > 1.6 ? 'italic 700 15px' : 'italic 600 12px']);
@@ -1276,6 +1306,39 @@ export class Hud {
     g.strokeStyle = '#000'; g.lineWidth = 1; g.beginPath(); g.arc(toX(meX), toY(snap.me.z), 4.5, 0, 7); g.stroke();
     void FACTION_INFO; void RESOURCES; void LAIR_KINDS;
     return hits;
+  }
+
+  /**
+   * rev26: the cave networks on the valley map, drawn where they lie under
+   * the mountains: each tunnel faintly, the tiles you have walked brighter.
+   * Returns [x, z, name] for each network's label.
+   */
+  drawDeeps(g, cx, cy, k, flip) {
+    const out = [];
+    const D = this.scene.delve;
+    this.deepImg ||= new Map();
+    for (const net of this.scene.world.caves || []) {
+      let img = this.deepImg.get(net.id);
+      if (!img) {
+        img = { all: tileCanvas(net, null, [112, 98, 88, 110]), seen: null, n: -1 };
+        this.deepImg.set(net.id, img);
+      }
+      const seen = seenOf(net.id, D);
+      if (seen) {
+        let n = 0;
+        for (let i = 0; i < seen.length; i++) n += seen[i];
+        if (n !== img.n) { img.seen = tileCanvas(net, seen, [176, 156, 128, 235]); img.n = n; }
+      }
+      g.save();
+      g.translate(cx - flip * k * net.x0, cy - flip * k * net.z0);
+      g.scale(-flip * k * CTILE, -flip * k * CTILE);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img.all, 0, 0);
+      if (img.seen) g.drawImage(img.seen, 0, 0);
+      g.restore();
+      out.push([net.hall.x, net.hall.z, net.name]);
+    }
+    return out;
   }
 
   /** Errand tracker under the party frames. */

@@ -46,6 +46,17 @@ function flush(D) {
 }
 
 /**
+ * rev26: what the heir has seen of a network so far (for the valley map),
+ * with the window they stand in now laid over it. Null if never been in.
+ * @param {string} id @param {any} [D] the scene's current view
+ */
+export function seenOf(id, D) {
+  const all = seenNet.get(id);
+  if (all && D?.info?.cave === id) flush(D);
+  return all || null;
+}
+
+/**
  * The delve-like view of the cave the heir stands in, or null in the valley.
  * Returns the scene's current view (same id) while the heir is still well
  * inside its window, so the scene keeps its mesh.
