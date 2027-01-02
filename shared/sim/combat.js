@@ -6,7 +6,7 @@ import { ABILITY_BY_KEY, AFFINITIES, DODGE, BLINK_DUR, baseStats, MOVE_SPEED, ME
 import { MONSTERS } from '../data/monsters.js';
 import { isWarded } from '../zones.js';
 import { own } from './guard.js';
-import { harvest } from './economy.js';
+import { harvest, autoLoot } from './economy.js';
 import * as fury from './fury.js';
 import * as specials from './specials.js';
 import * as arts from './arts.js';
@@ -244,7 +244,8 @@ export function autobattle(sim, p) {
     p.target = tgt ? tgt.id : null;
   }
   p.approach = null;
-  if (!tgt) return;
+  // nothing to fight: autobattle walks over to pick up your own kill loot
+  if (!tgt) { if (auto && !p.bot) autoLoot(sim, p); return; }
   const reach = p.range + (tgt.r || 0.5);
   const d = dist(p, tgt);
   const thumbRecent = sim.time - p.manualT < 0.35;

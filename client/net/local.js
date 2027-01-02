@@ -154,6 +154,8 @@ export class LocalTransport {
     }
     const now = performance.now();
     if (now > this.townAt) { this.townAt = now + 4000; this.cb(townData(sim)); }
+    // gear dropped on the ground: save now, so a reload cannot bring it back
+    if (sim.saveSoon.size) { sim.saveSoon.clear(); this.saveAt = 0; }
     if (now > this.saveAt) { this.saveAt = now + 10000; this.save(); }
   }
 

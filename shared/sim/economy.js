@@ -1,7 +1,7 @@
 // @ts-check
 // Items, loot, gathering, banking, crafting, home building, boons and perks.
 import { DT, BAG_SLOTS } from '../constants.js';
-import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, HOME_TIERS, decorRot, warmthBonus, salvageValue, lootable, trophyOf } from '../data/items.js';
+import { ITEMS, QUALITY, RESOURCES, TIER_CAP, recipeById, recipeAllowed, DECOR, HOME_TIERS, decorRot, warmthBonus, salvageValue, lootable, trophyOf, itemName } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
 import { BOONS, PERKS, AFFINITIES, gatherTime, gatherBoon } from '../data/progression.js';
 import { PLOT_W, PLOT_D } from '../world.js';
@@ -50,17 +50,21 @@ function addToBag(sim, p, it) {
   return true;
 }
 
+/**
+ * What a monster carried falls to the ground where it died, as a pile of
+ * loot. For a while only the heir who earned it (and their party) may take
+ * it; after that it is anyone's, until it fades.
+ */
 export function monsterLoot(sim, p, m) {
   const d = MONSTERS[m.type];
   const scav = 1 + 0.3 * (p.boons.scavenger || 0);
   // rev16 omen, Blood Moon: monsters carry more gold
   const gold = Math.round(sim.rng.int(d.gold[0], d.gold[1]) * (1 + 0.12 * m.level) * scav * (omenIs(sim, 'bloodmoon') ? OMEN_K.bloodGold : 1));
-  p.bag.gold += gold;
-  p.ledger.gold += gold;
-  const got = [];
+  /** @type {Record<string, number>} */
+  const res = {};
   for (const [k, [a, b]] of Object.entries(d.drops)) {
     const n = Math.round(sim.rng.int(a, b) * scav);
-    if (n > 0) { p.bag.res[k] = (p.bag.res[k] || 0) + n; got.push(`${n} ${RESOURCES[k].name.toLowerCase()}`); }
+    if (n > 0) res[k] = n;
   }
   const items = [];
   if (m.boss) {
@@ -73,11 +77,147 @@ export function monsterLoot(sim, p, m) {
   } else if (sim.rng.chance(m.level >= 14 ? 0.08 : 0.06)) {
     items.push(randomGear(sim, p.faction, m.level));
   }
-  for (const it of items) {
-    if (addToBag(sim, p, it)) sim.emit({ e: 'loot', to: p.id, item: it });
+  dropLoot(sim, p, m, { gold, res, items, draughts: 0 });
+}
+
+/** Piles of loot on the ground: what each kind is, for the client (the pile's second number). */
+export const PILE = { CACHE: 0, KILL: 1, DROP: 2 };
+/** Seconds a monster's loot is kept for the heir who earned it, and how long it lies before it fades. */
+export const LOOT_KEEP = 60;
+export const LOOT_TTL = 180;
+/** Seconds gear dropped by a player lies on the ground before it fades. */
+export const DROP_TTL = 300;
+/** How close you walk to a pile to scoop it up. */
+export const PILE_R = 2;
+/** How close you stand to take a pile by tapping it. */
+export const TAKE_R = 2.6;
+
+const emptyLoot = (L) => !L.gold && !L.items.length && !L.draughts && !Object.values(L.res).some((n) => n > 0);
+
+/** Drop a kill's loot, or add it to the heir's own pile of kill loot close by. */
+function dropLoot(sim, p, m, loot) {
+  if (emptyLoot(loot)) return;
+  for (const c of sim.caches) {
+    if (c.kind !== PILE.KILL || c.owner !== p.id || !sim.ents.has(c.id) || Math.hypot(c.x - m.x, c.z - m.z) > 3 || c.open <= sim.time) continue;
+    addLoot(c.loot, loot);
+    c.ttl = LOOT_TTL;
+    c.open = sim.time + LOOT_KEEP;
+    return c;
   }
-  sim.emit({ e: 'gain', to: p.id, gold, got, x: m.x, z: m.z });
+  const d = MONSTERS[m.type];
+  const c = { id: sim.id(), t: 'cache', kind: PILE.KILL, x: m.x, z: m.z, ttl: LOOT_TTL, loot, from: d?.name || 'a foe', owner: p.id, party: p.partyId || null, open: sim.time + LOOT_KEEP, inst: m.inst ?? null };
+  sim.ents.set(c.id, c);
+  sim.caches.add(c);
+  return c;
+}
+
+function addLoot(into, L) {
+  into.gold += L.gold || 0;
+  into.draughts += L.draughts || 0;
+  for (const [k, n] of Object.entries(L.res || {})) into.res[k] = (into.res[k] || 0) + n;
+  into.items.push(...(L.items || []));
+}
+
+/** May this heir take from this pile now? Kill loot waits for its earner and their party a while. */
+export function mayTake(sim, p, c) {
+  if (!p || p.t !== 'p' || p.dead) return false;
+  if (c.kind === PILE.KILL && c.open > sim.time && p.id !== c.owner && !(c.party != null && p.partyId === c.party)) return false;
+  return true;
+}
+
+/** Would taking from this pile give the heir anything (gear needs room in the bag)? */
+export function worthTaking(p, c) {
+  const L = c.loot;
+  return L.gold > 0 || L.draughts > 0 || Object.values(L.res).some((n) => n > 0) || (L.items.length > 0 && p.bag.items.length < bagCap(p));
+}
+
+/**
+ * Take what fits from a pile: gold, materials and draughts always, gear while
+ * the bag has room. Gear that does not fit stays on the ground.
+ */
+export function takePile(sim, p, c) {
+  if (!sim.ents.has(c.id) || !mayTake(sim, p, c)) return false;
+  const L = c.loot;
+  const gold = L.gold, got = [];
+  p.bag.gold += gold;
+  if (c.kind === PILE.KILL) p.ledger.gold += gold;
+  L.gold = 0;
+  if (L.draughts) { p.bag.draughts += L.draughts; got.push(`${L.draughts} draught${L.draughts > 1 ? 's' : ''}`); L.draughts = 0; }
+  for (const [k, n] of Object.entries(L.res)) {
+    if (!(n > 0)) continue;
+    p.bag.res[k] = (p.bag.res[k] || 0) + n;
+    got.push(`${n} ${RESOURCES[k]?.name.toLowerCase() || k}`);
+  }
+  L.res = {};
+  const taken = [];
+  while (L.items.length && p.bag.items.length < bagCap(p)) {
+    const it = L.items.shift();
+    p.bag.items.push(it);
+    taken.push(it);
+  }
+  if (gold || got.length) sim.emit({ e: 'gain', to: p.id, gold, got, x: c.x, z: c.z });
+  for (const it of taken) sim.emit({ e: 'loot', to: p.id, item: it });
+  if (c.kind === PILE.CACHE && (gold || got.length || taken.length)) sim.toast(p, `Looted ${c.from}'s cache`, 'good');
+  if (L.items.length) {
+    c.told ||= new Set();
+    if (!c.told.has(p.id)) {
+      c.told.add(p.id);
+      const n = L.items.length;
+      sim.toast(p, `Bag full: ${n === 1 ? `the ${itemName(L.items[0])} stays` : `${n} pieces of gear stay`} on the ground`, 'warn');
+    }
+  } else {
+    sim.ents.delete(c.id);
+    sim.caches.delete(c);
+  }
+  if (gold || got.length || taken.length) {
+    sim.emit({ e: 'fx', k: 'loot', x: c.x, z: c.z });
+    p.invDirty = true;
+    // gear a friend left for you at home goes on to your stash, where you can wear it
+    if (c.kind === PILE.DROP && atHome(p)) bank(sim, p, p.atCamp ? 'camp' : 'home', true);
+  }
+  return true;
+}
+
+/**
+ * Put a piece of gear from the bag (or, at home or camp, the stash) on the
+ * ground at the heir's feet, for anyone to pick up with a tap. Once dropped
+ * it belongs to no one.
+ */
+export function dropItem(sim, p, u) {
+  const f = findItem(p, u);
+  if (!f) return { ok: false, msg: 'Item not found (stash items drop at home)' };
+  const [it] = f.list.splice(f.i, 1);
   p.invDirty = true;
+  // onto your own pile of dropped gear if there is one at your feet
+  let c = null;
+  for (const o of sim.caches) if (o.kind === PILE.DROP && sim.ents.has(o.id) && Math.hypot(o.x - p.x, o.z - p.z) < 1.2 && o.by === p.id) { c = o; break; }
+  if (c) { c.loot.items.push(it); c.ttl = DROP_TTL; c.told = null; }
+  else {
+    c = { id: sim.id(), t: 'cache', kind: PILE.DROP, x: p.x, z: p.z, ttl: DROP_TTL, loot: { gold: 0, res: {}, items: [it], draughts: 0 }, from: p.name, by: p.id, inst: p.inst ?? null };
+    sim.ents.set(c.id, c);
+    sim.caches.add(c);
+  }
+  // the House is saved at once, so the item is never both on the ground and in an old save
+  sim.saveSoon?.add(p.house);
+  sim.emit({ e: 'fx', k: 'loot', x: p.x, z: p.z });
+  return { ok: true, msg: `Dropped ${itemName(it)}. It lies here for ${DROP_TTL / 60} minutes` };
+}
+
+/**
+ * Take a pile by tapping it: at once if it is close, or walk over and take
+ * it on arrival. The only way to pick up gear someone dropped.
+ */
+export function takeCmd(sim, p, id) {
+  const c = sim.ents.get(id);
+  if (!c || c.t !== 'cache' || !sim.caches.has(c)) return { ok: false, msg: 'It is gone' };
+  if ((c.inst ?? null) !== (p.inst ?? null)) return { ok: false, msg: 'It is gone' };
+  if (!mayTake(sim, p, c)) return { ok: false, msg: `Not yet: that is someone else's loot for ${Math.ceil(c.open - sim.time)} seconds more` };
+  if (!worthTaking(p, c)) return { ok: false, msg: 'Bag full' };
+  if (dist(p, c) <= TAKE_R) { takePile(sim, p, c); return { ok: true }; }
+  if (dist(p, c) > 30) return { ok: false, msg: 'Too far away' };
+  p.moveTo = { x: c.x, z: c.z };
+  p.takeId = c.id;
+  return { ok: true };
 }
 
 /** A guaranteed piece of gear (lair chests, quest rewards). */
@@ -120,7 +260,7 @@ export function dropCache(sim, p, includeGear) {
   p.invDirty = true;
   const empty = !loot.gold && !loot.items.length && !Object.keys(loot.res).length && !loot.draughts;
   if (empty) return;
-  const c = { id: sim.id(), t: 'cache', x: p.x, z: p.z, ttl: 120, loot, from: p.name };
+  const c = { id: sim.id(), t: 'cache', kind: PILE.CACHE, x: p.x, z: p.z, ttl: 120, loot, from: p.name, inst: p.inst ?? null };
   sim.ents.set(c.id, c);
   sim.caches.add(c);
 }
@@ -131,20 +271,54 @@ export function tickCaches(sim) {
     if (!sim.ents.has(c.id)) { sim.caches.delete(c); continue; }
     c.ttl -= DT * 4;
     if (c.ttl <= 0) { sim.ents.delete(c.id); sim.caches.delete(c); continue; }
-    for (const p of sim.near(c.x, c.z, 1.6)) {
-      if (p.t !== 'p' || p.dead) continue;
-      const L = c.loot;
-      p.bag.gold += L.gold;
-      p.bag.draughts += L.draughts;
-      for (const [k, n] of Object.entries(L.res)) p.bag.res[k] = (p.bag.res[k] || 0) + n;
-      for (const it of L.items) addToBag(sim, p, it);
-      sim.toast(p, `Looted ${c.from}'s cache`, 'good');
-      sim.emit({ e: 'fx', k: 'loot', x: c.x, z: c.z });
-      p.invDirty = true;
-      sim.ents.delete(c.id);
+    // gear someone dropped is only taken with a tap; a cache or a kill's loot
+    // is scooped up by walking over it
+    if (c.kind === PILE.DROP) continue;
+    for (const p of sim.near(c.x, c.z, PILE_R)) {
+      if (p.t !== 'p' || p.dead || dist(p, c) > PILE_R || !mayTake(sim, p, c) || !worthTaking(p, c)) continue;
+      takePile(sim, p, c);
       break;
     }
   }
+}
+
+/** An heir walking to a pile they tapped takes it on arrival. */
+export function tickTake(sim, p) {
+  if (p.takeId == null) return;
+  const c = sim.ents.get(p.takeId);
+  if (!c || c.t !== 'cache' || !p.moveTo) { p.takeId = null; return; }
+  if (dist(p, c) <= TAKE_R) { p.takeId = null; p.moveTo = null; takePile(sim, p, c); }
+}
+
+/**
+ * Autobattle does the busywork: with nothing to fight, it walks to the
+ * heir's own kill loot close by. Never to gear someone dropped.
+ */
+export function autoLoot(sim, p) {
+  if (p.moveTo || p.gatherId != null || p.recallT > 0 || sim.time - p.manualT < 1.2) return null;
+  // look around every fifth tick; in between, keep walking to the last one found
+  if ((sim.tickN + p.id) % 5) {
+    const c = p.lootAim != null ? sim.ents.get(p.lootAim) : null;
+    if (c && c.t === 'cache' && worthTaking(p, c)) p.approach = { x: c.x, z: c.z, stop: 0.5 };
+    return null;
+  }
+  p.lootAim = null;
+  let best = null, bd = 10;
+  for (const c of sim.caches) {
+    if (c.kind !== PILE.KILL || (c.inst ?? null) !== (p.inst ?? null) || !sim.ents.has(c.id)) continue;
+    if (c.owner !== p.id && !(c.party != null && p.partyId === c.party)) continue;
+    if (p.lootSkip?.get(c.id) > sim.time || !worthTaking(p, c)) continue;
+    const d = dist(p, c);
+    if (d < bd) { bd = d; best = c; }
+  }
+  if (!best) return null;
+  // no closer for three seconds (a rock, a ward): leave it be
+  const S = p.lootSeek;
+  if (!S || S.id !== best.id || bd < S.best - 0.3) p.lootSeek = { id: best.id, best: bd, since: sim.time };
+  else if (sim.time - S.since > 3) { (p.lootSkip ||= new Map()).set(best.id, sim.time + 60); p.lootSeek = null; return null; }
+  p.approach = { x: best.x, z: best.z, stop: 0.5 };
+  p.lootAim = best.id;
+  return best;
 }
 
 // ── gathering ────────────────────────────────────────────────────────
@@ -250,7 +424,7 @@ export function tickNodes(sim) {
 }
 
 /** Entering your own haven banks everything you carry except draughts. */
-export function bank(sim, p, where = 'home') {
+export function bank(sim, p, where = 'home', picked = false) {
   const s = p.house.stash;
   const b = p.bag;
   const any = b.gold || b.items.length || Object.values(b.res).some((n) => n > 0);
@@ -260,7 +434,7 @@ export function bank(sim, p, where = 'home') {
   s.items.push(...b.items);
   p.bag = { gold: 0, res: {}, items: [], draughts: b.draughts };
   p.invDirty = true;
-  sim.toast(p, where === 'camp' ? 'Safe at camp. Your haul is sent home to the stash.' : 'Home safe. Your haul is banked in the stash.', 'good');
+  sim.toast(p, picked ? 'Sent on to the stash' : where === 'camp' ? 'Safe at camp. Your haul is sent home to the stash.' : 'Home safe. Your haul is banked in the stash.', 'good');
 }
 
 // ── boons ────────────────────────────────────────────────────────────

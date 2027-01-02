@@ -615,6 +615,11 @@ class App {
       else { this.hud.toast(`${L.name} (level ${L.lvl}): walk in to rouse it`, 'info'); if (this.tapWalks()) this.send({ t: 'in', to: [L.x, L.z], act: 1 }); }
       return;
     }
+    if (hit?.type === 'cache') {
+      // a pile of loot: walk over and pick it up (gear someone dropped is only ever taken this way)
+      this.cmd({ c: 'take', id: hit.id });
+      return;
+    }
     if (hit?.type === 'board') { this.cmd({ c: 'qboard' }); this.sheets.sub.quests = 'board'; this.sheets.open('quests'); return; }
     if (hit?.type === 'bastion') {
       const b = hit.b;

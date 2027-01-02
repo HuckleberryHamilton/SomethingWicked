@@ -101,6 +101,8 @@ export class Sheets {
     this.sel = null;
     /** two-tap salvage: the item waiting for the second tap */
     this.salvageArm = null;
+    /** two-tap drop: the item waiting for the second tap */
+    this.dropArm = null;
     this.decorPick = null;
     /** a placed decor piece selected on the plot */
     this.plotSel = null;
@@ -325,6 +327,7 @@ export class Sheets {
     const v = where === 'equip' ? 0 : this.verdict(it);
     const verdict = where === 'equip' ? '<span class="pill">Equipped</span>' : v === 1 ? `<span class="pill up">${cur ? 'Upgrade' : 'Fills an empty slot'}</span>` : v === -1 ? '<span class="pill dn">Weaker than yours</span>' : v === 0 ? '<span class="pill">About the same</span>' : '<span class="pill no">Not for your kind</span>';
     const arm = this.salvageArm === it.u;
+    const dropArm = this.dropArm === it.u;
     return `<div class="ipanel" style="--q:${q.color}">
       <div class="ip-head"><div class="ip-ic">${pic(d.icon)}</div><div><h3>${it.hn ? esc(it.hn) : `${q.name} ${esc(d.name)}`}</h3>
         <p>${it.hn ? `${q.name} ${esc(d.name)} · ` : ''}${d.slot}${d.kind ? ' · ' + d.kind : ''} · tier ${d.tier} · ${where === 'bag' ? 'in your bag' : where === 'stash' ? 'in the stash' : 'worn'}${it.hl ? ` · heirloom of ${it.hl + 1}` : ''}</p></div>
@@ -335,7 +338,9 @@ export class Sheets {
       <div class="row-btns">
         ${where === 'equip' ? (d.slot !== 'weapon' ? `<button class="btn ghost" data-act="unequip" data-slot="${d.slot}">Take off</button>` : '<span class="note">Your weapon stays in hand.</span>') : `<button class="btn" data-act="equip" data-u="${it.u}" ${can ? '' : 'disabled'}>${why ? esc(why) : 'Equip'}</button>`}
         ${where !== 'equip' ? `<button class="btn ${arm ? 'warn' : 'ghost'}" data-act="salvage" data-u="${it.u}" ${where === 'stash' && !atHome ? 'disabled' : ''}>${arm ? `Tap again: salvage for ${salvageValue(it)}g` : `Salvage · ${salvageValue(it)}g`}</button>` : ''}
-      </div></div>`;
+      </div>
+      ${where !== 'equip' ? `<div class="row-btns" style="margin-top:6px"><button style="flex:1" class="btn ${dropArm ? 'warn' : 'ghost'}" data-act="drop" data-u="${it.u}" ${where === 'stash' && !atHome ? 'disabled' : ''}>${dropArm ? 'Tap again: drop it here' : where === 'stash' && !atHome ? 'Drop it at home or camp' : 'Drop on the ground'}</button></div>
+      ${dropArm ? '<p class="note">It lies at your feet for 5 minutes. Anyone can tap it to pick it up, you included.</p>' : ''}` : ''}</div>`;
   }
 
   // ── Skills (ability loadout) ──
@@ -683,20 +688,26 @@ export class Sheets {
       case 'sel': {
         const u = +(/** @type {string} */ (b.dataset.u));
         this.sel = this.sel && this.sel.u === u ? null : { u, w: b.dataset.w };
-        this.salvageArm = null;
+        this.salvageArm = null; this.dropArm = null;
         this.renderAt = 0; this.render(false);
         return;
       }
-      case 'unsel': this.sel = null; this.salvageArm = null; this.render(false); return;
+      case 'unsel': this.sel = null; this.salvageArm = null; this.dropArm = null; this.render(false); return;
       case 'equip': await C({ c: 'equip', u: +(/** @type {string} */ (b.dataset.u)) }); break;
       case 'unequip': await C({ c: 'unequip', slot: b.dataset.slot }); break;
       case 'dyes': this.dyeOpen = !this.dyeOpen; break;
       case 'dye': await C({ c: 'dye', i: b.dataset.i === '' ? null : +(/** @type {string} */ (b.dataset.i)) }); break;
       case 'salvage': {
         const u = +(/** @type {string} */ (b.dataset.u));
-        if (this.salvageArm !== u) { this.salvageArm = u; this.render(false); return; }
+        if (this.salvageArm !== u) { this.salvageArm = u; this.dropArm = null; this.render(false); return; }
         this.salvageArm = null;
         await C({ c: 'salvage', u }); this.sel = null; break;
+      }
+      case 'drop': {
+        const u = +(/** @type {string} */ (b.dataset.u));
+        if (this.dropArm !== u) { this.dropArm = u; this.salvageArm = null; this.render(false); return; }
+        this.dropArm = null;
+        await C({ c: 'drop', u }); this.sel = null; break;
       }
       case 'boon': this.boons(this.snap?.me.bo); return;
       case 'lslot': this.skillSlot = +(/** @type {string} */ (b.dataset.i)); this.render(false); return;

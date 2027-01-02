@@ -14,7 +14,7 @@ import { GIVEN, HOUSES, PERSONAS } from '../data/names.js';
 import { ITEMS, RECIPES, TIER_CAP, DECOR, HOME_TIERS, gearStats, recipeAllowed } from '../data/items.js';
 import { PERKS, AFFINITY_OF, abilityPool } from '../data/progression.js';
 import { EQUIP_SLOTS } from './guard.js';
-import { makeItem, houseFootprint, recomputeComfort, have, bagCap } from './economy.js';
+import { makeItem, houseFootprint, recomputeComfort, have, bagCap, worthTaking, PILE } from './economy.js';
 import { newLedger } from './lineage.js';
 import * as specials from './specials.js';
 import { PLOT_W, PLOT_D } from '../world.js';
@@ -175,6 +175,12 @@ export function think(sim, p) {
   const loaded = p.bag.items.length >= bagCap(p) - 2 || Object.values(p.bag.res).reduce((a, b) => a + b, 0) > 70;
   if (loaded && p.rel > 0) B.retreat = true;
   if (B.retreat && (p.rel === 0 || p.atCamp) && hpFrac > 0.95) { B.retreat = false; B.goal = null; }
+
+  // what it killed left loot on the ground: go and pick it up, as a player would
+  if (p.target == null && !B.retreat) {
+    const c = ownLoot(sim, p, B);
+    if (c) { p.moveTo = { x: c.x, z: c.z }; return; }
+  }
 
   // below ground the world is rooms and passages: a brain of its own
   if (p.inst) { delveThink(sim, p, B, hpFrac); return; }
@@ -380,6 +386,22 @@ function delveThink(sim, p, B, hpFrac) {
 }
 
 const MONSTERS_PET = (m) => !!m.ally;
+
+/** The bot's own kill loot close by (never gear someone dropped), giving up on one it cannot reach. */
+function ownLoot(sim, p, B) {
+  let best = null, bd = 12;
+  for (const c of sim.caches) {
+    if (c.kind !== PILE.KILL || (c.inst ?? null) !== (p.inst ?? null) || !sim.ents.has(c.id)) continue;
+    if (c.owner !== p.id && !(c.party != null && p.partyId === c.party)) continue;
+    if (B.lootSkip === c.id || !worthTaking(p, c)) continue;
+    const d = dist(p, c);
+    if (d < bd) { bd = d; best = c; }
+  }
+  if (!best) return null;
+  if (!B.loot || B.loot.id !== best.id) B.loot = { id: best.id, at: sim.time };
+  else if (sim.time - B.loot.at > 8) { B.lootSkip = best.id; B.loot = null; return null; }
+  return best;
+}
 
 /** True when the lair cannot be roused by this bot for reasons other than distance. */
 function canRouseBlocked(sim, p, L) {

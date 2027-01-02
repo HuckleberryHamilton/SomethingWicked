@@ -122,6 +122,9 @@ export class Shard {
     const sim = this.sim;
     sim.step();
     this.stats.ticks++;
+    // gear that left a House for the ground: save that House now, so the item
+    // is never both on the ground and still in its older save
+    if (sim.saveSoon.size) { for (const h of sim.saveSoon) this.saveHouse(h, sim.ents.get(h.heirId)); sim.saveSoon.clear(); }
     if (sim.tickN % 200 === 0) this.seeOut();
     const evs = sim.takeEvents();
     for (const e of evs) {

@@ -149,6 +149,8 @@ export class Sim {
     /** @type {Set<any>} */ this.projs = new Set();
     /** @type {Set<any>} */ this.traps = new Set();
     /** @type {Set<any>} */ this.caches = new Set();
+    /** Houses to save at once (the server empties it each tick): gear left the House for the ground */
+    /** @type {Set<any>} */ this.saveSoon = new Set();
     this.respawns = [];
     /** rev10: hand-lit fires (fires.js), pending rockfalls (hazards.js), fire-lit hooks */
     /** @type {any[]} */ this.fires = [];
@@ -531,6 +533,8 @@ export class Sim {
       case 'dye': p.dye = cleanDye(cmd.i); p.invDirty = true; res = { ok: true }; break;
       case 'use': res = eco.useDraught(this, p); break;
       case 'salvage': res = eco.salvage(this, p, cmd.u); break;
+      case 'drop': res = eco.dropItem(this, p, cmd.u); break;
+      case 'take': res = eco.takeCmd(this, p, cmd.id); break;
       case 'craft': res = eco.craft(this, p, cmd.id); break;
       case 'upgrade': res = eco.upgradeHome(this, p); break;
       case 'place': res = eco.placeDecor(this, p, cmd.k, cmd.cx | 0, cmd.cz | 0, +cmd.rot || 0); break;
@@ -780,6 +784,7 @@ export class Sim {
     }
 
     eco.tickGather(this, p);
+    eco.tickTake(this, p);
     if (p.recallT > 0) {
       p.recallT -= DT;
       if (p.recallT <= 0) {

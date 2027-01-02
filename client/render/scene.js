@@ -1232,10 +1232,15 @@ export class Scene {
         if (!shadowPass && elite && Math.random() < 0.15) this.burst(v.x, y + 1.6 * scaleOf(v.extra), v.z, 1, [1, 0.6, 0.2], 1, 1, 1, -1);
         if (!shadowPass && boss && Math.random() < 0.2) this.burst(v.x, y + 4, v.z, 1, [0.5, 0.9, 0.3], 1, 1.4, 2.5, -1);
       } else if (v.kind === 'c') {
-        trs(m, v.x, y + Math.sin(T * 3) * 0.05, v.z, T * 0.5, 1);
-        R.draw(this.meshes.cache, m);
-        if (!shadowPass && Math.random() < 0.12) this.burst(v.x, y + 0.7, v.z, 1, [1, 0.85, 0.3], 1, 0.9, 0.3, -2, true);
-        if (!shadowPass) this.glints.push(v.x, y + 1.3 + Math.sin(T * 2) * 0.1, v.z, 1, 0.85, 0.35, 0.9, -(0.9 + 0.3 * Math.sin(T * 5)));
+        // v.hp is the pile's kind: 0 a fallen heir's cache, 1 a kill's loot, 2 gear someone dropped;
+        // v.flags is 1 while you may take it (someone else's kill loot sits dull until it is free)
+        const kind = v.hp | 0, mine = v.flags & 1;
+        const sc = kind === 1 ? 0.6 : kind === 2 ? 0.75 : 1;
+        const col = kind === 2 ? [0.7, 0.85, 1] : [1, 0.85, 0.3];
+        trs(m, v.x, y + Math.sin(T * 3 + v.id) * 0.05 * sc, v.z, T * 0.5 + v.id, sc);
+        R.draw(this.meshes.cache, m, mine ? null : [0.2, 0.2, 0.25, 0.45]);
+        if (!shadowPass && mine && Math.random() < 0.12 * sc) this.burst(v.x, y + 0.7 * sc, v.z, 1, col, 1, 0.9, 0.3, -2, true);
+        if (!shadowPass && mine) this.glints.push(v.x, y + 0.6 + 0.7 * sc + Math.sin(T * 2 + v.id) * 0.1, v.z, col[0], col[1], col[2], 0.9 * sc, -(0.9 + 0.3 * Math.sin(T * 5 + v.id)));
       } else if (v.kind === 't') {
         trs(m, v.x, y + 0.03, v.z, 0, 1);
         R.draw(this.meshes.trap, m);

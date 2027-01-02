@@ -21,6 +21,7 @@ import { rallyView } from './sim/raids.js';
 import { furyView } from './sim/fury.js';
 import { view as areaView } from './sim/specials.js';
 import { artsView } from './sim/arts.js';
+import { mayTake } from './sim/economy.js';
 
 /** Bumped when the wire shapes change: 2 = the pill valley, lairs, errands, waystones; 3 = ability loadouts; 4 = the big valley, delves, AP, affinities, chat; 5 = hunter callings, player names; 6 = the quick button and auto-gather; 7 = passwords and device keys; 8 = the long road abilities and relic pages; 9 = rev9; 10 = rev10's passes and caves (me.fi, me.lg, me.ch, me.gu, me.cv, me.dk, F.LIT); 11 = snapshots, homes, long answers and the stick are packed bytes (wire.js); 12 = rev18's abilities and calling specials (new ability keys, zones and creatures, me.ir, me.qk, me.lc, me.bk, me.se, me.st, F.ASLEEP). */
 export const PROTOCOL = 12;
@@ -129,7 +130,8 @@ export function buildSnapshot(sim, p, session, events) {
     } else if (e.t === 'zone') {
       ents.push([e.id, 'z', r2(e.x), r2(e.z), 0, r1(e.r), 0, 0, e.k]);
     } else if (e.t === 'cache') {
-      ents.push([e.id, 'c', r2(e.x), r2(e.z), 0, 0, 0, 0, e.from]);
+      // the pile's kind (0 a fallen heir's cache, 1 a kill's loot, 2 dropped gear), and 1 if you may take it now
+      ents.push([e.id, 'c', r2(e.x), r2(e.z), 0, e.kind || 0, mayTake(sim, p, e) ? 1 : 0, 0, e.from]);
     }
   }
 

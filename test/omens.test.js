@@ -94,7 +94,7 @@ test('Blood Moon: monster blows bite harder past the havens, never at home, and 
   const plain = blow('crows', 2), moon = blow('bloodmoon', 2), home = blow('bloodmoon', 0);
   assert.ok(Math.abs(moon / plain - OMEN_K.bloodDmg) < 1e-6, `${moon} vs ${plain}`);
   assert.ok(Math.abs(home - plain) < 1e-6, 'the haven is safe from it');
-  const gold = (k) => { under(sim, k); sim.rng = new RNG(9); const g0 = p.bag.gold; eco.monsterLoot(sim, p, m); return p.bag.gold - g0; };
+  const gold = (k) => { under(sim, k); sim.rng = new RNG(9); for (const c of [...sim.caches]) { sim.ents.delete(c.id); sim.caches.delete(c); } eco.monsterLoot(sim, p, m); return [...sim.caches].reduce((a, c) => a + c.loot.gold, 0); };
   assert.ok(gold('bloodmoon') > gold('crows'));
 });
 
