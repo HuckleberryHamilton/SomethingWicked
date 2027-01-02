@@ -9,7 +9,7 @@ import { recalc, damage, addBleed, castKey } from '../shared/sim/combat.js';
 import { ABILITIES, AFFINITIES, RELICS, ABILITY_BY_KEY, effectiveLoadout } from '../shared/data/progression.js';
 import { buildSnapshot, newSession, F } from '../shared/protocol.js';
 import { MONSTERS } from '../shared/data/monsters.js';
-import { artFx, crowStep, drawArtFx } from '../client/render/arts.js';
+import { artFx, flightEdge, drawFlight, drawArtFx } from '../client/render/arts.js';
 import { mat4 } from '../client/render/mat.js';
 
 const quiet = () => new Sim({ seed: 7, bots: 0, rngSeed: 1 });
@@ -349,8 +349,34 @@ test('the crows are birds you can see: each leg of a Murder of Crows and a Crow 
   let drawn = 0;
   const s = { time: 1, fx: [], particles: [], views: new Map([[5, { x: 0, z: 8, rot: 0 }]]), world: { heightAt: () => 0 }, meshes: { carrion_crow: crow }, burst() {}, r: { draw: (mesh) => { assert.equal(mesh, crow); drawn++; } } };
   for (let n = 0; n < 4; n++) assert.ok(artFx(s, { k: 'crows', x: 0, z: n * 3, x2: 0, z2: n * 3 + 3, n }, 0));
-  crowStep(s, { id: 5, x: 0, z: 0 });
-  assert.equal(s.fx.length, 5);
+  // rev26: a Crow Step bursts into crows, flies as a flock and gathers again
+  const v = { x: 0, z: 0, rot: 0 };
+  flightEdge(s, v, 0, 'crow', true);
+  v.z = 4; flightEdge(s, v, 0, 'crow', false);
+  assert.equal(s.fx.length, 6);
   for (let n = 1; n < 4; n++) assert.ok(s.fx[n].t0 > s.fx[n - 1].t0, 'one leg after another');
+  assert.deepEqual(s.fx.slice(4).map((f) => f.k), ['crowburst', 'crowform']);
   for (const f of s.fx) { drawn = 0; assert.ok(drawArtFx(s, mat4(), f, 0.4)); assert.ok(drawn >= 5, `${f.k}: ${drawn} crows`); }
+  drawn = 0; drawFlight(s, mat4(), { x: 0, z: 2, rot: 0 }, 0, 'crow');
+  assert.ok(drawn >= 8, `in flight: ${drawn} crows`);
+});
+
+test('rev26: on a Crow Step or Smoke Step the heir is gone and untouchable for the whole flight, then stands where it lands', () => {
+  for (const [f, key] of [['witch', 'crow_step'], ['hunter', 'smoke_step']]) {
+    const sim = quiet();
+    const p = heir(sim, f, 20);
+    for (const m of [...sim.monsters]) if (Math.hypot(m.x - p.x, m.z - p.z) < 40) sim.despawnMonster(m);
+    sim.step();
+    const x0 = p.x, z0 = p.z;
+    castKey(sim, p, key);
+    const ab = ABILITY_BY_KEY[key];
+    const flags = () => buildSnapshot(sim, p, newSession(), []).ents.find((e) => e[0] === p.id)[6];
+    assert.ok(flags() & F.FORM, `${key}: flying`);
+    let steps = 0;
+    while (p.dashT > 0 && steps < 40) { assert.ok(p.iframes > 0, `${key}: untouchable on the way`); sim.step(); steps++; }
+    assert.ok(steps * 0.05 >= ab.fly - 0.05, `${key}: a flight you can see (${steps} ticks)`);
+    sim.step();
+    assert.ok(!(flags() & F.FORM), `${key}: standing again`);
+    assert.ok(Math.hypot(p.x - x0, p.z - z0) > ab.dist - 1, `${key}: went the distance`);
+  }
 });

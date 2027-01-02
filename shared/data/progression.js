@@ -15,7 +15,7 @@ export const ABILITIES = {
     { key: 'bramble', name: 'Bramble Snare', kind: 'aoe_self', cd: 12, mult: 1.15, r: 4.2, root: 2, lvl: 1, icon: 'ws-bramble', desc: 'Thorns erupt around you, rooting foes.' },
     { key: 'ward_shell', name: 'Ward Shell', kind: 'shield', cd: 18, frac: 0.28, dur: 6, r: 8, lvl: 1, icon: 'ws-ward-shell', desc: 'Shield you and nearby party.' },
     { key: 'soul_leech', name: 'Soul Leech', kind: 'drain', cd: 9, mult: 1.9, leech: 0.6, range: 8.5, lvl: 4, icon: 'ws-soul-leech', desc: 'A draining bolt; heals you for 60% of the harm it does.' },
-    { key: 'crow_step', name: 'Crow Step', kind: 'blink', cd: 11, dist: 6.5, iframes: 0.35, lvl: 7, icon: 'ws-crow-step', desc: 'Scatter into crows and reform ahead, untouchable for a breath.' },
+    { key: 'crow_step', name: 'Crow Step', kind: 'blink', cd: 11, dist: 6.5, fly: 0.42, iframes: 0.5, lvl: 7, icon: 'ws-crow-step', desc: 'Scatter into crows and reform ahead, untouchable for a breath.' },
     { key: 'frailty', name: 'Curse of Frailty', kind: 'mark', cd: 14, r: 3, range: 9, amp: 0.2, dur: 6, rot: 1.2, lvl: 10, icon: 'ws-frailty', col: 'curse', desc: 'Foes around your target take 20% more harm and rot for 6s.' },
     // rev18: the levels that used to bring nothing (the sim side is in shared/sim/arts.js)
     { key: 'widdershins', name: 'Widdershins', kind: 'shove', cd: 11, mult: 0.9, r: 4, push: 3.4, slow: 0.5, slowT: 2.5, lvl: 5, icon: 'ws-widdershins', desc: 'Turn once against the sun: foes around you are flung back and come on slowly.' },
@@ -37,7 +37,7 @@ export const ABILITIES = {
     { key: 'iron_trap', name: 'Iron Trap', kind: 'trap', cd: 10, mult: 2.4, root: 2.5, ttl: 30, lvl: 1, icon: 'hs-iron-trap', desc: 'Set a trap. First foe to step in is caught.' },
     { key: 'tonic', name: 'Hunter\u2019s Tonic', kind: 'heal', cd: 18, frac: 0.32, dur: 4, r: 8, lvl: 1, icon: 'hs-tonic', desc: 'Heal you and nearby party over time.' },
     { key: 'silver_stake', name: 'Silver Stake', kind: 'snipe', cd: 9, mult: 3.0, range: 9.5, lvl: 4, icon: 'hs-silver-stake', desc: 'One heavy silvered bolt at your target.' },
-    { key: 'smoke_step', name: 'Smoke Step', kind: 'blink', cd: 11, dist: 6, iframes: 0.35, back: true, root: 1.5, r: 3, lvl: 7, icon: 'hs-smoke-step', desc: 'Leap back in a burst of smoke; foes caught in it are rooted.' },
+    { key: 'smoke_step', name: 'Smoke Step', kind: 'blink', cd: 11, dist: 6, fly: 0.36, iframes: 0.46, back: true, root: 1.5, r: 3, lvl: 7, icon: 'hs-smoke-step', desc: 'Go up in a burst of smoke and step out of it further back, untouchable on the way; foes caught in it are rooted.' },
     { key: 'mark', name: 'Hunter\u2019s Mark', kind: 'mark', cd: 14, r: 3, range: 9.5, amp: 0.25, dur: 6, lvl: 10, icon: 'hs-mark', col: 'mark', desc: 'Foes around your target take 25% more harm for 6s.' },
     // rev18: the levels that used to bring nothing (the sim side is in shared/sim/arts.js)
     { key: 'blunderbuss', name: 'Blunderbuss', kind: 'cone', cd: 11, mult: 1.65, len: 6.5, half: 0.62, push: 2.2, lvl: 5, icon: 'hs-blunderbuss', desc: 'A blast of nails and silver in front of you, hardest up close. It knocks foes back.' },
@@ -257,6 +257,8 @@ export function effectiveLoadout(faction, loadout, level, affinity = null, relic
 export const DODGE = { cd: 4.5, dist: 4.6, dur: 0.22, iframes: 0.32 };
 /** How long Crow Step and Smoke Step are in the air (s). */
 export const BLINK_DUR = 0.16;
+/** rev26: how long a blink flies when its ability does not say (`fly`), in seconds. */
+export const blinkDur = (ab) => ab.fly || BLINK_DUR;
 
 /**
  * Boons: pick one of three on each level-up. Stacks unless unique.

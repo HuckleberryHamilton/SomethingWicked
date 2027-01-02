@@ -118,7 +118,7 @@ Night falls with **Raid Night**: dusk over the last 50 s before it, a cold moon 
 | Level 4 | Soul Leech: draining bolt, heals you for 60% of it | Silver Stake: one heavy bolt (3x power) |
 | Level 5 | Widdershins: flings foes back all round you; they come on slowly | Blunderbuss: a cone of nails and silver, hardest up close; knocks foes back |
 | Level 6 | Murder of Crows: crows fly from foe to foe, four in all | Powder Keg: a lit keg that goes up a moment after it lands |
-| Level 7 | Crow Step: blink 6.5 m ahead, briefly untouchable | Smoke Step: leap back, roots foes in the smoke |
+| Level 7 | Crow Step: burst into crows and fly 6.5 m ahead, untouchable the whole way, then gather back into the heir (rev26) | Smoke Step: go up in smoke and step out 6 m back, untouchable the whole way, rooting foes in the smoke (rev26) |
 | Level 9 | Evil Eye: creatures near you turn and run (not the great ones); an heir forgets to fight | Cold Iron: the next three blows all but glance off, and whoever struck is staggered |
 | Level 10 | Curse of Frailty: foes near the target take +20% and rot | Hunter's Mark: foes near the target take +25% |
 | Level 11 | Poppet: a stitched doll; 6 s later the target suffers a third of your harm again | Quickdraw: 6 s of striking half again as fast, with twice the AP from each blow |

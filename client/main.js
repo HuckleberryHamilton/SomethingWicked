@@ -843,7 +843,9 @@ class App {
     const [mx, mz] = this.steer.vec;
     const [dx, dz] = blinkDir(ab, mx, mz, v.trot, this.pred, foe || null);
     this.pull = { x: 0, z: 0 };
-    this.dashP.start(dx, dz, blinkFlight(ab));
+    const flight = blinkFlight(ab);
+    this.dashP.start(dx, dz, flight);
+    this.scene.selfFlight = { at: performance.now(), dur: flight.dur * 1000 };
   }
 
   /**

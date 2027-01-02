@@ -110,7 +110,7 @@ test('Crow Step played on screen lands where the server puts the heir', () => {
   d.start(dx, dz, blinkFlight(ab));
   // the server has not heard yet: even the whole way ahead is not a refusal
   let z = 0;
-  for (let i = 0; i < 20; i++) z += d.step(1 / 60)[1];
+  for (let i = 0; i < 40; i++) z += d.step(1 / 60)[1];
   assert.equal(d.settle(z), false);
   assert.ok(d.active, 'holding for the server');
   castKey(sim, p, 'crow_step');

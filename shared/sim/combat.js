@@ -2,7 +2,7 @@
 // Stats, targeting, autobattle, damage, abilities, projectiles and traps.
 import { DT, SIGHT_RANGE } from '../constants.js';
 import { gearStats, ITEMS } from '../data/items.js';
-import { ABILITY_BY_KEY, AFFINITIES, DODGE, BLINK_DUR, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout, abilityPool, apCost, AP_MAX, knows, xpToNext } from '../data/progression.js';
+import { ABILITY_BY_KEY, AFFINITIES, DODGE, blinkDur, baseStats, MOVE_SPEED, MELEE_RANGE, RANGED_RANGE, effectiveLoadout, cleanLoadout, abilityPool, apCost, AP_MAX, knows, xpToNext } from '../data/progression.js';
 import { MONSTERS } from '../data/monsters.js';
 import { isWarded } from '../zones.js';
 import { own } from './guard.js';
@@ -695,10 +695,14 @@ export function cast(sim, p, idx, spare) {
         for (const e of foesIn(sim, p, p.x, p.z, ab.r)) if (e.t !== 'b') e.rootT = Math.max(e.rootT || 0, ab.root);
       }
       sim.emit({ e: 'fx', k: 'blink', id: p.id, x: p.x, z: p.z, r: ab.root ? ab.r : 0, col: ab.back ? 'smoke' : 'crow' });
-      p.dashVx = dx * (ab.dist / BLINK_DUR);
-      p.dashVz = dz * (ab.dist / BLINK_DUR);
-      p.dashT = BLINK_DUR;
-      p.iframes = Math.max(p.iframes, ab.iframes);
+      // rev26: the heir is gone for the flight (a flock of crows, a roll of
+      // smoke) and untouchable the whole way, then stands again where it lands
+      const dur = blinkDur(ab);
+      p.dashVx = dx * (ab.dist / dur);
+      p.dashVz = dz * (ab.dist / dur);
+      p.dashT = dur;
+      p.formUntil = sim.time + dur;
+      p.iframes = Math.max(p.iframes, ab.iframes, dur + 0.05);
       p.recallT = 0; p.travelTo = null;
       p.moveTo = null;
       ok = true;

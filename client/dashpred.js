@@ -3,7 +3,7 @@
 // Over the tunnel the server hears the dash a little later; until it has
 // dashed too, the heir holds where the dash took it instead of being tugged
 // back toward the server's last word (that tug was the dash going backwards).
-import { DODGE, BLINK_DUR } from '../shared/data/progression.js';
+import { DODGE, blinkDur } from '../shared/data/progression.js';
 import { DT } from '../shared/constants.js';
 
 /** How long after the dash ends we wait for the server to catch up (s). */
@@ -18,11 +18,11 @@ export const DASH_TRAIL = 2;
 /**
  * A Crow Step or Smoke Step as the sim really flies it: at full speed for
  * whole ticks, so a little further than `dist`.
- * @param {{dist:number}} ab @returns {{dist:number, dur:number}}
+ * @param {{dist:number, fly?:number}} ab @returns {{dist:number, dur:number}}
  */
 export function blinkFlight(ab) {
-  const dur = Math.ceil(BLINK_DUR / DT) * DT;
-  return { dist: (ab.dist / BLINK_DUR) * dur, dur };
+  const fly = blinkDur(ab), dur = Math.ceil(fly / DT) * DT;
+  return { dist: (ab.dist / fly) * dur, dur };
 }
 
 export class DashPredict {

@@ -40,6 +40,8 @@ export const F = {
   LIT: 33554432,
   // rev18: sung to sleep (Lullaby), and running from the Evil Eye
   ASLEEP: 67108864, AFRAID: 134217728,
+  // rev26: flown off as crows or smoke by a Crow Step or Smoke Step (the body is not there)
+  FORM: 268435456,
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -66,6 +68,7 @@ function flagsOf(e, viewer, now) {
   if (e.veilUntil > now) f |= F.VEILED;
   if (e.broomUntil > now) f |= F.BROOM;
   if (e.oathUntil > now) f |= F.OATH;
+  if (e.formUntil > now) f |= F.FORM;
   if (e.aimShot) f |= F.AIMING;
   if (e.ally) { f |= F.ALLY; if (e.ally.ownerId === viewer.id) f |= F.MINE; }
   if (e.lit) f |= F.LIT;

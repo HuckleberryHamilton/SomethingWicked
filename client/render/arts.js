@@ -101,9 +101,51 @@ export function artFx(s, ev, y) {
 /** How long after one leg of a Murder of Crows the next sets off (s). */
 const FLOCK_LEG = 0.2;
 
-/** Crow Step: the heir goes up in crows that gather again wherever it lands. @param {any} s @param {any} ev */
-export function crowStep(s, ev) {
-  s.fx.push({ k: 'crowstep', x: ev.x, z: ev.z, id: ev.id, t0: s.time, life: 0.6 });
+/**
+ * rev26: Crow Step and Smoke Step. For the whole flight the heir's body is
+ * gone: a witch bursts into crows that fly to the landing and gather back into
+ * her; a hunter goes up in smoke that rolls there and breaks open with them
+ * inside. `on` is the moment the heir goes; false is the moment they stand again.
+ * @param {any} s @param {any} v @param {number} y @param {'crow'|'smoke'} kind @param {boolean} on
+ */
+export function flightEdge(s, v, y, kind, on) {
+  if (kind === 'crow') {
+    s.fx.push({ k: on ? 'crowburst' : 'crowform', x: v.x, z: v.z, ry: v.flyRy ?? v.rot, t0: s.time, life: on ? 0.55 : 0.32 });
+    s.burst(v.x, y + 1, v.z, on ? 16 : 10, [0.5, 0.3, 0.85], on ? 3.5 : 2.5, 0.5, 0.5, -1);
+    s.burst(v.x, y + 1, v.z, 6, [0.1, 0.07, 0.14], 2.5, 0.7, 0.3, 2);
+  } else {
+    // a thick grey puff, with a few sparks of powder in it
+    for (let i = 0; i < (on ? 26 : 20); i++) {
+      const a = Math.random() * TAU, r = Math.random() * 0.6, sp = 1.2 + Math.random() * (on ? 2.2 : 1.6);
+      s.particles.push({ x: v.x + Math.cos(a) * r, y: y + 0.3 + Math.random() * 1.3, z: v.z + Math.sin(a) * r, vx: Math.cos(a) * sp, vy: 0.4 + Math.random() * 0.8, vz: Math.sin(a) * sp, life: 0.9, t: 0.9, col: [0.7, 0.68, 0.66], size: 0.8 + Math.random() * 0.5, g: -0.3, a: 0.55, star: false });
+    }
+    s.burst(v.x, y + 1, v.z, 5, [1, 0.75, 0.4], 3, 0.25, 0.3, 0, true);
+  }
+}
+
+/**
+ * The heir in flight, drawn in the body's place: a tight flock of crows, or a
+ * rolling knot of smoke. @param {any} s @param {Float32Array} m @param {any} v @param {number} y @param {'crow'|'smoke'} kind
+ */
+export function drawFlight(s, m, v, y, kind) {
+  // which way it is going, from where it was last frame
+  if (v.flyAt) { const dx = v.x - v.flyAt[0], dz = v.z - v.flyAt[1]; if (dx * dx + dz * dz > 1e-4) v.flyRy = Math.atan2(dx, dz); }
+  v.flyAt = [v.x, v.z];
+  const ry = v.flyRy ?? v.rot, fx = Math.sin(ry), fz = Math.cos(ry);
+  if (kind === 'crow') {
+    for (let i = 0; i < 11; i++) {
+      // strung out along the way it flies, weaving
+      const along = (i / 10 - 0.5) * 1.3, q = s.time * 9 + i * 2.3, side = Math.sin(q) * (0.25 + (i % 3) * 0.12);
+      const x = v.x + fx * along + fz * side, z = v.z + fz * along - fx * side;
+      crow(s, m, x, y + 0.6 + (i % 4) * 0.28 + Math.cos(q) * 0.12, z, ry + Math.sin(q) * 0.3, 0.46, s.time * 34 + i * 1.7, 1);
+    }
+    if (Math.random() < 0.6) s.burst(v.x, y + 1, v.z, 1, [0.5, 0.3, 0.85], 0.6, 0.35, 0.6, 1);
+  } else {
+    for (let i = 0; i < 4; i++) {
+      s.particles.push({ x: v.x + (Math.random() - 0.5) * 0.7, y: y + 0.4 + Math.random() * 1.1, z: v.z + (Math.random() - 0.5) * 0.7, vx: -fx * 0.6 + (Math.random() - 0.5), vy: 0.3 + Math.random() * 0.4, vz: -fz * 0.6 + (Math.random() - 0.5), life: 0.7, t: 0.7, col: [0.62, 0.6, 0.58], size: 0.75 + Math.random() * 0.4, g: -0.2, a: 0.6, star: false });
+    }
+    if (Math.random() < 0.3) s.burst(v.x, y + 1, v.z, 1, [1, 0.7, 0.35], 1, 0.2, 0.4, 0, true);
+  }
 }
 
 /** One crow on the wing; `beat` is where its wings are. */
@@ -176,15 +218,22 @@ export function drawArtFx(s, m, f, a) {
     }
     return true;
   }
-  if (f.k === 'crowstep') {
-    // out from where the heir stood, and back together where it is now
-    const v = s.views.get(f.id), x2 = v ? v.x : f.x, z2 = v ? v.z : f.z;
-    const t = Math.min(1, a * 1.25), e = t * t * (3 - 2 * t), ry = Math.hypot(x2 - f.x, z2 - f.z) > 0.1 ? Math.atan2(x2 - f.x, z2 - f.z) : v ? v.rot : 0;
-    const x = f.x + (x2 - f.x) * e, z = f.z + (z2 - f.z) * e, y = s.world.heightAt(x, z), open = 0.3 + Math.sin(t * Math.PI) * 1.5;
+  if (f.k === 'crowburst') {
+    // the heir flies apart: crows burst out and up from where it stood, and thin away
+    const y = s.world.heightAt(f.x, f.z);
     for (let i = 0; i < 9; i++) {
-      const q = (i / 9) * TAU + a * 3, r = open * (0.6 + (i % 3) * 0.3);
-      crow(s, m, x + Math.cos(q) * r, y + 0.3 + (i % 4) * 0.35, z + Math.sin(q) * r, ry + Math.sin(q) * 0.5, 0.48, s.time * 32 + i * 1.7, Math.min(1, (1 - a) * 3));
-      if (Math.random() < 0.25) s.burst(x + Math.cos(q) * r, y + 1.1, z + Math.sin(q) * r, 1, [0.5, 0.3, 0.85], 0.6, 0.4, 0.1, 1);
+      const q = f.ry + (i / 9) * TAU, r = 0.3 + a * (1.4 + (i % 3) * 0.5);
+      crow(s, m, f.x + Math.sin(q) * r, y + 0.8 + (i % 4) * 0.3 + a * 1.6, f.z + Math.cos(q) * r, q, 0.44, s.time * 32 + i * 1.7, Math.min(1, (1 - a) * 2));
+    }
+    return true;
+  }
+  if (f.k === 'crowform') {
+    // and gathers again: crows spiral in from all round and close up into the heir
+    const x = f.x, z = f.z, y = s.world.heightAt(x, z);
+    const e = a * a;
+    for (let i = 0; i < 11; i++) {
+      const q = f.ry + (i / 11) * TAU + a * 2.5, r = (1 - e) * (1.5 + (i % 3) * 0.35);
+      crow(s, m, x + Math.sin(q) * r, y + 1 + ((i % 4) * 0.3 - 0.45) * (1 - e), z + Math.cos(q) * r, q + Math.PI / 2, 0.44 * (1 - 0.5 * e), s.time * 34 + i * 1.7, 1 - e * 0.8);
     }
     return true;
   }
