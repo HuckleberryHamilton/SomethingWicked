@@ -178,7 +178,7 @@ class App {
     document.body.classList.toggle('lefty', s.hand === 'left');
     setSound(s.sound);
     setMusic(s.music !== false);
-    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; this.scene.cutaway = s.seeThru !== false; this.scene.setVariety(s.scenery ?? 1); }
+    if (this.scene) { this.scene.zoom = s.zoom; this.scene.shadows = !!s.shadows; this.scene.lite = s.fx === 'lite'; this.scene.rich = s.fx === 'rich'; this.scene.shadowEvery = s.fps >= 60 ? 2 : 1; this.scene.r.wind = s.wind === false ? 0 : 1; this.scene.cutaway = s.seeThru !== false; this.scene.setVariety(s.scenery ?? 1); }
     if (s.res !== 'auto') this.dynRes = 1;
     this.meter.show(this.meterFlag || !!s.meter);
     if (this.hud) this.hud.settings = s;
@@ -283,6 +283,7 @@ class App {
       this.scene.zoom = this.settings.zoom;
       this.scene.shadows = !!this.settings.shadows;
       this.scene.lite = this.settings.fx === 'lite';
+      this.scene.rich = this.settings.fx === 'rich';
       this.scene.shadowEvery = this.settings.fps >= 60 ? 2 : 1;
       this.scene.r.wind = this.settings.wind === false ? 0 : 1;
       this.scene.cutaway = this.settings.seeThru !== false;
@@ -995,6 +996,10 @@ class App {
     else if (P.ema < target * 1.08) { P.fastFor += dt; P.slowFor = 0; }
     else { P.slowFor = 0; P.fastFor = 0; }
     let next = this.dynRes;
+    // rev27, Rich: the contact shade is the first thing let go, and the last taken back
+    const sc = this.scene;
+    if (sc?.rich && P.slowFor > 2 && !sc.aoOff) { sc.aoOff = true; P.slowFor = 0; return; }
+    if (sc?.rich && sc.aoOff && next >= 1 && P.fastFor > 20) { sc.aoOff = false; P.fastFor = 0; return; }
     if (P.slowFor > 2 && next > 0.55) next = Math.max(0.55, next - 0.1);
     else if (P.fastFor > 8 && next < 1) next = Math.min(1, next + 0.1);
     if (next !== this.dynRes) { this.dynRes = Math.round(next * 100) / 100; P.slowFor = 0; P.fastFor = 0; this.resize(); }

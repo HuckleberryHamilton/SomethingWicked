@@ -325,7 +325,7 @@ export class Sheets {
       return `<tr><th>${n}</th><td>${fmt(a, pct)}</td>${where === 'equip' ? '' : `<td class="was">${cur ? fmt(b, pct) : '—'}</td><td class="${cls}">${dtx}</td>`}</tr>`;
     }).join('');
     // rev27: too strong for this heir yet: what it does now is in the table, its full strength here
-    const held = worksAt(it, me.l) < it.il ? `<p class="note held">Too strong for you yet: it works as item level ${worksAt(it, me.l)} for now and grows with you, to ${esc(itemLine(it))} at level ${it.il - GEAR_BUFFER}.</p>` : '';
+    const held = worksAt(it, me.l) < it.il ? `<p class="note held">Too strong for you yet: it works as item level ${worksAt(it, me.l)} for now and grows with you, to ${esc(itemLine(it).replace(/ · (ranged|melee|trophy)/g, ''))} at level ${it.il - GEAR_BUFFER}.</p>` : '';
     const curKind = cur ? ITEMS[cur.k].kind : null;
     const kindNote = d.kind && curKind && d.kind !== curKind ? `<p class="note warn">Switches you to ${d.kind}: ${d.kind === 'melee' ? 'you will fight up close and swing faster' : 'you will shoot from range'}.</p>` : '';
     const why = wrongFac ? `Only ${FACTION_INFO[d.fac].plural.toLowerCase()} can wield this` : where === 'stash' && !atHome ? 'Equip it at home or camp' : '';
@@ -1196,7 +1196,7 @@ export class Sheets {
         + row('Shadows', '', onOff('shadows'))
         + row('Scenery variety', 'How much bushes, ferns, small toadstools and crystals vary in size. The giant trees are part of the world and always stand', `<span class="range"><input type="range" id="o-scenery" min="0" max="200" step="10" value="${Math.round((s.scenery ?? 1) * 100)}" aria-label="Scenery variety"><b id="o-scenery-v">${Math.round((s.scenery ?? 1) * 100)}%</b></span>`)
         + row('See-through trees', 'Tall scenery in front of you fades away', onOff('seeThru'))
-        + row('Effects', '', seg('fx', [['full', 'Full'], ['lite', 'Lite']]))
+        + row('Effects', 'Rich adds glow, soft contact shade, mist and colour. Full is the look before it', seg('fx', [['rich', 'Rich'], ['full', 'Full'], ['lite', 'Lite']]))
         + row('Wind', '', onOff('wind'))
         + row('Names', '', onOff('names'))
         + row('Chat', '', onOff('chat'))

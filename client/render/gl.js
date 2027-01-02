@@ -2,6 +2,10 @@
 // Tiny WebGL2 renderer: one lit program for flat-shaded meshes (and a
 // variant of it with the see-through cutaway), one additive point-sprite
 // program for particles. No dependencies.
+// rev27: on Rich, the frame goes through post.js before the screen.
+
+import { Post, defaultGrade } from './post.js';
+export { defaultGrade };
 
 /**
  * How far (m, at the player's depth) the centre of the see-through circle is
@@ -83,8 +87,13 @@ uniform float uTexel;
 uniform float uExpo;
 uniform vec4 uPL[4];
 uniform vec3 uPC[4];
-#ifdef CUT
+// rev27, the Rich look: softer shadows, light through leaves, mist pooling low
+uniform float uRich;
+uniform vec4 uMist;
+uniform vec3 uMistCol;
+uniform float uCloud;
 uniform float uTime;
+#ifdef CUT
 uniform vec4 uFocus;
 // the camera's own forward axis: steady while you move, unlike the line to
 // the heir, which wobbles with every step and snapshot
@@ -223,6 +232,20 @@ float shade(){
   vec3 p = vL.xyz / vL.w * 0.5 + 0.5;
   if (p.x <= 0.01 || p.x >= 0.99 || p.y <= 0.01 || p.y >= 0.99 || p.z >= 1.0) return 1.0;
   float z = p.z - 0.0012;
+  if (uRich > 0.5) {
+    // eight taps on a ring and a half: a softer, rounder edge
+    float r = 0.0;
+    r += texture(uShadow, vec3(p.xy + vec2(-1.50, 0.30) * uTexel, z));
+    r += texture(uShadow, vec3(p.xy + vec2(1.45, -0.42) * uTexel, z));
+    r += texture(uShadow, vec3(p.xy + vec2(0.35, 1.48) * uTexel, z));
+    r += texture(uShadow, vec3(p.xy + vec2(-0.40, -1.46) * uTexel, z));
+    r += texture(uShadow, vec3(p.xy + vec2(-0.62, 0.62) * uTexel, z));
+    r += texture(uShadow, vec3(p.xy + vec2(0.62, 0.62) * uTexel, z));
+    r += texture(uShadow, vec3(p.xy + vec2(0.62, -0.62) * uTexel, z));
+    r += texture(uShadow, vec3(p.xy + vec2(-0.62, -0.62) * uTexel, z));
+    vec2 e2 = abs(p.xy - 0.5) * 2.0;
+    return mix(r * 0.125, 1.0, smoothstep(0.8, 0.98, max(e2.x, e2.y)));
+  }
   float s = texture(uShadow, vec3(p.xy + vec2(-0.6, -0.6) * uTexel, z))
           + texture(uShadow, vec3(p.xy + vec2(0.6, -0.6) * uTexel, z))
           + texture(uShadow, vec3(p.xy + vec2(-0.6, 0.6) * uTexel, z))
@@ -231,6 +254,13 @@ float shade(){
   vec2 e = abs(p.xy - 0.5) * 2.0;
   float edge = smoothstep(0.8, 0.98, max(e.x, e.y));
   return mix(s * 0.25, 1.0, edge);
+}
+// Rich: mist that pools in the low ground and drifts, thicker away from you
+float mist(vec3 w, float dist){
+  float h = w.y - uMist.x;
+  float dn = n2(w.xz * 0.055 + vec2(uTime * 0.06, uTime * 0.035)) * 0.65 + n2(w.xz * 0.16 - vec2(uTime * 0.09, 0.0)) * 0.35;
+  float m = uMist.y * (1.0 - smoothstep(-0.8, 2.4, h)) * (0.45 + 0.55 * dn) * smoothstep(uMist.z, uMist.w, dist);
+  return clamp(m, 0.0, 0.8);
 }
 vec3 tone(vec3 c){
   // linear through the midtones, a soft shoulder above, so fires and
@@ -257,11 +287,17 @@ void main(){
   float d = clamp((nl + 0.25) / 1.25, 0.0, 1.0);
   float hemi = 0.5 + 0.5 * n.y;
   float sh = nl > -0.1 ? mix(1.0, shade(), uShadowOn) : 1.0;
+  // Rich: cloud shadows drifting slowly over the valley
+  if (uRich > 0.5 && uCloud > 0.0) sh *= 1.0 - uCloud * smoothstep(0.4, 0.68, n2(vW.xz * 0.014 + uTime * vec2(0.010, 0.006)) * 0.72 + n2(vW.xz * 0.037 - uTime * vec2(0.004, 0.011)) * 0.28);
   vec3 amb = mix(uGround, uSky, hemi) * (0.3 + 0.16 * hemi);
   vec3 light = amb + uSunCol * d * 0.78 * (0.25 + 0.75 * sh);
   // rim: a thin edge of sky light on the far side of things
   float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0);
   light += uSky * rim * 0.22 * (0.4 + 0.6 * sh);
+  if (uRich > 0.5 && vSw > 0.02) {
+    // sun through the leaves: the shaded side of a crown glows a little
+    light += uSunCol * vec3(0.85, 1.0, 0.55) * (max(-nl, 0.0) * 0.32 + pow(max(dot(V, -uSun), 0.0), 3.0) * 0.18) * (0.5 + 0.5 * sh);
+  }
   for (int i = 0; i < 4; i++) {
     vec3 L = uPL[i].xyz - vW;
     float dd = length(L);
@@ -281,6 +317,7 @@ void main(){
   c = mix(c, uTint.rgb, uTint.a);
   float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
   c = mix(c, uFog, f * f);
+  if (uRich > 0.5 && uMist.y > 0.0) c = mix(c, uMistCol, mist(vW, distance(vW, uCam)));
 #ifdef CUT
   // the glowing rim of the hole
   c = mix(c, uCutCol, edge * 0.7) + uCutCol * edge * 0.15;
@@ -321,7 +358,12 @@ uniform vec3 uDeep;
 uniform vec3 uShallow;
 uniform vec4 uPL[4];
 uniform vec3 uPC[4];
+uniform float uRich;
+uniform vec4 uMist;
+uniform vec3 uMistCol;
 out vec4 o;
+float wh(vec2 p){ p = fract(p * 0.3183099 + vec2(0.71, 0.113)); p *= 17.0; return fract(p.x * p.y * (p.x + p.y)); }
+float wn(vec2 x){ vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh(i), wh(i + vec2(1.0, 0.0)), f.x), mix(wh(i + vec2(0.0, 1.0)), wh(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main(){
   // vC.r: depth 0..1, vC.g: flow (rivers run along x), vC.b: marsh murk
   float t = uTime;
@@ -352,6 +394,11 @@ void main(){
   c += vec3(0.8, 0.85, 0.8) * foam * 0.18;
   float f = clamp((distance(vW, uCam) - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
   c = mix(c, uFog, f * f);
+  if (uRich > 0.5 && uMist.y > 0.0) {
+    float dn = wn(vW.xz * 0.055 + vec2(uTime * 0.06, uTime * 0.035)) * 0.65 + wn(vW.xz * 0.16 - vec2(uTime * 0.09, 0.0)) * 0.35;
+    float m = uMist.y * (1.0 - smoothstep(-0.8, 2.4, vW.y - uMist.x)) * (0.45 + 0.55 * dn) * smoothstep(uMist.z, uMist.w, distance(vW, uCam));
+    c = mix(c, uMistCol, clamp(m, 0.0, 0.8));
+  }
   float alpha = clamp(0.55 + 0.4 * smoothstep(0.0, 0.7, vC.r) + fres * 0.2, 0.0, 0.95);
   o = vec4(c, alpha);
 }`;
@@ -402,6 +449,8 @@ void main(){
   }
   o = vec4(vC.rgb * a * vC.a, a * vC.a);
 }`;
+
+const NO_MIST = new Float32Array([0, 0, 1, 2]);
 
 /** The cutaway variant of the lit fragment shader. */
 const FS_CUT = FS.replace('#version 300 es\n', '#version 300 es\n#define CUT\n');
@@ -480,6 +529,12 @@ export class Renderer {
     this.verts = 0;
     this.dots = 0;
     this.lost = false;
+    /** rev27: the Rich look (offscreen picture, bloom, AO, grade; see post.js) */
+    this.rich = false;
+    /** @type {Post|null} */
+    this.post = null;
+    /** the framebuffer the world goes into this frame (null: the screen) */
+    this.fb = null;
     /** while true, draw() renders into the shadow map instead */
     this.inShadow = false;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
@@ -572,16 +627,40 @@ export class Renderer {
   shadowEnd() {
     const gl = this.gl;
     gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
   /** Turn shadows off for this frame (setting off, or no support). */
   noShadow() { this.shadowOn = false; }
 
+  /**
+   * Start a frame: on Rich the world goes into an offscreen picture
+   * (made here the first time, and again when the screen changes size).
+   */
+  startFrame() {
+    this.fb = null;
+    // off Rich, let its pictures go (they are big on a phone)
+    if (!this.rich) { if (this.post?.t) this.post.free(); return; }
+    const gl = this.gl;
+    if (!this.post) {
+      try { this.post = new Post(gl, (vs, fs) => program(gl, vs, fs)); } catch (e) { console.warn('Rich look unavailable', e); this.rich = false; return; }
+    }
+    if (this.post.ensure(this.canvas.width, this.canvas.height)) this.fb = this.post.target();
+  }
+
+  /** Finish a frame: on Rich, bloom, shade, grade and put the picture on the screen. */
+  finish(grade, cam) {
+    if (!this.fb || !this.post) return;
+    this.post.finish(grade, cam, this);
+    this.fb = null;
+  }
+
   /** Per-frame lighting / fog / camera uniforms. */
   begin(vp, cam, env) {
     const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(env.fog[0], env.fog[1], env.fog[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -625,6 +704,10 @@ export class Renderer {
     gl.uniform1i(u.uShadow, 0);
     gl.uniform4fv(u['uPL[0]'], env.pl || new Float32Array(16));
     gl.uniform3fv(u['uPC[0]'], env.pc || new Float32Array(12));
+    gl.uniform1f(u.uRich, this.rich ? 1 : 0);
+    gl.uniform4fv(u.uMist, env.mist || NO_MIST);
+    gl.uniform3fv(u.uMistCol, env.mistCol || env.fog);
+    gl.uniform1f(u.uCloud, env.cloud || 0);
     if (u.uFocus) {
       gl.uniform4fv(u.uFocus, this.focus);
       gl.uniform1f(u.uCutR, this.cutR);
@@ -675,6 +758,9 @@ export class Renderer {
     gl.uniform3fv(u.uShallow, shallow);
     gl.uniform4fv(u['uPL[0]'], env.pl || new Float32Array(16));
     gl.uniform3fv(u['uPC[0]'], env.pc || new Float32Array(12));
+    gl.uniform1f(u.uRich, this.rich ? 1 : 0);
+    gl.uniform4fv(u.uMist, env.mist || NO_MIST);
+    gl.uniform3fv(u.uMistCol, env.mistCol || env.fog);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);

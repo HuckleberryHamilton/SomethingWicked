@@ -1,7 +1,7 @@
 // @ts-check
 // World view: builds static chunks lazily, interpolates replicated entities,
 // runs cosmetic effects, owns the camera and answers screen-space picking.
-import { Renderer, CUT_LIFT } from './gl.js';
+import { Renderer, CUT_LIFT, defaultGrade } from './gl.js';
 import { mat4, perspective, lookAt, mul, invert, trs, attach, transform4, ortho } from './mat.js';
 import { Geo, hex, mix } from './geo.js';
 import * as M from './models.js';
@@ -11,6 +11,7 @@ import { townOf, cachedHeight, roadX } from '../../shared/world.js';
 import { regionPair, BIOMES } from '../../shared/regions.js';
 import { DELVE_KINDS, DELVE_KIND_LIST, genLayout, reveal, DTILE } from '../../shared/delves.js';
 import { caveView, drawCave, drawMouths, caveLights } from './caves.js';
+import { buildGrass } from './grass.js';
 import { artFx, flightEdge, drawFlight, artGround, artGroundGlow, drawArtFx, artSigns, ART_ZONES } from './arts.js';
 import { inCaveSpace } from '../../shared/caves.js';
 import { F } from '../../shared/protocol.js';
@@ -182,6 +183,22 @@ export class Scene {
     this.shadows = true;
     /** lite effects: no ambient motes or node sparkle trails (battery) */
     this.lite = false;
+    /** rev27: the Rich look (Options › Effects): glow, contact shade, grade, mist (post.js) */
+    this.rich = false;
+    /** the grade and glow for this frame, eased toward the place and hour */
+    this.grade = defaultGrade();
+    /** the camera's vertical field of view (radians), for the post passes */
+    this.vfov = 0.5;
+    /** Rich on a device that keeps falling behind: the contact shade goes first */
+    this.aoOff = false;
+    /** @type {Float32Array|null} the mist's floor, strength and reach, reused each frame */
+    this.mistBuf = null;
+    /** @type {Map<string, {mesh:any, cx:number, cz:number}|null>} Rich: grass tufts by chunk (null: nothing grows there) */
+    this.grass = new Map();
+    /** @type {{x:number, z:number, r:number}[]|null} where grass never grows */
+    this.bare = null;
+    /** which way the camera looked when the grass was made (it faces the camera) */
+    this.grassSide = 0;
     this.lvp = mat4();
     this.pl = new Float32Array(16);
     this.pc = new Float32Array(12);
@@ -619,6 +636,7 @@ export class Scene {
     this.camFwd[0] = fx * Math.cos(pitch); this.camFwd[1] = -Math.sin(pitch); this.camFwd[2] = fz * Math.cos(pitch);
     const narrow = 30 * (Math.PI / 180);
     const vfov = portrait ? 2 * Math.atan(Math.tan(narrow / 2) / aspect) : narrow;
+    this.vfov = vfov;
     perspective(this.proj, vfov, aspect, 2, 260);
     lookAt(this.view, ex, ey, ez, cx, ty, cz);
     mul(this.vp, this.proj, this.view);
@@ -789,6 +807,8 @@ export class Scene {
     const R = this.r;
     // counted for the frame meter
     R.drawCalls = 0; R.verts = 0; R.dots = 0;
+    R.rich = this.rich;
+    R.startFrame();
     this.updateFog();
     const m = mat4();
     trs(m, 0, 0, 0, 0);
@@ -841,7 +861,8 @@ export class Scene {
     const cutNear = (x, y, z, r) => foc[3] > 0 && sphereNearSight(cam, foc, x, y, z, r, R.cutR + CUT_LIFT);
 
     R.time = this.time;
-    R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, ground: this.env.ground, sunCol: this.env.sun, sun: SUN, fogR: this.delve ? [this.camDist * 0.7, this.camDist * 1.7] : [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc, expo: 1.0 - 0.08 * night });
+    const mist = this.rich ? this.mistNow(night, rp) : null;
+    R.begin(this.vp, this.camPos, { fog: this.env.fog, sky: this.env.sky, ground: this.env.ground, sunCol: this.env.sun, sun: SUN, fogR: this.delve ? [this.camDist * 0.7, this.camDist * 1.7] : [this.camDist * 1.15, this.camDist * 2.3], shadowK: 1 - 0.7 * night, pl: this.pl, pc: this.pc, expo: 1.0 - 0.08 * night, mist: mist?.m, mistCol: mist?.c, cloud: this.rich && !this.delve ? 0.5 * (1 - night) : 0 });
     const waters = [];
     // the texture pass: the world's own surfaces only (off on Lite effects)
     R.setDetail(this.lite ? 0 : 1);
@@ -859,6 +880,7 @@ export class Scene {
       R.draw(h.mesh, m);
     }
     R.useCut(false);
+    if (this.rich && !this.delve) this.drawGrass(m);
     R.setDetail(0);
     // resource nodes, each with a glint so it reads apart from scenery
     this.glints.length = 0;
@@ -892,7 +914,103 @@ export class Scene {
     R.drawWater(waters, this.waterDeep, this.waterShallow);
     this.drawTransparent(m, now, dt);
     this.drawParticles(dt);
+    if (R.fb) {
+      this.gradeNow(dt, night, zi);
+      const tanY = Math.tan(this.vfov / 2);
+      R.finish(this.grade, { near: 2, far: 260, tanY, tanX: tanY * (this.w / this.h), time: this.time });
+    }
     this.buildSomeChunks(this.chunks.size < 6 ? 30 : 5);
+  }
+
+  /** Rich: grass on the green ground within reach of the camera, a chunk built a frame. */
+  drawGrass(m) {
+    const reach = 62, cx = this.camT.x, cz = this.camT.z;
+    let built = false;
+    // the blades face the camera, which turns round for the other side: start over if it has
+    const side = this.camFwd[2] > 0 ? 1 : -1;
+    if (side !== this.grassSide) { for (const g of this.grass.values()) if (g) this.r.free(g.mesh); this.grass.clear(); this.grassSide = side; }
+    if (!this.bare) this.bare = this.bareGround();
+    for (const c of this.chunks.values()) {
+      const d = Math.hypot(c.cx - cx, c.cz - cz);
+      if (d > reach) continue;
+      const k = Math.floor(c.cx / CHUNK) + ',' + Math.floor(c.cz / CHUNK);
+      let g = this.grass.get(k);
+      if (g === undefined) {
+        if (built) continue;
+        built = true;
+        const data = buildGrass(this.world, c.cx - CHUNK / 2, c.cz - CHUNK / 2, CHUNK, this.bare, [...this.camFwd]);
+        g = data ? { mesh: this.r.mesh(data), cx: c.cx, cz: c.cz } : null;
+        this.grass.set(k, g);
+      }
+      if (!g || !this.inView(g.cx, c.by, g.cz, CHUNK * 0.75)) continue;
+      // not written to depth: the contact shade and ink lines leave the tufts be
+      this.r.gl.depthMask(false);
+      this.r.draw(g.mesh, m);
+      this.r.gl.depthMask(true);
+    }
+    // let the far ones go
+    if (this.frameN % 60 === 0) for (const [k, g] of this.grass) if (!g || Math.hypot(g.cx - cx, g.cz - cz) > reach + CHUNK * 2) { if (g) this.r.free(g.mesh); this.grass.delete(k); }
+  }
+
+  /** Where grass never grows: the plots, the hearths, camps, shrines, lairs and waystones. */
+  bareGround() {
+    const W = this.world, out = [];
+    for (const f of /** @type {const} */ (['witch', 'hunter'])) {
+      const t = W.towns[f];
+      for (const p of t.plots) out.push({ x: p.x, z: p.z, r: 6 });
+      out.push({ x: t.hearth.x, z: t.hearth.z, r: 4 });
+      for (const k of ['bench', 'memorial', 'board']) if (t[k]) out.push({ x: t[k].x, z: t[k].z, r: 1.8 });
+    }
+    for (const c of W.camps) out.push({ x: c.x, z: c.z, r: 8 });
+    for (const s of W.shrines) out.push({ x: s.x, z: s.z, r: 6 });
+    for (const L of W.lairs) out.push({ x: L.x, z: L.z, r: 4 });
+    for (const w of W.ways) out.push({ x: w.x, z: w.z, r: 2.5 });
+    return out;
+  }
+
+  /**
+   * Rich: mist lying in the low ground: thickest in the fen, at dusk and at
+   * night, thin on a bright day, none below ground. Its floor is the ground
+   * under the camera's focus, so it pools in the hollows you look down into.
+   */
+  mistNow(night, rp) {
+    if (this.delve) return null;
+    const bio = BIOMES[rp.a.biome];
+    const fen = rp.a.biome === 'marsh' ? 1 - rp.t : 0;
+    const k = Math.min(0.75, 0.2 + 0.25 * fen + 0.3 * night + (bio.fog ? 0.08 : 0));
+    const y = this.world.heightAt(this.camT.x, this.camT.z) - 0.6;
+    const col = mix(this.env.fog, [0.86, 0.88, 0.92], 0.35 * (1 - night)).map((v) => Math.min(1, v * (1.05 - 0.15 * night)));
+    this.mistBuf ||= new Float32Array(4);
+    this.mistBuf.set([y, k, this.camDist * 1.0, this.camDist * 1.6]);
+    return { m: this.mistBuf, c: col };
+  }
+
+  /**
+   * Rich: how the picture is finished for the place and hour. Dusk purples in
+   * the shadows and brass in the light by day; cold blue at night with the
+   * fires blooming; the contested middle a little drained; below ground dark
+   * corners and torchlight that glows.
+   */
+  gradeNow(dt, night, zi) {
+    const G = this.grade;
+    const mid = zi === 2 ? 1 : 0;
+    const below = this.delve ? 1 : 0;
+    const want = {
+      lift: mix(mix([0.03, 0.018, 0.048], [0.012, 0.02, 0.055], night), [0.02, 0.014, 0.03], below),
+      gain: mix(mix([1.05, 1.0, 0.91], [0.94, 0.98, 1.08], night), [1.08, 0.98, 0.86], below),
+      sat: 1.02 - 0.1 * night - 0.08 * mid,
+      green: 0.32 * (1 - night),
+      con: 0.24 + 0.06 * night + 0.06 * below,
+      vig: 0.24 + 0.14 * night + 0.22 * below,
+      bloom: 0.62 + 0.5 * night + 0.4 * below,
+      thr: 0.86 - 0.14 * night - 0.2 * below,
+      ao: (this.aoOff ? 0 : 1) * (0.6 - 0.15 * night),
+      ink: 0.5 + 0.15 * below,
+    };
+    const k = Math.min(1, dt * 2);
+    for (const key of /** @type {const} */ (['lift', 'gain'])) for (let i = 0; i < 3; i++) G[key][i] += (want[key][i] - G[key][i]) * k;
+    for (const key of /** @type {const} */ (['sat', 'green', 'con', 'vig', 'bloom', 'thr'])) G[key] += (want[key] - G[key]) * k;
+    G.ao = want.ao; G.ink = want.ink;
   }
 
   /** Drifting motes around the camera: pollen by day, fireflies by night, embers in the middle. */
